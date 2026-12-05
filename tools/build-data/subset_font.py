@@ -93,7 +93,7 @@ def main() -> int:
         print("WARN: 子集 >8MB，检查字符集是否异常", file=sys.stderr)
     # 反向自测：子集必须含「江山时序苏轼黄州」
     check = TTFont(OUT).getBestCmap()
-    for ch in "江山时序苏轼黄州":
+    for ch in "禹迹苏轼黄州":
         if ord(ch) not in check:
             print(f"FATAL: 子集缺关键汉字「{ch}」", file=sys.stderr)
             return 1

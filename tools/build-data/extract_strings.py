@@ -40,7 +40,7 @@ def main() -> int:
         for m in LITERAL.finditer(text):
             value = m.group(1)
             # 资源路径与深链不是界面文案，转换/翻译都不该碰它们
-            if not HAN.search(value) or value.startswith("files/") or "jiangshan://" in value:
+            if not HAN.search(value) or value.startswith("files/") or "yuji://" in value:
                 continue
             n += 1
             entries[f"{rel}#{n}"] = value

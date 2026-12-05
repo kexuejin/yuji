@@ -1,0 +1,31 @@
+禹迹（Tracks of Yu）
+Copyright (C) 2026 禹迹 contributors
+
+本程序是自由软件：你可以按 GNU 通用公共许可证第 3 版（或你选择的更高版本）
+再分发和/或修改它。本程序按「无任何担保」分发，详见 LICENSE。
+
+## 这不是官方项目
+
+本项目是第三方衍生作品，由独立开发者维护，与上游「江山时序」的作者
+（DeanChensj）及其任何关联机构无关，也未获其背书。不得以「官方」名义分发。
+
+## 上游数据
+
+主体数据来自 DeanChensj/jiangshan-map（钉在提交
+7debb31912ba3105205983a238b0318ceb8ec2e8），该仓库代码与其自建数据以
+GPL-3.0 发布。规则、聚落、水系、人物、事件、行旅等派生数据随本项目一并
+以 GPL-3.0 提供；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。
+
+上游有两层数据不在 GPL 覆盖范围，本项目不包含、也不得包含它们：
+- prefecture / 郡州府层（CHGIS V6 + Hartwell）：学术非商用，禁止再分发；
+- modern provinces / 现代省界（DataV GeoAtlas）：受其使用条款约束。
+
+## 第三方组件与资产
+
+字体、图标、音频与库的许可见 THIRD_PARTY_LICENSES.md；
+SIL 开放字体许可全文见 licenses/OFL-1.1.txt。
+
+## 数据分发
+
+数据包（整包与分片）不在本仓库的历史里，通过 GitHub Releases 的
+`data-v1` 资产分发，校验和固定写在 data/atlas.manifest.json。
