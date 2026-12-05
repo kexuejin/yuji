@@ -1,6 +1,9 @@
 package app.yuji.atlas.data
 
 import app.yuji.atlas.core.AssetSource
+import app.yuji.atlas.core.pack.DynastyKeys
+import app.yuji.atlas.core.pack.PackEvents
+import app.yuji.atlas.core.pack.PackOverlay
 import app.yuji.atlas.core.LambdaAssetSource
 import app.yuji.atlas.generated.resources.Res
 import app.yuji.atlas.model.*
@@ -256,7 +259,24 @@ class AtlasRepository(
     fun journeys(): List<Journey> = requireLore().journeys
     fun journeyForPerson(personKey: String): Journey? = requireLore().journeys.firstOrNull { it.key == personKey }
     fun cities(): List<CityLore> = requireLore().cities
-    fun eventsForYear(year: Int): List<LandmarkEvent> = yearIndex[year] ?: emptyList()
+    /** 已装载的扩展包事件（启动时一次读入；空表示没装包）。 */
+    private var packEvents: List<PackEvents> = emptyList()
+
+    /** 装/换扩展包：由 AppState 在数据就绪后调用；传空列表即卸载。 */
+    fun installPackEvents(entries: List<PackEvents>) {
+        packEvents = entries
+    }
+
+    /**
+     * 这一年的基础事件 + 按 scope（年份区间 + dynastyKey）生效的包事件。
+     * 没有装包时与旧行为逐字节相同——这是「装了包才有变化」的最低保证。
+     */
+    fun eventsForYear(year: Int): List<LandmarkEvent> {
+        val base = yearIndex[year] ?: emptyList()
+        if (packEvents.isEmpty()) return base
+        val dynastyKey = snapshotForYear(year)?.let { DynastyKeys.of(it.name) } ?: ""
+        return PackOverlay.apply(base, year, dynastyKey, packEvents)
+    }
 
     /**
      * 批次 H12：闭区间内的事件，按年份升序。
@@ -267,12 +287,12 @@ class AtlasRepository(
     fun eventsInSpan(from: Int, to: Int): List<LandmarkEvent> {
         if (to < from) return emptyList()
         val out = ArrayList<LandmarkEvent>()
-        for (y in from..to) yearIndex[y]?.let { out.addAll(it) }
+        for (y in from..to) out.addAll(eventsForYear(y))
         return out.sortedBy { it.year }
     }
 
     /** 有事件的年份，升序去重（实测 571 个）。 */
-    fun yearsWithEvents(): List<Int> = yearIndex.keys.sorted()
+    fun yearsWithEvents(): List<Int> = (yearIndex.keys + packEvents.flatMap { p -> p.events.map { it.year } }).toSortedSet().toList()
 
     /**
      * 严格早于 [year] 的最近一条事件（同一年有多条时取第一条）。
@@ -280,8 +300,8 @@ class AtlasRepository(
      * 「最近」按年份算，不按条数：它是「往哪边拖」的路标，不是「该读什么」的推荐。
      */
     fun nearestEventBefore(year: Int): LandmarkEvent? {
-        val y = yearIndex.keys.filter { it < year }.maxOrNull() ?: return null
-        return yearIndex[y]?.firstOrNull()
+        val y = yearsWithEvents().filter { it < year }.maxOrNull() ?: return null
+        return eventsForYear(y).firstOrNull()
     }
 
     /** 严格晚于 [year] 的最近一条事件。 */

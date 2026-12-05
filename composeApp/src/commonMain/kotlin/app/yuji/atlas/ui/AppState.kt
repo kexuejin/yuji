@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import app.yuji.atlas.core.pack.PackContent
+import app.yuji.atlas.core.pack.PackEvents
+import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackLoadResult
 import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.data.AtlasRepository
@@ -41,7 +44,13 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         private set
 
     suspend fun loadPacks() {
-        packs = PackStore(repo.assets).load()
+        val result = PackStore(repo.assets).load()
+        packs = result
+        val content = PackContent(repo.assets)
+        val entries = result.packs
+            .filter { it.kind == PackKind.CONTENT }
+            .map { pack -> PackEvents(pack, runCatching { content.events(pack) }.getOrDefault(emptyList())) }
+        repo.installPackEvents(entries)
     }
 
     /**
