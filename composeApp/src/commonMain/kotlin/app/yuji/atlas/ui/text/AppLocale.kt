@@ -17,6 +17,7 @@ enum class AppLocale(val label: String, val tag: String) {
 fun AppLocale.translate(text: String): String = when (this) {
     AppLocale.Hans -> text
     AppLocale.Hant -> HanConverter.toHant(text)
-    // 缺译回退原文：半句英文也比空白强，而且一眼能看出哪里还没翻
-    AppLocale.En -> Strings.en(text) ?: text
+    // 优先级：语言包（可热更新）> 内置词表 > 原文。缺译回退原文：
+    // 半句英文也比空白强，而且一眼能看出哪里还没翻
+    AppLocale.En -> TranslationOverlay.lookup(text) ?: Strings.en(text) ?: text
 }

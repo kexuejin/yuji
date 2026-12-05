@@ -292,7 +292,7 @@ class AtlasRepository(
     }
 
     /** 有事件的年份，升序去重（实测 571 个）。 */
-    fun yearsWithEvents(): List<Int> = (yearIndex.keys + packEvents.flatMap { p -> p.events.map { it.year } }).toSortedSet().toList()
+    fun yearsWithEvents(): List<Int> = (yearIndex.keys + packEvents.flatMap { p -> p.events.map { it.year } }).toSet().sorted()
 
     /**
      * 严格早于 [year] 的最近一条事件（同一年有多条时取第一条）。

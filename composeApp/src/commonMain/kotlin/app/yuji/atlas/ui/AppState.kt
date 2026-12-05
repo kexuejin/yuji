@@ -12,6 +12,12 @@ import app.yuji.atlas.core.pack.PackEvents
 import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackLoadResult
 import app.yuji.atlas.core.pack.PackStore
+import app.yuji.atlas.core.pack.PackRejection
+import app.yuji.atlas.core.pack.TranslationLoad
+import app.yuji.atlas.core.pack.TranslationPackReader
+import app.yuji.atlas.ui.text.LocaleResolver
+import app.yuji.atlas.ui.text.TranslationOverlay
+import app.yuji.atlas.ui.text.systemLocaleTag
 import app.yuji.atlas.data.AtlasRepository
 import app.yuji.atlas.ui.text.AppLocale
 import app.yuji.atlas.ui.text.translate
@@ -51,7 +57,23 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
             .filter { it.kind == PackKind.CONTENT }
             .map { pack -> PackEvents(pack, runCatching { content.events(pack) }.getOrDefault(emptyList())) }
         repo.installPackEvents(entries)
+
+        // 语言包：同一份资产链、同一套清单校验；装载失败要变成可见的拒绝原因。
+        val reader = TranslationPackReader(repo.assets)
+        val translations = mutableMapOf<String, String>()
+        val translationRejects = mutableListOf<PackRejection>()
+        for (pack in result.packs.filter { it.kind == PackKind.TRANSLATION }) {
+            when (val load = reader.load(pack)) {
+                is TranslationLoad.Ok -> translations.putAll(load.entries)
+                is TranslationLoad.Rejected -> translationRejects += PackRejection(pack.id, listOf(load.reason))
+            }
+        }
+        TranslationOverlay.install(translations)
+        if (translationRejects.isNotEmpty()) packs = result.copy(rejected = result.rejected + translationRejects)
     }
+
+    /** 语言包实际覆盖的界面条目数（设置页展示用）。 */
+    val packTranslationCount: Int get() = TranslationOverlay.size
 
     /**
      * 批次 H21：旁白。引擎由平台入口注入（Android 的 TextToSpeech / iOS 的 AVSpeechSynthesizer），
@@ -200,10 +222,12 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 非 Composable 的地方拼。走一个入口，谁都能调。
      */
     var locale by mutableStateOf(
-        // 冷启时读回上次的选择；prefs 里存的是枚举 tag（zh-Hans / zh-Hant），
-        // 不存序号——将来加英文档不会因为插入位置而错位。
-        AppLocale.entries.firstOrNull { it.tag == app.yuji.atlas.data.Preferences.getString(LOCALE_KEY) }
-            ?: AppLocale.Hans,
+        // 冷启优先级：上次显式选择 > 系统语言 > 简体。prefs 存枚举 tag，
+        // 不存序号——将来加语言档不会因为插入位置而错位。
+        LocaleResolver.resolve(
+            app.yuji.atlas.data.Preferences.getString(LOCALE_KEY),
+            systemLocaleTag(),
+        ),
     )
         private set
 
