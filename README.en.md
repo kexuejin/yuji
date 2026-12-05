@@ -38,6 +38,12 @@ Compose Multiplatform (Android / iOS / JVM targets). `AtlasRepository` reads thr
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements, contracts and acceptance gates.
 
+## Name
+
+*Yuji* (禹迹, "tracks of Yu") comes from the legend of the Great Yu, who surveyed the land and divided it into the Nine Provinces. The *Yu Gong* chapter of the *Book of Documents* opens with Yu "laying out the land, following the mountains and cutting the trees, and determining the high mountains and great rivers"; the *Zuo Zhuan* (Duke Xiang, 4th year) quotes "vast are the tracks of Yu, drawn as the Nine Provinces." The Southern Song *Map of the Tracks of Yu* (1136, now in the Xi'an Beilin), drawn on a *jili huafang* grid, is one of the earliest surviving Chinese stone maps.
+
+So the name points at the three things this project does: territory, chronology, and journeys. The vermilion grid in the app icon is that same *jili huafang* grid.
+
 ## License
 
 Code and self-produced data: GPL-3.0. Territory and event data derive from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map); see [NOTICE](NOTICE) and [DATA_PROVENANCE.md](DATA_PROVENANCE.md). The upstream prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during cleaning.
