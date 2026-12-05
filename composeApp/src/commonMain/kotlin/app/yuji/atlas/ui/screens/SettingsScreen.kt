@@ -9,7 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.yuji.atlas.core.SecretStore
+import app.yuji.atlas.core.platformSecretStore
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.components.JacketField
 import app.yuji.atlas.ui.components.JacketFrame
@@ -146,6 +149,66 @@ fun SettingsScreen(state: AppState) {
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
+                }
+            }
+
+            // M4b：AI 接入。密钥只进系统安全存储，界面永不回显明文——
+            // 一旦回显，截屏分享就会带着 key 出门。
+            JacketFrame(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    JacketSectionTitle(state.text("AI 接入"), state.text("自带密钥 · 可选"), horizontalPadding = 8.dp)
+                    val store = remember { platformSecretStore() }
+                    var hasKey by remember { mutableStateOf(!store.get(SecretStore.LLM_API_KEY).isNullOrBlank()) }
+                    var draft by remember { mutableStateOf("") }
+                    Text(
+                        if (hasKey) state.text("已配置密钥。提问时仅用于当前设备的请求。")
+                        else state.text("未配置。配置后供 AI 问答调用本地查询工具。"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = {
+                            Text(
+                                state.text("粘贴 API Key"),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    )
+                    Row(
+                        Modifier.padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                if (draft.isNotBlank()) {
+                                    store.put(SecretStore.LLM_API_KEY, draft.trim())
+                                    hasKey = true
+                                    draft = ""
+                                }
+                            },
+                            enabled = draft.isNotBlank(),
+                        ) { Text(state.text("保存")) }
+                        if (hasKey) {
+                            TextButton(onClick = { store.clear(SecretStore.LLM_API_KEY); hasKey = false }) {
+                                Text(state.text("清除"))
+                            }
+                        }
+                    }
+                    Text(
+                        state.text("密钥只存入系统安全存储，不写日志、不随数据包分发。"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
                 }
             }
 
