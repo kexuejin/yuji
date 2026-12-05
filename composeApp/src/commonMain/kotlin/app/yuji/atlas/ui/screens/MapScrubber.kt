@@ -117,7 +117,11 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 // 精细控制（年份滑块 + 朝代 chips + 时间视窗）仍在抽屉里，这里只给一眼可见的拖拽
-                IconButton(onClick = { state.openSheet(Sheet.Timeline) }, modifier = Modifier.size(32.dp).padding(start = 4.dp)) {
+                IconButton(
+                    onClick = { state.openSheet(Sheet.Timeline) },
+                    modifier = Modifier.size(32.dp).padding(start = 4.dp)
+                        .semantics { contentDescription = "时间轴设置" },
+                ) {
                     Text("⋮", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

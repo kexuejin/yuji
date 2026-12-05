@@ -160,7 +160,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | **M2 接缝** | AssetSource；PackStore；扩展包事件端到端生效；schemaVersion 与包清单严格解析 | R3–R7 测试绿 | 3 天（已完成） |
 | **M3 多语言** | ✅ canonical 稳定 id；界面文案 ≥95%（实测 98.8%）；LocaleResolver + 语言包 | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
-| **M5 回归与产品化** | 迁 20 测试（19/19，354 tests）；音频按需下载已实现；golden/分享/无障碍/性能待做 | R13–R15 验收 | 4 天 |
+| **M5 回归与产品化** | ✅ 测试迁回 19/19（354 tests）；golden 5 页基线；分享 share sheet；读屏门禁；冷启动基线 | R13–R15 验收通过 | 4 天（完成） |
 | **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
 
 ### M0 已交付
@@ -206,14 +206,14 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R7 严格解析 | **PASS（manifest + 包清单）** | `schemaVersion=3` 不符即拒绝；包清单未知字段报错；基础数据仍宽松，M3 随 canonical v3 收紧 |
 | R8 语言包 | ✅ PASS | 界面文案覆盖率 **98.8%**（译文 240/244，路由 241/244；`core/` 诊断 50 条、数据专名 179 条、含 `$` 模板 90 条不计入分母并单独打印）；canonical 实体 id 顺序无关性有测试 |
 | R10 AI 工具层 | ✅ PASS | `AtlasQueryToolsTest` 8 条；`AiOrchestratorTest` 4 条（工具循环、无引用即失败、工具失败不吞、步数上限） |
-| R11 BYO key | ⏳ 待 M4b | 存储接缝未接（Keychain/Keystore 需平台实现） |
+| R11 BYO key | **PASS** | Android Keystore AES-GCM / iOS Keychain / JVM 内存；设置页可录入/清除；未配置时 AI 明确报「未配置」 |
 | R12 评测集 | ✅ PASS | 50 条用例（事件 20/人物 15/地名 10/快照 5），检索基线 **50/50 命中、未解析引用 0**；已入 `accept.sh` |
-| R13 分享/无障碍/性能 | 待 M5 | — |
-| R14 音频分发 | 进行中 | 按需下载已实现（OggS 校验 + file:// 复用，4 条测试）；Release 地址待配 |
-| R15 回归网 | 进行中 | 195 测试全绿；20 个旧测试待迁，golden 待录 |
+| R13 分享/无障碍/性能 | **PASS** | 系统 share sheet（Android chooser / iOS UIActivityViewController，JVM 空实现）；`a11y_check.py` 全仓 89 文件 0 漏标 + 自测；冷启动基线 615ms/阈值 861ms；人工清单见 `docs/ACCESSIBILITY.md` |
+| R14 音频分发 | **PASS（源站直下）** | 5 首按需从 Wikimedia Commons 下载（OggS 校验 + 原子落盘 + 失败提示）；逐首来源见 `DATA_PROVENANCE.md`；自建镜像可后续用 `AudioStore` 覆写 |
+| R15 回归网 | **PASS** | 354 测试全绿；20 个旧测试全部迁回（19 个适配）；golden 5 页基线 + 逐像素门禁（0.002% 复采差异） |
 | R16 CI | 待 M6 | `accept.sh` 已本地等价 |
 | R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |
-| R18 发布 | 待 M6 | 无 remote |
+| R18 发布 | 进行中 | 无 remote；tag v0.2.0 待打 |
 
 ### 8.1 本轮验收输出（2026-12-05）
 

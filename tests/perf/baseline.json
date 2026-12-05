@@ -1,0 +1,11 @@
+{
+  "device": "Pixel 6",
+  "totalTimeMs": 615,
+  "samples": [
+    614,
+    615,
+    646
+  ],
+  "thresholdMs": 861,
+  "recordedAt": "2026-12-05T08:49:27Z"
+}

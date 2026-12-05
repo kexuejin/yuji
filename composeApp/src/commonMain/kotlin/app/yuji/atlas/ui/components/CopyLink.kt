@@ -58,3 +58,25 @@ fun CopyLinkText(
             .padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
     )
 }
+
+/**
+ * 「分享」：把同一条深链交给系统分享面板。
+ *
+ * 与 [CopyLinkText] 同源但不同出口：复制是把链接放进剪贴板（本机），分享是把它递给
+ * 另一个应用（跨应用）。两者都用调用方拼好的链接，避免「复制的是 A、分享的是 B」。
+ * 不做「已分享」回执——系统面板的取消/完成由系统自己反馈，这里编一个只会撒谎。
+ */
+@Composable
+fun ShareLink(
+    link: () -> String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = "分享",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+            .clickable { app.yuji.atlas.ui.share.platformShare(link()) }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}

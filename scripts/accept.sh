@@ -59,10 +59,14 @@ else
   skip_gate "canonical 等价门" "缺整包 atlas.json.gz"
 fi
 
+run_gate "无障碍静态检查" python3 tools/gate/a11y_check.py
+
 if adb devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -q .; then
   run_gate "golden 截图回归" bash scripts/golden.sh verify
+  run_gate "冷启动性能" bash scripts/perf.sh verify
 else
   skip_gate "golden 截图回归" "没有在线的 adb 设备"
+  skip_gate "冷启动性能" "没有在线的 adb 设备"
 fi
 
 if [ "$WITH_CLONE" -eq 1 ]; then

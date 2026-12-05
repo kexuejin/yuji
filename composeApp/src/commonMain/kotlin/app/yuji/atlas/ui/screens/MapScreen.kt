@@ -50,6 +50,7 @@ import app.yuji.atlas.ui.yearLabel
 import app.yuji.atlas.ui.yearShortLabel
 import app.yuji.atlas.ui.components.ChronicleBand
 import app.yuji.atlas.ui.components.CopyLinkText
+import app.yuji.atlas.ui.components.ShareLink
 import app.yuji.atlas.ui.theme.AtlasColors
 
 /**
@@ -328,6 +329,9 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                             CopyLinkText(
                                 link = { DeepLinkParser.buildProbe(lp.lon, lp.lat, year) },
                                 resetKey = lp,
+                            )
+                            ShareLink(
+                                link = { DeepLinkParser.buildProbe(lp.lon, lp.lat, year) },
                             )
                         }
                     }
