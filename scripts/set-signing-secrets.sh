@@ -49,13 +49,30 @@ done
 die() { echo "错误：$*" >&2; exit 1; }
 note() { echo "· $*"; }
 
+# 0. 脚本所在仓库（在任意目录调用都能定位）
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(git -C "$SCRIPT_DIR/.." rev-parse --show-toplevel 2>/dev/null || true)"
+
 # 1. 运行环境
 command -v gh >/dev/null || die "未安装 gh（brew install gh）"
 gh auth status >/dev/null 2>&1 || die "gh 未登录（gh auth login）"
 
 if [ -z "$REPO" ]; then
-  REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)" \
-    || die "当前目录不是 git 仓库，请用 --repo owner/name 指定"
+  # 先按当前目录，再按脚本所在仓库，最后报错并给出可复制示例
+  REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
+  if [ -z "$REPO" ] && [ -n "$REPO_ROOT" ]; then
+    origin="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+    origin="${origin%.git}"
+    case "$origin" in
+      *://*) REPO="${origin#*://*/}" ;;   # https://host/owner/name
+      *:*)   REPO="${origin#*:}" ;;       # git@host:owner/name
+      *)     REPO="" ;;
+    esac
+  fi
+  if [ -z "$REPO" ]; then
+    die "无法确定仓库：在仓库目录里运行，或显式指定，例如
+  $0 --repo owner/name"
+  fi
 fi
 gh repo view "$REPO" --json nameWithOwner >/dev/null 2>&1 \
   || die "仓库 $REPO 不存在或无权访问"
@@ -73,7 +90,9 @@ if [ -z "$KEYSTORE" ]; then
   for candidate in \
     "${KAPP_LIB_HOME:-}/.keystore/kapp.jks" \
     "/Volumes/Kapp/source/kapp-lib/.keystore/kapp.jks" \
-    "$PWD/.keystore/kapp.jks" \
+    "${REPO_ROOT:-$PWD}/.keystore/kapp.jks" \
+    "${REPO_ROOT:-$PWD}"/.keystore/*.jks \
+    "${REPO_ROOT:-$PWD}"/signing/*.jks \
     "$PWD"/.keystore/*.jks \
     "$PWD"/signing/*.jks; do
     [ -n "$candidate" ] && [ -f "$candidate" ] && KEYSTORE="$candidate" && break
@@ -93,15 +112,19 @@ prompt_secret() {
     printf -v "$var" '%s' "$value"
   fi
 }
-prompt_secret STORE_PASSWORD "keystore 密码"
-prompt_secret KEY_ALIAS "key alias"
-prompt_secret KEY_PASSWORD "key 密码"
+if [ "$DRY_RUN" -eq 0 ]; then
+  prompt_secret STORE_PASSWORD "keystore 密码"
+  prompt_secret KEY_ALIAS "key alias"
+  prompt_secret KEY_PASSWORD "key 密码"
+fi
 
 # 4. 写入 Secret（值只走 stdin，不出现在 argv / 日志）
-umask 077
-TMP="$(mktemp "${TMPDIR:-/tmp}/yuji-signing.XXXXXX")"
-cleanup() { rm -f "$TMP"; unset STORE_PASSWORD KEY_PASSWORD; }
-trap cleanup EXIT INT TERM
+if [ "$DRY_RUN" -eq 0 ]; then
+  umask 077
+  TMP="$(mktemp "${TMPDIR:-/tmp}/yuji-signing.XXXXXX")"
+  cleanup() { rm -f "$TMP"; unset STORE_PASSWORD KEY_PASSWORD; }
+  trap cleanup EXIT INT TERM
+fi
 
 set_secret() {
   local name="$1"
@@ -114,15 +137,19 @@ set_secret() {
   fi
 }
 
-base64 < "$KEYSTORE" | tr -d '\n' > "$TMP"
-set_secret ANDROID_KEYSTORE_BASE64 < "$TMP"
+if [ "$DRY_RUN" -eq 1 ]; then
+  set_secret ANDROID_KEYSTORE_BASE64
+else
+  base64 < "$KEYSTORE" | tr -d '\n' > "$TMP"
+  set_secret ANDROID_KEYSTORE_BASE64 < "$TMP"
+fi
 printf '%s' "$STORE_PASSWORD" | set_secret ANDROID_KEYSTORE_PASSWORD
 printf '%s' "$KEY_ALIAS" | set_secret ANDROID_KEY_ALIAS
 printf '%s' "$KEY_PASSWORD" | set_secret ANDROID_KEY_PASSWORD
 
 # 5. 可选：同时写本地 signing.properties，让 assembleRelease 也能签名
 if [ "$WRITE_PROPERTIES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
-  PROPERTIES="$(git rev-parse --show-toplevel)/signing.properties"
+  PROPERTIES="${REPO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}/signing.properties"
   umask 077
   cat > "$PROPERTIES" <<EOF
 # 由 scripts/set-signing-secrets.sh 生成，已在 .gitignore 中，勿提交

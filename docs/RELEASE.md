@@ -52,7 +52,7 @@ APK 不包含整包 `atlas.json(.gz)`（构建期门禁用，运行期只读分�
 | `ANDROID_KEY_ALIAS` | key alias |
 | `ANDROID_KEY_PASSWORD` | key 口令 |
 
-推荐用脚本一次写完（本机运行，密钥只在本机内存与 gh 的 TLS 连接里出现，不落盘、不进 git）：
+推荐用脚本一次写完（本机运行，密钥只在本机内存与 gh 的 TLS 连接里出现，不落盘、不进 git；可在任意目录运行——脚本会按自身位置定位仓库和 keystore）：
 
 ```bash
 scripts/set-signing-secrets.sh                  # 交互式：自动找 keystore，没找到会提示路径
