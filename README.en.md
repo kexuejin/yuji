@@ -65,10 +65,7 @@ So the name points at the three things this project does: territory, chronology,
 ## Data and license
 
 - Code and self-produced data: GPL-3.0 ([LICENSE](LICENSE)); extra terms for App Store distribution are in [LICENSE-EXCEPTION-APPSTORE.md](LICENSE-EXCEPTION-APPSTORE.md).
-- Territory and event data are adapted from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map) (GPL-3.0); see [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
-- The upstream prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during preparation; they appear in no release artifact.
-
-This is an unofficial derivative work, not affiliated with the upstream project.
+- Data is adapted from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map) (GPL-3.0). This is an unofficial derivative work; the prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during preparation. Sources, exclusions and recomputation are documented in [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
 
 ## Contributing
 
@@ -85,4 +82,4 @@ Issues and pull requests are welcome. For data corrections, the year, place and 
 
 ## Credits
 
-DeanChensj and [jiangshan-map](https://github.com/DeanChensj/jiangshan-map); LXGW WenKai, Lucide, Compose Multiplatform and the other open-source dependencies are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+the upstream data and content authors; LXGW WenKai, Lucide, Compose Multiplatform and the other open-source dependencies are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

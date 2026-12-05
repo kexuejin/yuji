@@ -1,10 +1,10 @@
 {
- "coverage": 0.9882,
+ "coverage": 0.9881,
  "routing": 0.9882,
  "strings": {
   " · 同年片 ": " · same-year slice ",
   " · 同途 $who": " · shared route with $who",
-  " 数据层。": " data layer.",
+  " 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。": " See DATA_PROVENANCE.md for sources, exclusions and recomputation.",
   " 等 ${sources.size} 种": " and ${sources.size} sources",
   "$count 条 · 展开 ▾": "$count entries · expand ▾",
   "$eventCount 条 · 按朝代": "$eventCount entries · by dynasty",
@@ -54,7 +54,6 @@
   "三国": "Three Kingdoms",
   "三月": "March",
   "上一站": "Previous",
-  "数据版本": "Data version",
   "下一站": "Next",
   "下一题": "Next",
   "下一题 →": "Next →",
@@ -190,7 +189,6 @@
   "城市沿革（${cities.size}）": "City histories (${cities.size})",
   "城池": "Cities",
   "城池（${cities.size}）": "Cities (${cities.size})",
-  "数据以 ": "Data is released under ",
   "壮族自治区": "Zhuang Autonomous Region",
   "复位": "Reset",
   "复位折带视野": "Reset band view",
@@ -288,6 +286,7 @@
   "政区": "Provinces",
   "政权档案不存在": "Polity record not found",
   "数据 · 可选": "Data · optional",
+  "数据以 ": "Data is released under ",
   "数据归属": "Data provenance",
   "数据许可 · 深链 · 归属": "Licence · deep links · provenance",
   "文字": "Language",
@@ -467,6 +466,6 @@
   "📄 数据归属与许可": "📄 Data provenance & licence",
   "🔗 打开深链": "🔗 Open link"
  },
- "table": 0.996,
+ "table": 0.9881,
  "version": 1
 }

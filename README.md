@@ -70,10 +70,7 @@ App 里的卡片和行迹都能生成这样的链接，发给别人，对方点�
 ## 数据与许可
 
 - 代码与自建数据采用 GPL-3.0（[LICENSE](LICENSE)）；iOS 商店分发的补充条款见 [LICENSE-EXCEPTION-APPSTORE.md](LICENSE-EXCEPTION-APPSTORE.md)。
-- 疆域与事件数据改编自 [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map)（GPL-3.0），出处与处理方式见 [DATA_PROVENANCE.md](DATA_PROVENANCE.md)。
-- 上游的郡/州/府图层（CHGIS）与今省界（DataV）不允许再分发，本项目在整理阶段已剔除，未进入任何发布物。
-
-本项目是第三方衍生作品，**非官方**，与上游项目无隶属关系。
+- 数据改编自 [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map)（GPL-3.0）：本项目是第三方衍生作品、**非官方**；郡/州/府层（CHGIS）与今省界（DataV）不可再分发，已在整理阶段剔除，未进入任何发布物。出处、剔除规则与复算方法见 [DATA_PROVENANCE.md](DATA_PROVENANCE.md)。
 
 ## 参与
 
@@ -90,4 +87,4 @@ App 里的卡片和行迹都能生成这样的链接，发给别人，对方点�
 
 ## 致谢
 
-上游作者 DeanChensj 与 [jiangshan-map](https://github.com/DeanChensj/jiangshan-map)；霞鹜文楷、Lucide、Compose Multiplatform 及各开源依赖，清单见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+数据与内容的上游作者；霞鹜文楷、Lucide、Compose Multiplatform 及各开源依赖，清单见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
