@@ -1,6 +1,6 @@
 # 禹迹（yuji）开发文档
 
-版本：1.0 · 2026-12-05 · 状态：执行中（M0 完成，M1 进行）
+版本：1.1 · 2026-12-05 · 状态：执行中（M0、M1 完成，M2 起待做）
 适用仓库：`/Volumes/Kapp/source/yuji`
 
 ---
@@ -156,7 +156,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | 里程碑 | 范围 | 出口标准 | 估时 |
 |---|---|---|---|
 | **M0 基础契约**（完成） | AssetSource / PackManifest / PackResolver / ToolRegistry + 单测 + 本文档 + accept.sh | `accept.sh` 绿；17 个新测试 | 0.5 天 |
-| **M1 可复现** | base 拆片+文本入库；`.gitignore` 精确化；干净 clone 验证 | R1/R2 验收通过 | 1 天 |
+| **M1 可复现**（完成） | base 拆片+文本入库；`.gitignore` 精确化；干净 clone 验证 | R1/R2 验收通过 | 1 天 |
 | **M2 接缝** | AtlasRepository 接 AssetSource；PackStore 装配；schemaVersion 严格解析 | R6/R7/R3/R4 测试绿 | 3 天 |
 | **M3 多语言** | canonical v3；en 包 ≥95%；LocaleResolver | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
@@ -196,20 +196,35 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 
 ## 8. 验收矩阵（当前）
 
-| 需求 | 状态 | 证据 |
+| 需求 | 状态 | 证据（可复跑） |
 |---|---|---|
-| R1 可复现 | 进行中（M1） | `accept.sh` 本机绿；clone 待 M1 |
-| R2 整包/音频不入库 | 待 M1 | `.gitignore` 尚未调整 |
-| R3/R4 包契约 | **PASS** | `PackResolverTest` 7 条 |
-| R5 多源 | 待 M2 | registry 已存在，own adapter 未建 |
-| R6 资产源 | 契约 PASS，接入待 M2 | `AssetSourceTest` 5 条 |
-| R7 严格解析 | 待 M2 | — |
-| R8 语言包 | 待 M3 | 覆盖率基线：en 内容字段 0–100% |
-| R10–R12 AI | 契约 PASS，工具/评测待 M4 | `ToolRegistryTest` 5 条 |
-| R15 回归网 | 待 M5 | 当前 185 测试 |
-| R17 许可 | 基本齐 | 见 `NOTICE`/`DATA_PROVENANCE` |
+| R1 干净 clone 可构建 | **PASS** | `bash scripts/accept.sh --clone`：232 个 base 文件入库，clone 后 jvmTest 绿 |
+| R2 整包/音频不入库 | **PASS** | `git ls-files` 无 `atlas.json.gz` 与 `audio/`；`.gitignore` 精确到文件 |
+| R3/R4 包契约与合并规则 | **PASS** | `PackResolverTest` 7 条（含拒绝路径） |
+| R5 多源 | 待 M2 | `data-sources/registry.yaml` 已存在，own adapter 未建 |
+| R6 资产源 | 契约 PASS / 接入待 M2 | `AssetSourceTest` 5 条 |
+| R7 严格解析 | 待 M2 | `ignoreUnknownKeys=true` 尚未收紧 |
+| R8 语言包 | 待 M3 | 覆盖率基线已量（见 §2 数据） |
+| R10–R12 AI | 契约 PASS / 工具与评测待 M4 | `ToolRegistryTest` 5 条 |
+| R13 分享/无障碍/性能 | 待 M5 | — |
+| R14 音频分发 | 待 M5 | 5 首 mp3 已备，未发布 |
+| R15 回归网 | 进行中 | 186 测试全绿；20 个旧测试待迁，golden 待录 |
+| R16 CI | 待 M6 | `accept.sh` 已本地等价 |
+| R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |
+| R18 发布 | 待 M6 | 无 remote |
 
----
+### 8.1 本轮验收输出（2026-12-05）
+
+| 门禁 | 结果 |
+|---|---|
+| jvm 单测（186） | PASS |
+| Android debug 构建 | PASS |
+| ingest 单测（11） | PASS |
+| 发布包自测 | PASS |
+| 数据分片一致性 | PASS |
+| 数据门禁自测（5） | PASS |
+| canonical 等价门（224/224） | PASS |
+| 干净 clone 构建 | PASS |
 
 ## 9. 变更记录
 
