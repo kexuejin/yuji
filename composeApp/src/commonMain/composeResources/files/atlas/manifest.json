@@ -1,0 +1,24 @@
+{
+  "atlas.json.gz": {
+    "sha256": "sha256:4502d5922f59abb8acf6af0ca621e3407f4da5dca725ed60be3e8d6822fd8b1a",
+    "bytes": 15575256,
+    "uncompressedBytes": 56502396
+  },
+  "counts": {
+    "snapshots": 214,
+    "features": 10064,
+    "persons": 148,
+    "events": 757,
+    "places": 189,
+    "journeys": 6,
+    "layers": {
+      "rivers": 198,
+      "lakes": 62,
+      "hydro_labels": 67,
+      "corridors": 16,
+      "settlements": 1407,
+      "milestones": 527,
+      "neighbors": 27
+    }
+  }
+}

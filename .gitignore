@@ -6,8 +6,11 @@ build/
 # 本地 SDK 路径
 local.properties
 
-# 数据与音频不进 git（见 AGENTS.md）：由 scripts/fetch-atlas.sh 装配
-composeApp/src/commonMain/composeResources/files/atlas/
+# base 拆片与文本入库（可复现，见 AGENTS.md）；
+# 整包与音频不进 git，走 Release 资产（sha256 见 data/atlas.manifest.json）
+composeApp/src/commonMain/composeResources/files/atlas/atlas.json.gz
+composeApp/src/commonMain/composeResources/files/atlas/audio/
+composeApp/src/commonMain/composeResources/files/atlas/*.log
 data/raw/
 data/baseline/
 
@@ -23,3 +26,4 @@ __pycache__/
 # 上游仓库只作为本地参考（fetch_vendor.sh 拉取），不进 git
 tools/vendor/
 dist/
+docs/plans/

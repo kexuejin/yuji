@@ -1,0 +1,17 @@
+# 数据来源与许可（DATA_PROVENANCE）
+
+生成日期：2026-12-05　数据版本：`7debb31912ba3105205983a238b0318ceb8ec2e8` 
+
+| 层 | 来源 | 许可 | 处置 |
+|---|---|---|---|
+| 疆域快照（snapshots） | 江山时序 `data/atlas/*.geojson` | GPL-3.0 | 经上游 `export_geojson.js`（**不带** `--with-prefectures`）合规导出 |
+| 知识层（lore） | 江山时序 `js/lore_*.js` → `ATLAS_LORE_DATA` | GPL-3.0 | Node vm 导出 |
+| 郡州府边界（prefectures） | CHGIS V6 / Hartwell | 学术非商用、不得再分发 | **已排除**（合规门禁强制） |
+| 动态水系（rivers/lakes/hydro_labels） | 江山时序 `data/modern/*.geojson` | GPL-3.0 | 按 appear/vanish 年份过滤 |
+| 廊道（corridors：长城/运河/丝路/海路） | 江山时序 `data/corridors.geojson` | GPL-3.0 | 按 from/to 年份过滤 |
+| 城邑/里程碑（settlements/milestones） | 江山时序 `data/*.geojson` | GPL-3.0 | 按年份过滤，点要素 |
+| 邻国（neighbors） | 江山时序 `data/neighbors.geojson` | GPL-3.0 | 静态面要素 |
+| 古琴音频 | Wikimedia Commons | public domain | 内置 |
+| 地形晕渲 | 上游 SRTM 派生图 | public domain / GPL | 可选内置 |
+
+边界为示意性复原，非测绘成果，不得用于精确边界论证。转载须标注「江山时序 Jiangshan Atlas」及上游来源。

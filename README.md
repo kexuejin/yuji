@@ -11,8 +11,8 @@
 
 ```bash
 git clone <repo> && cd yuji
-bash scripts/fetch-atlas.sh      # 数据不进 git，先装配（见 data/atlas.manifest.json）
-./gradlew :androidApp:installDebug   # Android
+./gradlew :androidApp:installDebug   # base 数据已在库内，无需额外下载
+# 需要整包（门禁/重新拆分）时才执行：bash scripts/fetch-atlas.sh
 open iosApp/Yuji.xcodeproj           # iOS（Xcode 26+）
 ```
 

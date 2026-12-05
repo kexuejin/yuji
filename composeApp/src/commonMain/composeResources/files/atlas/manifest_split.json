@@ -1,0 +1,751 @@
+{
+  "generated_from": "atlas.json.gz",
+  "snapshots": {
+    "s_beisong_a": {
+      "featureCount": 50
+    },
+    "s_beisong_a0": {
+      "featureCount": 52
+    },
+    "s_beisong_a2": {
+      "featureCount": 53
+    },
+    "s_beisong_a3": {
+      "featureCount": 54
+    },
+    "s_beisong_a4": {
+      "featureCount": 56
+    },
+    "s_beisong_a5": {
+      "featureCount": 55
+    },
+    "s_beisong_b": {
+      "featureCount": 50
+    },
+    "s_beisong_b0": {
+      "featureCount": 50
+    },
+    "s_beisong_b1": {
+      "featureCount": 51
+    },
+    "s_beisong_b2": {
+      "featureCount": 51
+    },
+    "s_beisong_c": {
+      "featureCount": 52
+    },
+    "s_beisong_d": {
+      "featureCount": 52
+    },
+    "s_donghan": {
+      "featureCount": 34
+    },
+    "s_donghan_107": {
+      "featureCount": 34
+    },
+    "s_donghan_123": {
+      "featureCount": 34
+    },
+    "s_donghan_a": {
+      "featureCount": 35
+    },
+    "s_donghan_b": {
+      "featureCount": 34
+    },
+    "s_donghan_b0": {
+      "featureCount": 35
+    },
+    "s_donghan_b2": {
+      "featureCount": 35
+    },
+    "s_donghan_c": {
+      "featureCount": 36
+    },
+    "s_donghan_d": {
+      "featureCount": 39
+    },
+    "s_donghan_d1": {
+      "featureCount": 41
+    },
+    "s_donghan_d2": {
+      "featureCount": 40
+    },
+    "s_donghan_e": {
+      "featureCount": 35
+    },
+    "s_donghan_e0": {
+      "featureCount": 39
+    },
+    "s_donghan_e1": {
+      "featureCount": 37
+    },
+    "s_donghan_e2": {
+      "featureCount": 34
+    },
+    "s_donghan_f": {
+      "featureCount": 34
+    },
+    "s_dongjin_317": {
+      "featureCount": 55
+    },
+    "s_dongjin_327": {
+      "featureCount": 56
+    },
+    "s_dongjin_350": {
+      "featureCount": 55
+    },
+    "s_dongjin_351": {
+      "featureCount": 55
+    },
+    "s_dongjin_373": {
+      "featureCount": 53
+    },
+    "s_dongjin_384": {
+      "featureCount": 53
+    },
+    "s_dongjin_385": {
+      "featureCount": 55
+    },
+    "s_dongjin_397": {
+      "featureCount": 56
+    },
+    "s_dongjin_399": {
+      "featureCount": 58
+    },
+    "s_dongjin_404": {
+      "featureCount": 59
+    },
+    "s_dongjin_410": {
+      "featureCount": 59
+    },
+    "s_dongjin_a": {
+      "featureCount": 55
+    },
+    "s_dongjin_a0": {
+      "featureCount": 56
+    },
+    "s_dongjin_a2": {
+      "featureCount": 54
+    },
+    "s_dongjin_b": {
+      "featureCount": 54
+    },
+    "s_dongjin_b2": {
+      "featureCount": 53
+    },
+    "s_dongjin_c": {
+      "featureCount": 51
+    },
+    "s_dongjin_d": {
+      "featureCount": 60
+    },
+    "s_dongjin_d0": {
+      "featureCount": 55
+    },
+    "s_dongjin_d1": {
+      "featureCount": 56
+    },
+    "s_dongjin_e": {
+      "featureCount": 57
+    },
+    "s_dongjin_f": {
+      "featureCount": 56
+    },
+    "s_ming_0a": {
+      "featureCount": 38
+    },
+    "s_ming_0b": {
+      "featureCount": 39
+    },
+    "s_ming_0c": {
+      "featureCount": 40
+    },
+    "s_ming_0d": {
+      "featureCount": 40
+    },
+    "s_ming_1409": {
+      "featureCount": 43
+    },
+    "s_ming_a": {
+      "featureCount": 43
+    },
+    "s_ming_a0": {
+      "featureCount": 42
+    },
+    "s_ming_a2": {
+      "featureCount": 43
+    },
+    "s_ming_b": {
+      "featureCount": 43
+    },
+    "s_ming_b0": {
+      "featureCount": 43
+    },
+    "s_ming_c": {
+      "featureCount": 42
+    },
+    "s_ming_c0": {
+      "featureCount": 42
+    },
+    "s_ming_c2": {
+      "featureCount": 44
+    },
+    "s_nanbei_0": {
+      "featureCount": 88
+    },
+    "s_nanbei_0b": {
+      "featureCount": 86
+    },
+    "s_nanbei_0c": {
+      "featureCount": 85
+    },
+    "s_nanbei_427": {
+      "featureCount": 88
+    },
+    "s_nanbei_a": {
+      "featureCount": 84
+    },
+    "s_nanbei_a2": {
+      "featureCount": 84
+    },
+    "s_nanbei_b": {
+      "featureCount": 84
+    },
+    "s_nanbei_c": {
+      "featureCount": 89
+    },
+    "s_nanbei_d": {
+      "featureCount": 94
+    },
+    "s_nanbei_d1": {
+      "featureCount": 94
+    },
+    "s_nanbei_d2": {
+      "featureCount": 96
+    },
+    "s_nanbei_d3": {
+      "featureCount": 97
+    },
+    "s_nanbei_e": {
+      "featureCount": 97
+    },
+    "s_nanbei_e2": {
+      "featureCount": 97
+    },
+    "s_nanbei_f": {
+      "featureCount": 96
+    },
+    "s_nansong_a": {
+      "featureCount": 56
+    },
+    "s_nansong_a0": {
+      "featureCount": 56
+    },
+    "s_nansong_b": {
+      "featureCount": 54
+    },
+    "s_nansong_b0": {
+      "featureCount": 56
+    },
+    "s_nansong_c": {
+      "featureCount": 56
+    },
+    "s_nansong_d": {
+      "featureCount": 55
+    },
+    "s_nansong_e": {
+      "featureCount": 54
+    },
+    "s_nansong_e0": {
+      "featureCount": 54
+    },
+    "s_nansong_f": {
+      "featureCount": 54
+    },
+    "s_nansong_g": {
+      "featureCount": 40
+    },
+    "s_qin": {
+      "featureCount": 21
+    },
+    "s_qin_a": {
+      "featureCount": 23
+    },
+    "s_qin_b": {
+      "featureCount": 24
+    },
+    "s_qin_c": {
+      "featureCount": 26
+    },
+    "s_qin_chuhan": {
+      "featureCount": 27
+    },
+    "s_qin_d": {
+      "featureCount": 27
+    },
+    "s_qing_1755": {
+      "featureCount": 51
+    },
+    "s_qing_a": {
+      "featureCount": 52
+    },
+    "s_qing_a0": {
+      "featureCount": 52
+    },
+    "s_qing_a00": {
+      "featureCount": 54
+    },
+    "s_qing_a0b": {
+      "featureCount": 52
+    },
+    "s_qing_a1": {
+      "featureCount": 51
+    },
+    "s_qing_a2": {
+      "featureCount": 51
+    },
+    "s_qing_b": {
+      "featureCount": 51
+    },
+    "s_qing_b1": {
+      "featureCount": 51
+    },
+    "s_qing_c": {
+      "featureCount": 51
+    },
+    "s_qing_d": {
+      "featureCount": 52
+    },
+    "s_qing_e": {
+      "featureCount": 50
+    },
+    "s_qing_e2": {
+      "featureCount": 51
+    },
+    "s_qing_e3": {
+      "featureCount": 51
+    },
+    "s_qing_e4": {
+      "featureCount": 51
+    },
+    "s_qing_f": {
+      "featureCount": 45
+    },
+    "s_qing_f0": {
+      "featureCount": 46
+    },
+    "s_qing_g": {
+      "featureCount": 49
+    },
+    "s_qing_g0": {
+      "featureCount": 45
+    },
+    "s_roc": {
+      "featureCount": 49
+    },
+    "s_roc_1938": {
+      "featureCount": 51
+    },
+    "s_roc_a": {
+      "featureCount": 48
+    },
+    "s_roc_a0": {
+      "featureCount": 48
+    },
+    "s_roc_b0": {
+      "featureCount": 49
+    },
+    "s_roc_c": {
+      "featureCount": 48
+    },
+    "s_roc_d": {
+      "featureCount": 48
+    },
+    "s_roc_w1": {
+      "featureCount": 54
+    },
+    "s_roc_w2": {
+      "featureCount": 55
+    },
+    "s_roc_w3": {
+      "featureCount": 55
+    },
+    "s_roc_w3b": {
+      "featureCount": 55
+    },
+    "s_roc_w4": {
+      "featureCount": 50
+    },
+    "s_sanguo": {
+      "featureCount": 36
+    },
+    "s_sanguo_a": {
+      "featureCount": 37
+    },
+    "s_sanguo_b": {
+      "featureCount": 35
+    },
+    "s_sanguo_c": {
+      "featureCount": 35
+    },
+    "s_sui": {
+      "featureCount": 33
+    },
+    "s_sui_a": {
+      "featureCount": 35
+    },
+    "s_sui_a2": {
+      "featureCount": 34
+    },
+    "s_sui_c": {
+      "featureCount": 34
+    },
+    "s_sui_d": {
+      "featureCount": 40
+    },
+    "s_tang_0": {
+      "featureCount": 45
+    },
+    "s_tang_0b": {
+      "featureCount": 43
+    },
+    "s_tang_726": {
+      "featureCount": 41
+    },
+    "s_tang_840": {
+      "featureCount": 38
+    },
+    "s_tang_a": {
+      "featureCount": 39
+    },
+    "s_tang_a0": {
+      "featureCount": 41
+    },
+    "s_tang_a1": {
+      "featureCount": 41
+    },
+    "s_tang_a1b": {
+      "featureCount": 41
+    },
+    "s_tang_a2": {
+      "featureCount": 42
+    },
+    "s_tang_a2b": {
+      "featureCount": 42
+    },
+    "s_tang_a3": {
+      "featureCount": 42
+    },
+    "s_tang_a3b": {
+      "featureCount": 41
+    },
+    "s_tang_a4": {
+      "featureCount": 40
+    },
+    "s_tang_a4b": {
+      "featureCount": 40
+    },
+    "s_tang_a5": {
+      "featureCount": 41
+    },
+    "s_tang_a5y": {
+      "featureCount": 40
+    },
+    "s_tang_a5z": {
+      "featureCount": 40
+    },
+    "s_tang_a6": {
+      "featureCount": 39
+    },
+    "s_tang_a7": {
+      "featureCount": 39
+    },
+    "s_tang_b": {
+      "featureCount": 37
+    },
+    "s_tang_b0": {
+      "featureCount": 40
+    },
+    "s_tang_b0a": {
+      "featureCount": 41
+    },
+    "s_tang_b0b": {
+      "featureCount": 41
+    },
+    "s_tang_b1": {
+      "featureCount": 39
+    },
+    "s_tang_c": {
+      "featureCount": 40
+    },
+    "s_tang_d1": {
+      "featureCount": 43
+    },
+    "s_tang_d2": {
+      "featureCount": 52
+    },
+    "s_tang_wz0": {
+      "featureCount": 39
+    },
+    "s_tang_wz1": {
+      "featureCount": 39
+    },
+    "s_tang_wz1b": {
+      "featureCount": 40
+    },
+    "s_tang_wz2": {
+      "featureCount": 40
+    },
+    "s_wudai_955": {
+      "featureCount": 56
+    },
+    "s_wudai_a": {
+      "featureCount": 58
+    },
+    "s_wudai_b": {
+      "featureCount": 55
+    },
+    "s_wudai_b1": {
+      "featureCount": 57
+    },
+    "s_wudai_b2": {
+      "featureCount": 56
+    },
+    "s_wudai_c": {
+      "featureCount": 55
+    },
+    "s_wudai_c0": {
+      "featureCount": 55
+    },
+    "s_wudai_c2": {
+      "featureCount": 54
+    },
+    "s_wudai_d": {
+      "featureCount": 55
+    },
+    "s_wudai_e": {
+      "featureCount": 56
+    },
+    "s_wudai_e1": {
+      "featureCount": 56
+    },
+    "s_wudai_e2": {
+      "featureCount": 56
+    },
+    "s_xihan_a": {
+      "featureCount": 37
+    },
+    "s_xihan_a2": {
+      "featureCount": 38
+    },
+    "s_xihan_b": {
+      "featureCount": 29
+    },
+    "s_xihan_b1": {
+      "featureCount": 38
+    },
+    "s_xihan_b2": {
+      "featureCount": 38
+    },
+    "s_xihan_b3": {
+      "featureCount": 29
+    },
+    "s_xihan_b3a": {
+      "featureCount": 31
+    },
+    "s_xihan_b3b": {
+      "featureCount": 30
+    },
+    "s_xihan_c": {
+      "featureCount": 29
+    },
+    "s_xihan_d": {
+      "featureCount": 29
+    },
+    "s_xihan_e": {
+      "featureCount": 33
+    },
+    "s_xijin": {
+      "featureCount": 41
+    },
+    "s_xijin_a": {
+      "featureCount": 39
+    },
+    "s_xijin_a2": {
+      "featureCount": 41
+    },
+    "s_xijin_b": {
+      "featureCount": 41
+    },
+    "s_yuan": {
+      "featureCount": 33
+    },
+    "s_yuan_1335": {
+      "featureCount": 33
+    },
+    "s_yuan_1351": {
+      "featureCount": 37
+    },
+    "s_yuan_1367": {
+      "featureCount": 37
+    },
+    "s_yuan_a": {
+      "featureCount": 34
+    },
+    "s_yuan_b": {
+      "featureCount": 39
+    },
+    "s_yuan_c": {
+      "featureCount": 39
+    },
+    "s_zhanguo_a": {
+      "featureCount": 37
+    },
+    "s_zhanguo_a2": {
+      "featureCount": 37
+    },
+    "s_zhanguo_b": {
+      "featureCount": 34
+    },
+    "s_zhanguo_b0": {
+      "featureCount": 35
+    },
+    "s_zhanguo_b1": {
+      "featureCount": 34
+    },
+    "s_zhanguo_b2": {
+      "featureCount": 32
+    },
+    "s_zhanguo_c": {
+      "featureCount": 31
+    },
+    "s_zhanguo_c2": {
+      "featureCount": 29
+    },
+    "s_zhanguo_c3": {
+      "featureCount": 29
+    },
+    "s_zhanguo_d": {
+      "featureCount": 29
+    },
+    "s_zhanguo_e1": {
+      "featureCount": 28
+    },
+    "s_zhanguo_e2": {
+      "featureCount": 28
+    },
+    "s_zhanguo_e3": {
+      "featureCount": 28
+    },
+    "s_zhanguo_e4": {
+      "featureCount": 27
+    },
+    "s_zhanguo_e5": {
+      "featureCount": 24
+    }
+  },
+  "parts": {
+    "lore.json.gz": {
+      "bytes": 338860,
+      "uncompressed": 887365,
+      "sha256": "sha256:2472b29d85ddb498366baee58351863edb21247024e92b9a256c4f92ac7a3e12"
+    },
+    "snapshots/index.json.gz": {
+      "bytes": 17671,
+      "uncompressed": 59590,
+      "sha256": "sha256:8a1d2ce062989ae326208f74ffa46196dded0e250142b2e8c10c653cd8242c12"
+    },
+    "layers/rivers.json.gz": {
+      "bytes": 22830,
+      "uncompressed": 83418,
+      "sha256": "sha256:a2f31cbeeb6d1e88001749d980eaaaccfde5550785cc53359c182c5757d7b6a9"
+    },
+    "layers/lakes.json.gz": {
+      "bytes": 5905,
+      "uncompressed": 23066,
+      "sha256": "sha256:fe2b53009d68e6ff0177fc0ed5dd21d1356dc8bcb1697bd3e063d8c0b00fa7ae"
+    },
+    "layers/hydro_labels.json.gz": {
+      "bytes": 1889,
+      "uncompressed": 11118,
+      "sha256": "sha256:606ad8a538178e2707becfff72ea4906e9e3e7bdc41bda9838b6cd56df814a4d"
+    },
+    "layers/corridors.json.gz": {
+      "bytes": 4452,
+      "uncompressed": 11640,
+      "sha256": "sha256:cb73e2fa39880f40b30dcb361c55d2d7d02f2f723686b639b6df9a0ed266137e"
+    },
+    "layers/settlements.json.gz": {
+      "bytes": 57918,
+      "uncompressed": 375642,
+      "sha256": "sha256:85cde759b725aadc841a32a371401b88134622160abaf75c5bc293353a731e42"
+    },
+    "layers/milestones.json.gz": {
+      "bytes": 57116,
+      "uncompressed": 189137,
+      "sha256": "sha256:4178542963eaee87dde58426f7b18b4807faff568739d158747604b05646e597"
+    },
+    "layers/neighbors.json.gz": {
+      "bytes": 36029,
+      "uncompressed": 112083,
+      "sha256": "sha256:c5c4b2594d03ec8a119b06fd9c503d62bd68993437a0e30ea39db33e0f9fff07"
+    }
+  },
+  "snapshotCount": 214,
+  "layers": {
+    "rivers": {
+      "featureCount": 198,
+      "kind": "line",
+      "yearFields": [
+        "appear",
+        "vanish"
+      ]
+    },
+    "lakes": {
+      "featureCount": 62,
+      "kind": "polygon",
+      "yearFields": [
+        "appear",
+        "vanish"
+      ]
+    },
+    "hydro_labels": {
+      "featureCount": 67,
+      "kind": "point",
+      "yearFields": [
+        "appear",
+        "vanish"
+      ]
+    },
+    "corridors": {
+      "featureCount": 16,
+      "kind": "line",
+      "yearFields": [
+        "from",
+        "to"
+      ]
+    },
+    "settlements": {
+      "featureCount": 1407,
+      "kind": "point",
+      "yearFields": [
+        "from",
+        "to",
+        "appear",
+        "vanish"
+      ]
+    },
+    "milestones": {
+      "featureCount": 527,
+      "kind": "point",
+      "yearFields": [
+        "year"
+      ]
+    },
+    "neighbors": {
+      "featureCount": 27,
+      "kind": "polygon",
+      "yearFields": []
+    }
+  }
+}

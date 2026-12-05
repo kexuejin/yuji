@@ -12,8 +12,9 @@
 2. **不引入闭源 SDK**。新增依赖必须是开源且 GPL-3.0 兼容；不确定就问，别先加。
 3. **数据许可红线**：上游 `prefecture`（CHGIS V6 + Hartwell）与 `modern provinces`（DataV）
    两层的几何**不得**进入本仓库或产物；任何截图/导出同样受限。打包门禁会拦。
-4. **数据不进 git**：`composeApp/.../files/atlas/`、`data/raw/`、`data/baseline/`、音频都由
-   `scripts/fetch-atlas.sh` 装配，sha256 对不上就失败。仓库里只放装配脚本与校验和。
+4. **数据分层**：base 拆片（`snapshots/`、`layers/`）与文本（`lore.json.gz`、`event_sources.json` 等）
+   入库，保证 clone 即可构建；整包 `atlas.json.gz`、音频、`data/raw/`、`data/baseline/` 不进 git，
+   走 Release 资产，由 `scripts/fetch-atlas.sh` 按 sha256 装配。
 5. **不提交**：设备序列号、机器路径、签名证书、任何 key。
 6. 对外自称「第三方/非官方」，不得写成上游官方项目；上游归属写在 `NOTICE`。
 
