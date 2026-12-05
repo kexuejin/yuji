@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# 一键验收：每条门禁要么 PASS、要么 FAIL、要么 SKIP（并说明缺什么）。
+# 用法：
+#   bash scripts/accept.sh            # 本机全套
+#   bash scripts/accept.sh --clone    # 额外验证干净 clone 可构建
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+PASS=0
+FAIL=0
+SKIP=0
+WITH_CLONE=0
+[ "${1:-}" = "--clone" ] && WITH_CLONE=1
+
+run_gate() {
+  local name="$1"
+  shift
+  local tmp
+  tmp="$(mktemp)"
+  if "$@" >"$tmp" 2>&1; then
+    printf 'PASS  %s\n' "$name"
+    PASS=$((PASS + 1))
+  else
+    printf 'FAIL  %s\n' "$name"
+    tail -20 "$tmp" | sed 's/^/      /'
+    FAIL=$((FAIL + 1))
+  fi
+  rm -f "$tmp"
+}
+
+skip_gate() {
+  printf 'SKIP  %s（%s）\n' "$1" "$2"
+  SKIP=$((SKIP + 1))
+}
+
+ATLAS="composeApp/src/commonMain/composeResources/files/atlas"
+
+echo "== 禹迹验收 =="
+echo
+
+run_gate "jvm 单测" ./gradlew :composeApp:jvmTest --console=plain
+run_gate "Android debug 构建" ./gradlew :androidApp:assembleDebug --console=plain
+run_gate "ingest 单测" python3 -m unittest discover -s tools/ingest/tests -t tools -q
+run_gate "发布包自测" python3 tools/release-data.py self-test
+
+if [ -f "data/baseline/atlas.json.gz" ] && [ -f "$ATLAS/atlas.json.gz" ]; then
+  run_gate "数据分片一致性" python3 tools/build-data/verify_split.py
+  run_gate "数据门禁自测" python3 tools/build-data/test_gate.py
+else
+  skip_gate "数据门禁" "缺 data/baseline 或整包（不提交，见 README）"
+fi
+
+if [ -f "$ATLAS/atlas.json.gz" ]; then
+  run_gate "canonical 等价门" python3 tools/ingest/check_equivalence.py --self-test --shipped
+else
+  skip_gate "canonical 等价门" "缺整包 atlas.json.gz"
+fi
+
+if [ "$WITH_CLONE" -eq 1 ]; then
+  TMP="$(mktemp -d)"
+  if git clone --quiet --no-hardlinks . "$TMP/clone" 2>/dev/null; then
+    if (cd "$TMP/clone" && ./gradlew :composeApp:jvmTest --console=plain >/dev/null 2>&1); then
+      printf 'PASS  %s\n' "干净 clone 构建 + 单测"
+      PASS=$((PASS + 1))
+    else
+      printf 'FAIL  %s\n' "干净 clone 构建 + 单测"
+      FAIL=$((FAIL + 1))
+    fi
+  else
+    printf 'FAIL  %s\n' "干净 clone（git clone 失败）"
+    FAIL=$((FAIL + 1))
+  fi
+  rm -rf "$TMP"
+fi
+
+echo
+echo "结果：PASS=$PASS FAIL=$FAIL SKIP=$SKIP"
+[ "$FAIL" -eq 0 ] || exit 1

@@ -1,0 +1,216 @@
+# 禹迹（yuji）开发文档
+
+版本：1.0 · 2026-12-05 · 状态：执行中（M0 完成，M1 进行）
+适用仓库：`/Volumes/Kapp/source/yuji`
+
+---
+
+## 0. 摘要
+
+把「禹迹」做成一个**可开源、可扩张**的历史地图应用基座，而不是一次性产品：
+
+1. **可复现**：clone 下来就能构建出有数据的 App；
+2. **可扩张**：数据、语言、AI 都以「契约 + 包」接入，加能力不改主流程；
+3. **可验证**：每条需求都有可执行的验收命令，门禁区分 PASS / FAIL / SKIP。
+
+上游数据（DeanChensj/jiangshan-map，GPL-3.0）是**种子**，不是边界。府/州层（CHGIS）与当代省界（DataV）永不再分发。
+
+---
+
+## 1. 工程原则
+
+| # | 原则 | 落地 |
+|---|---|---|
+| P1 | 合规优先 | `data-sources/registry.yaml` 是许可唯一权威源；CHGIS 出现在任何产物或包 → 构建失败 |
+| P2 | 数据与代码分离 | base 入库可复现；扩展内容走 pack，不进 base 历史 |
+| P3 | 能力走契约 | AssetSource / PackManifest / ToolRegistry / LlmProvider，业务层只依赖接口 |
+| P4 | 门禁三态 | PASS / FAIL / SKIP；SKIP 必须打印原因，不得当绿 |
+| P5 | 提交可检出 | 每个提交独立可构建、测试绿；不夹带后续代码 |
+| P6 | 非官方措辞 | 对外一律「非官方衍生」，不称官方 |
+
+---
+
+## 2. 需求清单（编号即验收锚点）
+
+### 2.1 数据与可复现
+
+| ID | 需求 | 验收 |
+|---|---|---|
+| R1 | 仓库自带 base 数据（快照/图层/lore/字符串），干净 clone 可构建可运行 | `bash scripts/accept.sh --clone` PASS |
+| R2 | 整包 `atlas.json.gz`、音频不進 git，走 Release + sha256 装配 | `.gitignore` 断言 + `fetch-atlas.sh` 校验 |
+| R3 | 数据包（pack）可按朝代/年份/维度声明范围并叠加 | `PackResolverTest` + `verify_pack` 正反例 |
+| R4 | 包合并三档：overlay 默认、override 需人审、replace 必须全覆盖 | `PackResolver.validate` 拒绝缺年/未审覆盖 |
+| R5 | 多源接入：registry + adapter + composer，实体不合并、逐实体 provenance | 第二源（own）进产物且等价门仍绿 |
+| R6 | 运行时可换数据源：外部目录优先、内置兜底、坏包回退 | `AssetSourceTest` + 集成测试 |
+| R7 | 严格解析：`schemaVersion` 不匹配/未知字段明确失败 | `SchemaVersionTest` 红/绿双向 |
+| R8 | 语言包：字段级译文 + srcHash stale 检测 + 回退中文 | `LocaleResolverTest` + 覆盖率报告 |
+| R9 | 内容增长：事件 2000+、人物小传 148、城池 300、地名表 1000 | 内容门禁报告（非工程验收） |
+
+### 2.2 能力
+
+| ID | 需求 | 验收 |
+|---|---|---|
+| R10 | AI 只读工具层：5 个工具（年/地/人/近/政权），回答带可点击引用 | 工具单测 + 评测集 |
+| R11 | BYO key（Keystore/Keychain），无 key 全功能可用 | 无 key 冒烟 + 密钥不落日志 |
+| R12 | AI 评测集 50 题，引用命中率 ≥90% | `python3 tools/ai/eval.py` |
+| R13 | 分享（系统 share sheet + 深链）、无障碍、性能基线 | 分享回跳测试 + TalkBack 清单 + 启动基线 |
+| R14 | 音频按需下载 + 未下载态 + 逐首来源 | 断网空态截图 + 来源清单 |
+
+### 2.3 工程与发布
+
+| ID | 需求 | 验收 |
+|---|---|---|
+| R15 | 回归网：核心能力有测试（含 20 个旧测试迁回）、golden 可跑 | `accept.sh` + golden 脚本 |
+| R16 | CI：jvm 测试、Android 构建、iOS framework 编译、数据门禁 | PR 三项全绿（无 remote 前本地等价） |
+| R17 | 许可与出处完整：LICENSE/NOTICE/第三方/OFL/DATA_PROVENANCE/CLA/§7 例外 | 文件存在 + 内容审查 |
+| R18 | 发布：GitHub + Release（base/packs/audio）+ tag | Release 资产可校验 |
+
+---
+
+## 3. 架构
+
+```
+UI (Compose)
+  └─ AppState ── AtlasRepository（门面，纯读）
+        └─ AssetSource 链（external → bundled）
+              ├─ base bundle（snapshots / layers / lore / strings）
+              └─ packs（content / geometry / translation / errata）
+
+AI：LlmProvider（BYO key / 端侧 / 未来服务端）
+      └─ ToolRegistry ── AtlasTool × 5 ── AtlasRepository
+      └─ Answer(text, citations) —— 无引用不得作为事实回答
+```
+
+### 3.1 契约（`composeApp/src/commonMain/kotlin/app/yuji/atlas/core/`）
+
+| 契约 | 文件 | 职责 |
+|---|---|---|
+| `AssetSource` | `core/AssetSource.kt` | 统一字节入口；`CompositeAssetSource` 先命中优先 |
+| `PackManifest` / `PackScope` / `MergeMode` | `core/pack/PackManifest.kt` | 包声明与作用域 |
+| `PackResolver` | `core/pack/PackResolver.kt` | 选择、冲突、校验（纯逻辑，构建期与运行期共用） |
+| `ToolSpec` / `AtlasTool` / `ToolRegistry` / `Citation` | `core/ai/ToolSpec.kt` | 只读工具注册与执行 |
+| `LlmProvider` | 待建 `core/ai/LlmProvider.kt` | 模型接入点（M4） |
+
+### 3.2 包清单示例
+
+```json
+{
+  "id": "tang-detail",
+  "version": 1,
+  "kind": "CONTENT",
+  "scope": { "dynasties": ["tang"], "from": 618, "to": 907, "dimensions": ["EVENTS", "CITIES"] },
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "files": [{ "path": "tang/events.json.gz", "sha256": "…", "bytes": 12345 }]
+}
+```
+
+### 3.3 合并规则（不可协商）
+
+1. 同一 `(朝代, 年份, 维度)` 至多一个 `REPLACE`/`OVERRIDE` 生效；
+2. `OVERLAY` 可多个并行，只补空缺；
+3. `REPLACE` 缺任何一年 → 拒绝整包；
+4. `OVERRIDE` 无 `reviewedBy` → 拒绝；
+5. 同优先级冲突未显式定序 → 拒绝并报告。
+
+### 3.4 国际化（M3）
+
+- canonical v3：可翻译字段 `{ "zh-Hans": "...", "en": "..." }`，附 `translation { by, srcHash, status }`；
+- 缺失回退 `zh-Hans`；`srcHash` 不匹配标 `stale` 并回退；
+- 语言包 = `kind=TRANSLATION` 的 pack，不另造通道；
+- UI 文案键从「中文原文」改为稳定 key，加覆盖率门禁。
+
+---
+
+## 4. 验收
+
+### 4.1 一键验收
+
+```bash
+bash scripts/accept.sh          # 本机全套
+bash scripts/accept.sh --clone  # 额外验证干净 clone
+```
+
+门禁清单：
+
+| # | 门禁 | 失败即 |
+|---|---|---|
+| 1 | `:composeApp:jvmTest` | 红 |
+| 2 | `:androidApp:assembleDebug` | 红 |
+| 3 | `python3 -m unittest discover tools/ingest/tests` | 红 |
+| 4 | 数据三态门禁（verify_split / test_gate / 等价门） | 红；缺数据 → SKIP 并说明 |
+| 5 | `tools/release-data.py --self-test` | 红 |
+| 6 | 干净 clone 构建（`--clone`） | 红 |
+
+### 4.2 诚实规则
+
+- 没有验证到的，输出 `SKIP`，并写明缺什么；
+- 反向自测必须存在（注入坏数据必须红），否则门禁视为无效；
+- 测试数量下降视为回归。
+
+---
+
+## 5. 里程碑
+
+| 里程碑 | 范围 | 出口标准 | 估时 |
+|---|---|---|---|
+| **M0 基础契约**（完成） | AssetSource / PackManifest / PackResolver / ToolRegistry + 单测 + 本文档 + accept.sh | `accept.sh` 绿；17 个新测试 | 0.5 天 |
+| **M1 可复现** | base 拆片+文本入库；`.gitignore` 精确化；干净 clone 验证 | R1/R2 验收通过 | 1 天 |
+| **M2 接缝** | AtlasRepository 接 AssetSource；PackStore 装配；schemaVersion 严格解析 | R6/R7/R3/R4 测试绿 | 3 天 |
+| **M3 多语言** | canonical v3；en 包 ≥95%；LocaleResolver | R8 验收 + 覆盖率报告 | 3 天 |
+| **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
+| **M5 回归与产品化** | 迁 20 测试；golden；分享/无障碍/性能；音频分发 | R13–R15 验收 | 4 天 |
+| **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
+
+### M0 已交付
+
+- `core/AssetSource.kt`、`core/pack/PackManifest.kt`、`core/pack/PackResolver.kt`、`core/ai/ToolSpec.kt`；
+- 测试：`AssetSourceTest`(5)、`PackResolverTest`(7)、`ToolRegistryTest`(5)；
+- `scripts/accept.sh`、本文件。
+
+---
+
+## 6. 执行计划（4 周）
+
+| 周 | 主线 | 并行 |
+|---|---|---|
+| W1 | M1 可复现 + M2 接缝 | 上游许可邮件 |
+| W2 | M3 多语言 + 测试迁移（M5 前半） | 内容：人物小传启动 |
+| W3 | M4 AI + golden/分享/无障碍 | 内容：城池/地名表 |
+| W4 | M5 收尾 + M6 发布 | 上架材料 |
+
+---
+
+## 7. 风险与外部阻塞
+
+| 风险 | 影响 | 应对 |
+|---|---|---|
+| 上游书面许可未取 | iOS 上架阻塞 | 邮件/issue；不行则只发源码 |
+| 中国区审图号 | 中国区上架不可行 | 中国区不上架，明确说明 |
+| 内容产能 | R9 无法速成 | 工程验收与内容验收分离；内容按批次 |
+| 包复杂度失控 | 合并语义难验证 | 契约 + 正反自测；禁止隐式合并 |
+| 第三语言质量 | 机器翻译误伤专名 | 术语表 + 人审 + stale 门禁 |
+
+---
+
+## 8. 验收矩阵（当前）
+
+| 需求 | 状态 | 证据 |
+|---|---|---|
+| R1 可复现 | 进行中（M1） | `accept.sh` 本机绿；clone 待 M1 |
+| R2 整包/音频不入库 | 待 M1 | `.gitignore` 尚未调整 |
+| R3/R4 包契约 | **PASS** | `PackResolverTest` 7 条 |
+| R5 多源 | 待 M2 | registry 已存在，own adapter 未建 |
+| R6 资产源 | 契约 PASS，接入待 M2 | `AssetSourceTest` 5 条 |
+| R7 严格解析 | 待 M2 | — |
+| R8 语言包 | 待 M3 | 覆盖率基线：en 内容字段 0–100% |
+| R10–R12 AI | 契约 PASS，工具/评测待 M4 | `ToolRegistryTest` 5 条 |
+| R15 回归网 | 待 M5 | 当前 185 测试 |
+| R17 许可 | 基本齐 | 见 `NOTICE`/`DATA_PROVENANCE` |
+
+---
+
+## 9. 变更记录
+
+- 2026-12-05 v1.0：合并此前 review/审计/多源包/多语言/AI 结论，建立 M0–M6 与验收矩阵；落地 M0 契约与 `accept.sh`。
