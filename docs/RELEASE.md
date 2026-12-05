@@ -21,6 +21,24 @@ python3 tools/release-data.py pack \
 
 发布：`gh release create vX.Y.Z dist/atlas-data-v1.zip dist/atlas-data-v1.manifest.json dist/yuji-audio-v1.zip`
 
+## Android 签名与 APK
+
+签名材料**不入库**（`.gitignore` 已排除 `signing.properties`、`*.jks`、`*.keystore`）。构建时按顺序查找：
+
+1. 环境变量 `YUJI_SIGNING_FILE` 指向的 properties（可复用 kapp-lib 的 `.keystore/kapp.properties`，字段 `STORE_FILE` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，`STORE_FILE` 相对该文件所在目录解析）；
+2. 仓库根目录的 `signing.properties`（同样字段，小写亦可）。
+
+```bash
+YUJI_SIGNING_FILE=../kapp-lib/.keystore/kapp.properties \
+  ./gradlew :androidApp:assembleRelease
+# 产物：androidApp/build/outputs/apk/release/androidApp-release.apk
+# 校验：$ANDROID_HOME/build-tools/<ver>/apksigner verify --print-certs <apk>
+```
+
+没有签名配置时 release 产物不签名（构建不失败，但不能安装/上架）；CI 不持有发布密钥，只在本地或受保护的发布流水线签名。
+
+APK 不包含整包 `atlas.json(.gz)`（构建期门禁用，运行期只读分片），由 `androidResources.ignoreAssetsPattern` 与 `packaging.resources.excludes` 排除；安装后首次启动只读 `snapshots/`、`layers/` 与文本层。
+
 ## CI
 
 - push / PR：`.github/workflows/ci.yml` → jvmTest、assembleDebug、ingest 单测、发布包自测

@@ -31,3 +31,10 @@ docs/plans/
 
 # golden 采集的临时目录（每次 verify 重写）
 tests/golden/current/
+
+# 发布签名：绝不入库
+signing.properties
+*.jks
+*.keystore
+signing/
+composeApp/src/commonMain/composeResources/files/atlas/atlas.json
