@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# 装配数据：整包与拆片不进 git，这里负责拿到它们并校验。
+#
+#   bash scripts/fetch-atlas.sh --from /path/to/old-bundle   # 本地目录或 zip
+#   ATLAS_URL=https://.../atlas-data-v1.zip bash scripts/fetch-atlas.sh
+#
+# 校验锚点是 data/atlas.manifest.json 里的整包 sha256：目录、zip、下载三种来源一视同仁。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+FROM=""; URL="${ATLAS_URL:-}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from) FROM="$2"; shift 2 ;;
+    --url) URL="$2"; shift 2 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
+
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+BUNDLE="$TMP/bundle"
+
+if [ -n "$FROM" ]; then
+  if [ -d "$FROM" ]; then
+    cp -R "$FROM" "$BUNDLE"
+  elif [ -f "$FROM" ]; then
+    mkdir -p "$BUNDLE" && unzip -q "$FROM" -d "$BUNDLE"
+  else
+    echo "✗ 没验到：来源不存在 $FROM" >&2; exit 2
+  fi
+elif [ -n "$URL" ]; then
+  echo "下载 $URL"
+  curl -fL --retry 2 -o "$TMP/atlas.zip" "$URL"
+  mkdir -p "$BUNDLE" && unzip -q "$TMP/atlas.zip" -d "$BUNDLE"
+else
+  echo "✗ 需要 --from 或 ATLAS_URL（数据不进 git，见 AGENTS.md）" >&2; exit 2
+fi
+
+# 有些 zip 会多包一层 atlas/ 目录
+[ -f "$BUNDLE/atlas.json.gz" ] || { [ -d "$BUNDLE/atlas" ] && BUNDLE="$BUNDLE/atlas"; }
+
+EXPECT_SHA=$(python3 -c 'import json;print(json.load(open("data/atlas.manifest.json"))["atlasSha256"])')
+ACTUAL_SHA=$(shasum -a 256 "$BUNDLE/atlas.json.gz" | cut -d' ' -f1)
+if [ "$EXPECT_SHA" != "$ACTUAL_SHA" ]; then
+  echo "✗ 整包 sha256 不匹配" >&2
+  echo "  期望 $EXPECT_SHA" >&2
+  echo "  实际 $ACTUAL_SHA" >&2
+  exit 1
+fi
+
+DEST="composeApp/src/commonMain/composeResources/files/atlas"
+rm -rf "$DEST"; mkdir -p "$DEST"
+cp -R "$BUNDLE/." "$DEST/"
+mkdir -p data/baseline && cp "$BUNDLE/atlas.json.gz" data/baseline/atlas.json.gz
+
+SNAPS=$(find "$DEST/snapshots" -name 's_*.json.gz' | wc -l | tr -d ' ')
+LAYERS=$(find "$DEST/layers" -name '*.json.gz' | wc -l | tr -d ' ')
+[ -f "$DEST/lore.json.gz" ] || { echo "✗ 缺 lore.json.gz" >&2; exit 1; }
+[ "$SNAPS" -ge 200 ] || { echo "✗ 快照分片只有 $SNAPS 片（<200）" >&2; exit 1; }
+[ "$LAYERS" -ge 7 ] || { echo "✗ 图层只有 $LAYERS 片（<7）" >&2; exit 1; }
+
+echo "✓ 数据装配完成：$SNAPS 快照 / $LAYERS 图层 / 整包 sha256 $ACTUAL_SHA"
