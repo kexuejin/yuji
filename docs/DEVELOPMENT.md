@@ -160,7 +160,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | **M2 接缝** | AssetSource；PackStore；扩展包事件端到端生效；schemaVersion 与包清单严格解析 | R3–R7 测试绿 | 3 天（已完成） |
 | **M3 多语言** | ✅ canonical 稳定 id；界面文案 ≥95%（实测 98.8%）；LocaleResolver + 语言包 | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
-| **M5 回归与产品化** | 迁 20 测试（已 19/19，350 tests）；golden；分享/无障碍/性能；音频分发 | R13–R15 验收 | 4 天 |
+| **M5 回归与产品化** | 迁 20 测试（19/19，354 tests）；音频按需下载已实现；golden/分享/无障碍/性能待做 | R13–R15 验收 | 4 天 |
 | **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
 
 ### M0 已交付
@@ -209,7 +209,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R11 BYO key | ⏳ 待 M4b | 存储接缝未接（Keychain/Keystore 需平台实现） |
 | R12 评测集 | ✅ PASS | 50 条用例（事件 20/人物 15/地名 10/快照 5），检索基线 **50/50 命中、未解析引用 0**；已入 `accept.sh` |
 | R13 分享/无障碍/性能 | 待 M5 | — |
-| R14 音频分发 | 待 M5 | 5 首 mp3 已备，未发布 |
+| R14 音频分发 | 进行中 | 按需下载已实现（OggS 校验 + file:// 复用，4 条测试）；Release 地址待配 |
 | R15 回归网 | 进行中 | 195 测试全绿；20 个旧测试待迁，golden 待录 |
 | R16 CI | 待 M6 | `accept.sh` 已本地等价 |
 | R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |

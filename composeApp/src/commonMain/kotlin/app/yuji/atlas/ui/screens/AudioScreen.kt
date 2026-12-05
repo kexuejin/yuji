@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.yuji.atlas.generated.resources.Res
+import app.yuji.atlas.core.media.AudioStore
 import app.yuji.atlas.model.GuqinTrack
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.AtlasScreen
@@ -23,10 +23,11 @@ import app.yuji.atlas.ui.components.JacketFrame
 import app.yuji.atlas.ui.components.JacketSectionTitle
 import app.yuji.atlas.ui.components.JacketTabHeader
 import io.github.kdroidfilter.composemediaplayer.audio.AudioPlayerState
+import kotlinx.coroutines.launch
 
 /**
  * 古琴界面：曲目列表 + 播放器（播放/暂停/停止/进度/时长）。
- * 5 首 mp3 内置于 composeResources，用 Res.getUri 直接播放（现成库 composemediaplayer，见偏差台账 D4）。
+ * 音频不进 git/APK：首次点播时按需下载到外部数据目录（AudioStore），之后直接播本地文件。
  */
 @Composable
 fun AudioScreen(state: AppState) {
@@ -37,6 +38,22 @@ fun AudioScreen(state: AppState) {
     // UX H5：current 与 error 都是共享可观察状态（重组时重新读取），切页签回来仍显示当前曲目
     val current = audio.current
     val error = audio.error
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf<String?>(null) }
+    val playTrack: (GuqinTrack) -> Unit = { t ->
+        audio.current = t
+        audio.error = null
+        val name = AudioStore.fileName(t.mp3)
+        scope.launch {
+            downloading = name
+            val result = runCatching { AudioStore.ensure(name, t.ogg) }
+            downloading = null
+            result.onSuccess { uri ->
+                runCatching { live.player.play(uri) }
+                    .onFailure { audio.error = "播放失败：${it.message ?: "未知错误"}" }
+            }.onFailure { audio.error = "音频不可用：${it.message ?: "未知错误"}" }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         JacketTabHeader("古琴", "流水知音 · 五曲", "琴")
@@ -98,14 +115,7 @@ fun AudioScreen(state: AppState) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
-                        onClick = {
-                            audio.error = null
-                            val t = current ?: tracks.first()
-                            audio.current = t
-                            val url = audioUri(t)
-                            runCatching { live.player.play(url) }
-                                .onFailure { audio.error = "播放失败：${it.message ?: "未知错误"}" }
-                        },
+                        onClick = { playTrack(current ?: tracks.first()) },
                     ) {
                         Text(if (playing) "重新播放" else "播放")
                     }
@@ -117,6 +127,9 @@ fun AudioScreen(state: AppState) {
                         OutlinedButton(onClick = { runCatching { live.player.stop() } }) { Text(state.text("停止")) }
                     }
                 }
+                if (downloading != null) {
+                    Text(state.text("正在下载音频…"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (live.state == AudioPlayerState.BUFFERING) {
                     Text(state.text("正在加载…"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -126,7 +139,7 @@ fun AudioScreen(state: AppState) {
             }
         }
 
-        JacketSectionTitle("曲目", "${tracks.size} 首 · 内置音频")
+        JacketSectionTitle("曲目", "${tracks.size} 首 · 按需下载")
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(tracks, key = { it.mp3 }) { t ->
                 val isCurrent = current?.mp3 == t.mp3
@@ -134,12 +147,7 @@ fun AudioScreen(state: AppState) {
                 val thisPlaying = isCurrent && live.state == AudioPlayerState.PLAYING
                 Row(
                     Modifier.fillMaxWidth()
-                        .clickable {
-                            audio.current = t
-                            audio.error = null
-                            runCatching { live.player.play(audioUri(t)) }
-                                .onFailure { audio.error = "播放失败：${it.message ?: "未知错误"}" }
-                        }
+                        .clickable { playTrack(t) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -167,7 +175,10 @@ fun AudioScreen(state: AppState) {
                         Text(t.en, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (isCurrent) {
+                    if (downloading == AudioStore.fileName(t.mp3)) {
+                        Text(state.text("下载中…"), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    } else if (isCurrent) {
                         Text(if (thisPlaying) "正在播放" else "已选", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                     }
@@ -176,12 +187,6 @@ fun AudioScreen(state: AppState) {
             }
         }
     }
-}
-
-private fun audioUri(track: GuqinTrack): String {
-    // 上游 mp3 字段是 assets/audio/xxx.mp3；我们内置在 files/atlas/audio/xxx.mp3
-    val name = track.mp3.substringAfterLast("/")
-    return Res.getUri("files/atlas/audio/$name")
 }
 
 private fun formatMs(ms: Long): String {

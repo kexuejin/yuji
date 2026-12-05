@@ -1,6 +1,6 @@
 {
- "coverage": 0.9881,
- "routing": 0.9881,
+ "coverage": 0.9882,
+ "routing": 0.9882,
  "strings": {
   " · 同年片 ": " · same-year slice ",
   " · 同途 $who": " · shared route with $who",
@@ -58,6 +58,7 @@
   "下一站": "Next",
   "下一题": "Next",
   "下一题 →": "Next →",
+  "下载中…": "Downloading…",
   "东": "East",
   "东京开封": "Kaifeng",
   "东京开封府": "Kaifeng Prefecture",
@@ -315,6 +316,7 @@
   "本年无载": "Nothing recorded this year",
   "本朝政权（${polities.size}）": "Polities of this dynasty (${polities.size})",
   "杭州": "Hangzhou",
+  "正在下载音频…": "Downloading audio…",
   "正在加载…": "Loading…",
   "正在展开舆图…": "Opening the map…",
   "正在播放": "Now playing",

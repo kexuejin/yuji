@@ -235,6 +235,8 @@ data class GuqinTrack(
     val zh: String,
     val en: String = "",
     val mp3: String = "",
+    /** Wikimedia Commons 的 Ogg 原件：内置音频不进 git，按需下载靠它。 */
+    val ogg: String = "",
 )
 
 @Serializable
