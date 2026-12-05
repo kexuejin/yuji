@@ -1,12 +1,41 @@
 package app.yuji.atlas
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
+import app.yuji.atlas.data.Preferences
+import app.yuji.atlas.ui.AtlasApp
+import app.yuji.atlas.voice.AndroidSpeaker
 
 class MainActivity : ComponentActivity() {
+    /** 外部深链 URI：onCreate 与 onNewIntent（App 已在后台）都会更新。 */
+    private val deepLink = mutableStateOf<String?>(null)
+
+    // 朗读引擎跟 Activity 走（需要 Context，且销毁时必须 shutdown，否则漏一个 TTS 进程）。
+    private lateinit var speaker: AndroidSpeaker
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { App() }
+        speaker = AndroidSpeaker(applicationContext)
+        Preferences.init(applicationContext)
+        deepLink.value = intent.parseDeepLink()
+        setContent { AtlasApp(deepLink = deepLink.value, speaker = speaker) }
     }
+
+    override fun onDestroy() {
+        speaker.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLink.value = intent.parseDeepLink()
+    }
+
+    private fun Intent?.parseDeepLink(): String? =
+        this?.takeIf { it.action == Intent.ACTION_VIEW && it.data?.scheme == "yuji" }
+            ?.data?.toString()
 }
