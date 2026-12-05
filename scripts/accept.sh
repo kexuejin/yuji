@@ -44,6 +44,7 @@ run_gate "jvm 单测" ./gradlew :composeApp:jvmTest --console=plain
 run_gate "Android debug 构建" ./gradlew :androidApp:assembleDebug --console=plain
 run_gate "ingest 单测" python3 -m unittest discover -s tools/ingest/tests -t tools -q
 run_gate "发布包自测" python3 tools/release-data.py self-test
+run_gate "AI 评测集" bash -c 'python3 tools/ai-evals/gen_cases.py --check && python3 tools/ai-evals/run_evals.py' 
 
 if [ -f "data/baseline/atlas.json.gz" ] && [ -f "$ATLAS/atlas.json.gz" ]; then
   run_gate "数据分片一致性" python3 tools/build-data/verify_split.py
