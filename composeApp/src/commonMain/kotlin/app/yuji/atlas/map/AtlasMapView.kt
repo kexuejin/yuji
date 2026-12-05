@@ -1,0 +1,1013 @@
+package app.yuji.atlas.map
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.yuji.atlas.engine.JourneyStep
+import app.yuji.atlas.engine.JourneyTrack
+import app.yuji.atlas.generated.resources.Res
+import app.yuji.atlas.generated.resources.relief_warped
+import app.yuji.atlas.model.GeoFeature
+import app.yuji.atlas.model.Snapshot
+import app.yuji.atlas.model.JourneyStop
+import app.yuji.atlas.model.StoryCamp
+import app.yuji.atlas.model.StoryStop
+import app.yuji.atlas.ui.theme.AtlasColors
+import org.jetbrains.compose.resources.imageResource
+
+/**
+ * 长按地图的信息（批次B3）：命中地标则带 marker，否则给经纬度。
+ * 屏幕坐标用画布局部坐标，调用方按自身原点换算即可。
+ *
+ * [openEra]（批次 H5）：卡片一出现就把「此地历代归属」摊开、且不再自动消散。
+ * 深链 `?probe=` 进来的是「别人指给你的一处地方」，卡片本身就是内容；
+ * 手势长按仍走默认（收起 + 4s 自散），探询动作不该长期占屏。
+ */
+data class MapLongPress(
+    val x: Float,
+    val y: Float,
+    val marker: MapMarker?,
+    val lon: Double,
+    val lat: Double,
+    val openEra: Boolean = false,
+)
+
+/**
+ * 自绘古舆图：晕渲底图 + 疆域多边形 + 朱砂残影 + 水系/廊道 + 可点击地标，双指缩放/单指平移。
+ * 零地图引擎依赖（见偏差台账 D3）。
+ *
+ * 批次3：分层管线（relief/territory/ghost/hydro/corridors/markers/labels）+ 按年过滤
+ * + Path 缓存（基坐标 zoom=1/pan=0，绘制仅矩阵变换，修每帧重解析 3-5 万点的性能热点）。
+ *
+ * @param onMarkerClick 点击地标回调（已做命中测试）
+ * @param selectedId 当前选中的地标 id（高亮）
+ */
+@Composable
+fun AtlasMapView(
+    snapshot: Snapshot?,
+    ghost: Snapshot?,
+    markers: List<MapMarker>,
+    onMarkerClick: (MapMarker) -> Unit,
+    selectedId: String? = null,
+    modifier: Modifier = Modifier,
+    // review P1-9：寻址小游戏盲猜模式——隐藏地标、点击地图回传经纬度
+    onMapClick: ((lon: Double, lat: Double) -> Unit)? = null,
+    showMarkers: Boolean = true,
+    // UX H3：行迹路线 + 编号图钉（跟着古人走一遍山河的可视化）
+    journeyStops: List<JourneyStop> = emptyList(),
+    activeStopIndex: Int = -1,
+    // 多人并看：N 条分色轨道 + 交汇站点（金色双圈）。与单人 journeyStops 互斥传入。
+    journeyTracks: List<JourneyTrack> = emptyList(),
+    journeySteps: List<JourneyStep> = emptyList(),
+    activeJourneyStep: Int = -1,
+    // 事件行迹（点事溯局）：每站自带 fromCoord/via/prongs，按站逐段画双阵营路线。
+    eventStops: List<StoryStop> = emptyList(),
+    eventCamps: List<StoryCamp> = emptyList(),
+    activeEventStop: Int = -1,
+    // 交互 M5：相机状态由外部持有，切页签不丢失；不传则用内部状态（兼容旧调用）
+    camera: MapCameraState? = null,
+    // 批次3 分层管线：year 用于动态图层按年过滤（Int.MIN_VALUE=不过滤，兼容旧调用）；
+    // hydro/corridors 由屏幕层从 repo.loadLayer 加载；layers 是开关位。
+    year: Int = Int.MIN_VALUE,
+    layers: MapLayers = MapLayers(),
+    hydro: List<GeoFeature> = emptyList(),
+    corridors: List<GeoFeature> = emptyList(),
+    // 地名避让（真机发现）：界面浮层（图例/搜索框/年份卡/时间轴胶囊）的屏幕矩形，
+    // 由调用方实测传入；标签不许压在这些浮层上。空 = 不避让（兼容旧调用/测试）。
+    chromeObstacles: List<androidx.compose.ui.geometry.Rect> = emptyList(),
+    // 并看图版：带子太矮（约 110dp），＋/－/全图 会盖住路线且没有操作意义，由调用方关掉。
+    showControls: Boolean = true,
+    /** 右侧缩放轨距底留白：滑轨卡片在横屏多一行朝代横带，要让开它。 */
+    controlsBottom: androidx.compose.ui.unit.Dp = 104.dp,
+    // 外部要求重新自动取景时递增（并看折带的「复位」）。取景逻辑在组件内部，
+    // 外部只改相机数值不会重跑 LaunchedEffect，必须给一个显式信号。
+    fitToken: Int = 0,
+    // 批次B3：长按地图回传（命中地标则带 marker，否则经纬度），由屏幕层弹小卡片。
+    onLongPress: ((MapLongPress) -> Unit)? = null,
+) {
+    val internalCamera = remember { MapCameraState() }
+    val cam = camera ?: internalCamera
+    // UX H7：放大到一定级别绘制地名（缩小层级不画，避免满屏文字重叠）
+    val textMeasurer = rememberTextMeasurer()
+    val labelColor = MaterialTheme.colorScheme.onSurface
+    val labelStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = labelColor)
+    // 关隘名比城池名多（首屏就要标 20 个），字号收一档并降低底衬不透明度，
+    // 否则一串白底块会连成白板、把政权名挤开——截图里「娘子关/虎牢关」正是这样
+    val passLabelStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.sp, color = labelColor)
+
+    val paper = MaterialTheme.colorScheme.background
+    // 深色模式下纸是暗的，但晕渲/疆域填充仍按浅色纸算出来——地图层要自己判断一次，
+    // 不能靠「主题里换过颜色了」自我安慰（栅格图不会跟着变）。
+    val darkUi = paper.luminance() < 0.5f
+    val ReliefDarkTint = Color(0xFF5E5445)
+    // 地名避让的浮层障碍：调用方传入的浮层矩形 + 本组件自己的缩放按钮行（实测，不猜坐标）
+    // 坐标口径：浮层用 boundsInRoot() 量（root 坐标），标签避让在**画布局部坐标**里算。
+    // 手机端地图从根原点铺满，两者碰巧一致；平板右栏被导航轨+左列表推开（约 415px），
+    // 不减原点会让避让整体偏到空处、真浮层上照样压字——所以统一减去本组件在 root 的位置。
+    val zoomRowRect = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val mapOrigin = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val labelObstacles: List<LabelBox> = buildList {
+        val o = mapOrigin.value
+        fun addRoot(r: androidx.compose.ui.geometry.Rect?) {
+            if (r != null) add(LabelBox(r.left - o.x, r.top - o.y, r.width, r.height))
+        }
+        chromeObstacles.forEach { addRoot(it) }
+        addRoot(zoomRowRect.value)
+    }
+    // 批次3：晕渲底图资源（预翘曲成 app bbox 等距经纬网格，见 tools/build-data/warp_relief.py）
+    val relief: ImageBitmap? = if (layers.relief) imageResource(Res.drawable.relief_warped) else null
+    // 批次A5：残影 fade——用 Animatable + tween(2850) 替代手动 4 档 delay。
+    // ghost 集合变化时重启计时；两年几何相同的残影集合为空，动画自然不可见。
+    val ghostAlphaAnim = remember(ghost?.name) { Animatable(0.55f) }
+    LaunchedEffect(ghost?.name) {
+        ghostAlphaAnim.snapTo(0.55f)
+        ghostAlphaAnim.animateTo(0f, animationSpec = tween(2850))
+    }
+    val ghostAlpha = ghostAlphaAnim.value
+
+    BoxWithConstraints(
+        modifier.fillMaxSize().onGloballyPositioned { mapOrigin.value = it.positionInRoot() }
+    ) {
+        val density = LocalDensity.current
+        val w = with(density) { maxWidth.toPx() }
+        val h = with(density) { maxHeight.toPx() }
+        val bbox = snapshot?.bbox?.ifEmpty { null } ?: listOf(58.0, 2.0, 152.0, 62.0)
+        // 批次5.2：Google Earth 式铺满视口（cover）而非 contain 留白——
+        // 定稿设计 :49 与用户 m10746「地图铺满视口」已拍板。z_cover 让 bbox 短边正好铺满视口，
+        // 长边因等比投影必然超出（由 clampPan 允许在边界内拖动查看），不再露米纸底。
+        // bbox 用全局 [58,2,152,62]（与晕渲图配准范围一致），不按单朝代疆域放大，避免晕渲错位。
+        val fullBbox = listOf(58.0, 2.0, 152.0, 62.0)
+        val s0Full = minOf(w / 94f, h / 60f)
+        val zCover = maxOf(w / (94f * s0Full), h / (60f * s0Full)).coerceAtLeast(1f)
+        val initialZoom = zCover
+        if (cam.zoom < 0f) cam.zoom = initialZoom
+
+        // 批次B1/B2：相机动画（惯性甩动 + 双击平滑缩放）共用同一个 Job，
+        // 任何新手势开始都要先取消上一次——否则「甩到一半又按住」会两个 job 抢着写 pan。
+        val scope = rememberCoroutineScope()
+        var cameraJob by remember { mutableStateOf<Job?>(null) }
+        // 速度阈值 120px/s：低于此值肉眼就是「松手停住」，不做惯性，避免轻点后地图自己飘
+        val startFling: (Float, Float) -> Unit = { vx, vy ->
+            if (hypot(vx, vy) > 120f) {
+                cameraJob?.cancel()
+                cameraJob = scope.launch {
+                    val decay = splineBasedDecay<Float>(density)
+                    val ax = Animatable(cam.panX)
+                    val ay = Animatable(cam.panY)
+                    launch {
+                        ax.animateDecay(vx, decay) {
+                            cam.panX = value
+                            cam.clampPan(bbox, w, h)
+                        }
+                    }
+                    launch {
+                        ay.animateDecay(vy, decay) {
+                            cam.panY = value
+                            cam.clampPan(bbox, w, h)
+                        }
+                    }
+                }
+            }
+        }
+        // 双击缩放：锚定触点，逐帧把 pan 和 zoom 一起推（只在终点赋值会「跳一下」再漂移）
+        val animateZoomBy: (Offset, Float) -> Unit = { focus, factor ->
+            cameraJob?.cancel()
+            scope.launch {
+                val z0 = cam.zoom
+                val pan0X = cam.panX
+                val pan0Y = cam.panY
+                val target = (z0 * factor).coerceIn(0.5f, 8f)
+                val anim = Animatable(z0)
+                anim.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                ) {
+                    val k = value / z0
+                    cam.zoom = value
+                    cam.panX = pan0X * k + (focus.x - w / 2f) * (1f - k)
+                    cam.panY = pan0Y * k + (focus.y - h / 2f) * (1f - k)
+                    cam.clampPan(bbox, w, h)
+                }
+            }
+        }
+        // 多人并看自动取景：默认 cover 视野在竖屏只露约 27° 经度，而「碎叶城→苏州」横跨 45°，
+        // 不取景就等于给用户一张空图。轨道集合变化（换人/人数变）才重取，用户手动缩放后不打扰。
+        val trackSig = journeyTracks.joinToString("|") { it.personKey }
+        val eventSig = eventStops.joinToString("|") { "${it.year}:${it.ancientZh}:${it.coord}" }
+        // bbox 也进 key：底图快照加载前后 bbox 会从兜底值变成快照自带值，
+        // 不重算就会拿「兜底世界盒」算出的相机去套「快照世界盒」的投影（差 7.8%，路线被切边）。
+        LaunchedEffect(trackSig, eventSig, w, h, bbox, fitToken) {
+            // 事件行迹的取景要包含来路与合围支路；折带里每条带子通常只有 1 条轨道，
+            // 也要按这条轨道自己取景（主地图的单人行迹走 journeyStops，不会进这个分支）。
+            val pts = if (eventStops.isNotEmpty()) {
+                buildList {
+                    eventStops.forEach { s ->
+                        if (s.coord.size >= 2) add(s.coord[0] to s.coord[1])
+                        if (s.fromCoord.size >= 2) add(s.fromCoord[0] to s.fromCoord[1])
+                        s.prongs.forEach { p ->
+                            if (p.fromCoord.size >= 2) add(p.fromCoord[0] to p.fromCoord[1])
+                        }
+                    }
+                }
+            } else {
+                journeyTracks.flatMap { t -> t.stops }
+                    .mapNotNull { s -> if (s.coord.size >= 2) s.coord[0] to s.coord[1] else null }
+            }
+            if (pts.size >= 2) {
+                    // 世界盒必须与下面构造 vp 用的是同一个 bbox。此前这里写死 fullBbox=[58,2,152,62]，
+                    // 而 vp 用快照自带 bbox（实测 [57.62,5.93,152,62.43]，纬度跨度 56.5° 而非 60°），
+                    // 两者差 7.8%：取景算出的 zoom 偏大、中心也偏，路线会被视口边缘切掉。
+                    val fit = fitToBbox(
+                        world = bbox,
+                        target = listOf(
+                            pts.minOf { it.first }, pts.minOf { it.second },
+                            pts.maxOf { it.first }, pts.maxOf { it.second },
+                        ),
+                        w = w, h = h,
+                    )
+                    cam.zoom = fit.zoom
+                    cam.panX = fit.panX
+                    cam.panY = fit.panY
+                    // 取景后仍要服从「不许拖出纸底」的钳制（与投影同一 bbox，避免钳制本身把取景拽偏）
+                    cam.clampPan(bbox, w, h)
+                    // 自动取景就是「复位后的样子」：清掉手动标记，折带不再显示复位入口
+                    cam.clearUserMoved()
+            }
+        }
+        // vp 在组合作用域构造，draw 与 tap 共用同一投影，命中测试才准确
+        val vp = Viewport(bbox, w, h, cam.zoom, cam.panX, cam.panY)
+
+        // 批次3.3：基坐标 Path 缓存（zoom=1/pan=0 的局部像素）。key 用 snapshot.name
+        // 而非 snapshot 对象（data class equals 会深比较整个 features 列表，拖动年份每次都失效）。
+        // ghost/current 各自独立 remember；屏幕旋转 w/h 变则全部重建。
+        // 疆域按政权 tint 分组（同一政权合批），sortedBy 让主角政权最后画、压在邻国之上。
+        // 此前是所有 feature 合成一个 List<Path> 用单色 Jade 画，结果每个朝代都长一个样。
+        val territoryGroups = remember(snapshot?.name, w, h, bbox) {
+            // H17：只取政权面。政区面（layer=region）的 tint 为 null，过去会被分进
+            // `parseTint(null) ?: Jade` 那一组，于是每张图都多出一层玉色填充——
+            // 既不是任何政权的颜色，又把晕渲盖住一块。
+            RegionLayer.polities(snapshot)
+                .groupBy {
+                    Triple(it.properties.tint, it.properties.role == "main", it.properties.role == "neighbor")
+                }
+                .map { (key, fs) ->
+                    TerritoryGroup(
+                        color = parseTint(key.first) ?: AtlasColors.Jade,
+                        isMain = key.second,
+                        isNeighbor = key.third,
+                        paths = buildBasePaths(fs, w, h, bbox),
+                    )
+                }
+                // 邻邦先画（当背景陆块），本国与主角政权后画压在上面
+                .sortedWith(compareBy({ if (it.isNeighbor) 0 else 1 }, { if (it.isMain) 1 else 0 }))
+        }
+        // 批次5.3：残影规范化——只画「前朝有、当朝几何已变」的部分，不整幅套红。
+        // 几何签名用坐标量化（0.01°）比较：相同疆域不进残影，剧变只勾变化边界。
+        // H17：残影同样只比政权面——政区线逐朝都在变，混进来会整幅都在闪红。
+        val currentSigs = remember(snapshot?.name) {
+            RegionLayer.polities(snapshot).mapNotNull { it.geometry?.let { g -> ringSignature(g.coordinates) } }.toSet()
+        }
+        val ghostPaths = remember(ghost?.name, snapshot?.name, w, h, bbox) {
+            val g = ghost ?: return@remember emptyList()
+            val changed = RegionLayer.polities(g).filter { ft ->
+                val sig = ft.geometry?.let { ringSignature(it.coordinates) }
+                sig != null && sig !in currentSigs
+            }
+            buildBasePaths(changed, w, h, bbox)
+        }
+        // 动态图层 key 加 year（按年过滤后集合变化）；layer 列表引用稳定，用 name 拼 key 更稳。
+        // 线条图层（河流/廊道）不能闭合，否则 LineString 被强行连回起点形成假多边形。
+        // 水系拆两类画：湖泊是面（要填充，只描边就成了空框）、河流是线（按上游 rank 分级线宽）。
+        // 湖泊同样按 rank 分深浅：大湖（洞庭/鄱阳/太湖）不该和小水泊一个透明度，
+        // 否则「大湖看不出来、小泊抢注意力」。分组顺序 = 浅→深，浅的垫底。
+        val lakePathsByAlpha = remember(hydro, year, w, h, bbox) {
+            hydro.asSequence()
+                .filter { f ->
+                    (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
+                        (f.geometry?.type?.contains("Polygon") == true)
+                }
+                .groupBy { lakeFillAlpha(it.properties.rank) }
+                .map { (alpha, fs) -> alpha to buildBasePaths(fs, w, h, bbox, close = true) }
+                .sortedBy { it.first }
+        }
+        val riverPathsByWidth = remember(hydro, year, w, h, bbox) {
+            hydro.asSequence()
+                .filter { f ->
+                    (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
+                        (f.geometry?.type?.contains("Polygon") != true)
+                }
+                .groupBy { riverWidth(it.properties.rank) }
+                .map { (width, fs) -> width to buildBasePaths(fs, w, h, bbox, close = false) }
+                // 细支流先画、主干后画：主干压在支流上，汇流处不该出现「支流盖主干」
+                .sortedBy { it.first }
+        }
+        val corridorPaths = remember(corridors, year, w, h, bbox) {
+            buildBasePaths(corridors.filter { year == Int.MIN_VALUE || visibleInYear(it, year) }, w, h, bbox, close = false)
+        }
+        // H17：政区界线 + 「政权并集」裁剪路径。
+        // 网页版把政区线裁进政权轮廓里（prefecture-clip），否则羁縻州的线会伸到海上与邻邦。
+        // 并集用 Path.op 在装载时算一次（一个快照 30–40 个面），draw 里只做 clipPath，
+        // 不在每帧重复求交——手机逐帧 union 会掉帧。
+        val regionPaths = remember(snapshot?.name, w, h, bbox) {
+            buildBasePaths(RegionLayer.regions(snapshot), w, h, bbox, close = true)
+        }
+        val polityClipPath = remember(snapshot?.name, w, h, bbox, territoryGroups) {
+            val paths = territoryGroups.flatMap { it.paths }
+            if (paths.size < 2) null else paths.drop(1).fold(
+                Path().apply { addPath(paths.first()) },
+            ) { acc, p -> Path().also { it.op(acc, p, PathOperation.Union) } }
+        }
+
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                // iOS 上 Canvas 绘制默认不裁剪，放大的疆域会溢出到相邻的左栏——显式裁剪到自身边界
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    detectTransformGestures { centroid, panChange, zoomChange, _ ->
+                        // 批次5.1：缩放锚定触点（Google Earth 手感）——k 用钳制后的 zoom 反算，
+                        // 触边界时触点不漂移。centroid=C 时退化为 pan*k+panChange（中心锚点）。
+                        if (panChange != androidx.compose.ui.geometry.Offset.Zero || zoomChange != 1f) {
+                            cam.markUserMoved()
+                            // 批次B1：手指重新按住就立刻停住惯性，不然会和衰减动画抢 pan
+                            cameraJob?.cancel()
+                        }
+                        val oldZoom = cam.zoom
+                        val newZoom = (oldZoom * zoomChange).coerceIn(0.5f, 8f)
+                        val k = newZoom / oldZoom
+                        cam.zoom = newZoom
+                        cam.panX = cam.panX * k + panChange.x + (centroid.x - w / 2f) * (1f - k)
+                        cam.panY = cam.panY * k + panChange.y + (centroid.y - h / 2f) * (1f - k)
+                        // 批次5.2：先 zoom→pan→clamp，顺序不能反
+                        cam.clampPan(bbox, w, h)
+                    }
+                }
+                // 批次B1：只观察不消费——在 Final pass 收位置喂 VelocityTracker，
+                // 手指抬起时把速度交给 startFling。放在 transform 之后，拿到的已是消费后的最终位置。
+                .pointerInput(Unit) {
+                    val tracker = VelocityTracker()
+                    var samples = 0
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Final)
+                            val pressed = e.changes.filter { it.pressed }
+                            if (pressed.size == 1) {
+                                val c = pressed.first()
+                                tracker.addPosition(c.uptimeMillis, c.position)
+                                samples++
+                            } else if (pressed.isEmpty() && samples > 2) {
+                                val v = tracker.calculateVelocity()
+                                samples = 0
+                                tracker.resetTracking()
+                                // 只在「真的拖过」时甩动：单击（samples 少）不会触发
+                                cam.markUserMoved()
+                                startFling(v.x, v.y)
+                            } else if (pressed.size > 1) {
+                                // 双指缩放不是甩动，清空样本避免抬指时误判
+                                samples = 0
+                                tracker.resetTracking()
+                            }
+                        }
+                    }
+                }
+                .pointerInput(markers, vp, onMapClick, showMarkers, density) {
+                    // review-map P2：双击误触 onTap（寻址一击扣两题）修复——
+                    // 同时提供 onDoubleTap 后 Compose 会等双击超时再判定，双击不再算两次单击；
+                    // 双击锚定触点放大 1.6×（Google Earth 手感），pan 同步缩放使触点不动。
+                    detectTapGestures(
+                        // 批次B2：双击从「瞬间跳 1.6×」改为弹簧动画（锚定触点，逐帧推 pan）
+                        onDoubleTap = { offset: Offset ->
+                            cam.markUserMoved()
+                            animateZoomBy(offset, 1.6f)
+                        },
+                        // 批次B3：长按出「这里是什么」小卡（命中地标则带地标，否则经纬度）
+                        onLongPress = { offset: Offset ->
+                            val radiusPx = with(density) { 24.dp.toPx() }
+                            val hit = if (showMarkers) hitTestMarker(markers, vp, offset.x, offset.y, radiusPx) else null
+                            val (lon, lat) = vp.fromScreen(offset.x, offset.y)
+                            onLongPress?.invoke(MapLongPress(offset.x, offset.y, hit, lon, lat))
+                        },
+                        onTap = { offset: Offset ->
+                            // review P1-11：命中半径按 dp 换算（density=3 时 56px 仅 18.7dp，不达 48dp）
+                            val radiusPx = with(density) { 24.dp.toPx() } // 24dp 半径 = 48dp 直径
+                            val hit = if (showMarkers) hitTestMarker(markers, vp, offset.x, offset.y, radiusPx) else null
+                            if (hit != null) {
+                                onMarkerClick(hit)
+                            } else if (onMapClick != null) {
+                                val (lon, lat) = vp.fromScreen(offset.x, offset.y)
+                                onMapClick(lon, lat)
+                            }
+                        },
+                    )
+                }
+        ) {
+            drawRect(paper)
+            if (snapshot == null) return@Canvas
+
+            // 批次3.2 绘制顺序：晕渲底 → 前朝残影 → 疆域 → 水系/湖泊 → 廊道 → 行迹 → 地标 → 地名
+            // 晕渲图按固定 bbox [58,2,152,62] 等距经纬采样，Viewport.toScreen 对任意经纬度线性映射，
+            // 故把整张图画到这两角确定的矩形即精确对齐，随相机 pan/zoom 自动同步。
+            if (relief != null) {
+                val (tlx, tly) = vp.toScreen(58.0, 62.0)
+                val (brx, bry) = vp.toScreen(152.0, 2.0)
+                drawImage(
+                    relief,
+                    dstOffset = IntOffset(tlx.toInt(), tly.toInt()),
+                    dstSize = IntSize((brx - tlx).toInt(), (bry - tly).toInt()),
+                    // 0.62 → 0.5：晕渲此前压过疆域色，整幅偏绿像卫星地形图；降一档后政权分色才是主体，
+                    // 地形退为「纸上的淡墨影」，更接近网页版与古舆图的层次
+                    alpha = if (darkUi) 0.9f else 0.5f,
+                    // 深色模式：晕渲是一张**亮色栅格**，不做处理就是深底上糊一块米黄——
+                    // 用 Modulate 乘一个暖褐做「暗室里的地形影」，山形起伏还在，纸色不再发白。
+                    colorFilter = if (darkUi) ColorFilter.tint(ReliefDarkTint, BlendMode.Modulate) else null,
+                )
+            }
+
+            if (layers.ghost && ghostAlpha > 0.01f) {
+                drawCachedPaths(ghostPaths, cam, w, h, strokeOnly = true,
+                    color = AtlasColors.Cinnabar.copy(alpha = ghostAlpha), dash = true)
+            }
+            if (layers.territory) {
+                // 一政权一色：填充用「tint 抬向纸色」的淡彩，描边用原 tint 加深——
+                // 这样「战国七雄」是七块冷暖不同的地盘，「大一统」是一整块，两者一眼能分开。
+                // 邻邦（role=neighbor，上游不给 tint）必须是极淡的暖赭陆块、且不描边：
+                // 它们占的面积最大（匈奴/丁零/月氏一片），按本国口径填 0.82 会把整幅地图压成
+                // 一块平绿、晕渲地形全被盖住——这是真机首屏最先暴露的问题。
+                for (g in territoryGroups) {
+                    if (g.isNeighbor) {
+                        drawCachedPaths(
+                            g.paths, cam, w, h, strokeOnly = false,
+                            color = AtlasColors.Neighbor,
+                            fillAlpha = 0.14f,
+                            strokeAlpha = 0f,
+                        )
+                    } else {
+                        drawCachedPaths(
+                            g.paths, cam, w, h, strokeOnly = false,
+                            color = if (darkUi) territoryFillDark(g.color, g.isMain)
+                                    else territoryFill(g.color, paper, g.isMain),
+                            strokeColor = if (darkUi) territoryStrokeDark(g.color) else g.color,
+                            lineWidth = if (g.isMain) 1.3f else 1.1f,
+                            fillAlpha = territoryFillAlpha(if (g.isMain) "main" else null),
+                            strokeAlpha = if (g.isMain) 0.8f else 0.62f,
+                        )
+                    }
+                }
+            }
+            // H17：州道政区线。两遍画——纸色衬底把线从疆域淡彩里「抬」出来（细墨线直接压在
+            // 填色上会糊成一片），再压一道墨线。深色模式下墨线看不见，改用纸色低透明。
+            if (layers.regions && regionPaths.isNotEmpty()) {
+                val z = cam.zoom
+                // 政区线压在红色疆域上：先铺一层宽而淡的纸色把它「压」住，
+                // 再走一根细墨线。只有纸色没有墨线时，边界看起来是裂缝而不是笔画。
+                val line = if (darkUi) AtlasColors.Paper.copy(alpha = 0.46f)
+                           else AtlasColors.Ink.copy(alpha = 0.50f)
+                val casing = if (darkUi) Color.Transparent else paper.copy(alpha = 0.30f)
+                translate(left = cam.panX, top = cam.panY) {
+                    scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
+                        val strokes: DrawScope.() -> Unit = {
+                            for (p in regionPaths) {
+                                if (casing.alpha > 0.01f) {
+                                    drawPath(p, casing, style = Stroke(width = 2.6f / z))
+                                }
+                                drawPath(p, line, style = Stroke(width = 1.0f / z))
+                            }
+                        }
+                        if (polityClipPath != null) clipPath(polityClipPath) { strokes() } else strokes()
+                    }
+                }
+            }
+            // 水系：湖泊填充 + 河流按 rank 分级。首屏就画（zoom>1.4），不再等到 3.2×——
+            // 此前默认视野一条河都看不见，用户看到的是「光秃秃的色块」，这是不如网页最直观的一处。
+            if (layers.hydro) {
+                for ((fillAlpha, paths) in lakePathsByAlpha) {
+                    drawCachedPaths(
+                        paths, cam, w, h, strokeOnly = false, color = AtlasColors.Water,
+                        lineWidth = 0.8f, fillAlpha = fillAlpha, strokeAlpha = 0.35f,
+                    )
+                }
+                if (cam.zoom > 1.4f) {
+                    for ((width, paths) in riverPathsByWidth) {
+                        drawCachedPaths(
+                            paths, cam, w, h, strokeOnly = true,
+                            color = AtlasColors.Water.copy(alpha = 0.6f), lineWidth = width,
+                        )
+                    }
+                }
+            }
+            if (layers.corridors && cam.zoom > 2.6f) {
+                drawCachedPaths(corridorPaths, cam, w, h, strokeOnly = true, color = AtlasColors.Gold.copy(alpha = 0.68f), lineWidth = 1.8f, dash = true)
+            }
+
+            // UX H3：行迹连线 + 编号图钉
+            if (journeyStops.size >= 2) {
+                val pts = journeyStops.mapNotNull { s ->
+                    if (s.coord.size >= 2) {
+                        val (px, py) = vp.toScreen(s.coord[0], s.coord[1])
+                        Offset(px, py)
+                    } else null
+                }
+                for (i in 0 until pts.size - 1) {
+                    drawLine(
+                        color = AtlasColors.Cinnabar.copy(alpha = 0.7f),
+                        start = pts[i], end = pts[i + 1],
+                        strokeWidth = 3f,
+                    )
+                }
+                pts.forEachIndexed { i, pt ->
+                    val active = i == activeStopIndex
+                    drawCircle(
+                        color = if (active) AtlasColors.Cinnabar else AtlasColors.Paper,
+                        radius = if (active) 16f else 13f,
+                        center = pt,
+                    )
+                    drawCircle(AtlasColors.Cinnabar, radius = 13f, center = pt, style = Stroke(width = 2f))
+                }
+            }
+
+            // 多人并看：N 轨分色折线 + 图钉；交汇站画金色双圈，当前站放大。
+            // 颜色统一取主题 token，人数超过色板时循环。
+            if (journeyTracks.size >= 2) {
+                val activeKey = journeySteps.getOrNull(activeJourneyStep)?.key
+                val sharedKeys = journeySteps.filter { it.shared }.map { it.key }.toSet()
+                val palette = AtlasColors.MultiTrackPalette
+                journeyTracks.forEachIndexed { ti, track ->
+                    val color = palette[ti % palette.size]
+                    val points = track.stops.mapNotNull { s ->
+                        if (s.coord.size >= 2) vp.toScreen(s.coord[0], s.coord[1]).let { Offset(it.first, it.second) }
+                        else null
+                    }
+                    for (i in 0 until points.size - 1) {
+                        drawLine(color = color.copy(alpha = 0.75f), start = points[i], end = points[i + 1], strokeWidth = 3f)
+                    }
+                    points.forEach { pt ->
+                        drawCircle(color = AtlasColors.Paper, radius = 11f, center = pt)
+                        drawCircle(color = color, radius = 11f, center = pt, style = Stroke(width = 2f))
+                    }
+                }
+                journeySteps.forEach { step ->
+                    if (step.stop.coord.size < 2) return@forEach
+                    val (px, py) = vp.toScreen(step.stop.coord[0], step.stop.coord[1])
+                    val center = Offset(px, py)
+                    val active = step.key == activeKey
+                    if (step.shared) {
+                        drawCircle(color = AtlasColors.Gold, radius = if (active) 17f else 14f, center = center)
+                        drawCircle(color = AtlasColors.Paper, radius = 8f, center = center)
+                        drawCircle(color = AtlasColors.Gold, radius = 8f, center = center, style = Stroke(width = 2f))
+                    } else if (active) {
+                        drawCircle(color = AtlasColors.Cinnabar, radius = 14f, center = center)
+                    }
+                }
+            }
+
+            // 事件行迹：按每站自带的 fromCoord/via 画来路，按 prongs 画合围支路。
+            // 不能把同阵营站点按时间连成折线——唐军今天潼关、明天成都，中间并没有一条直线。
+            if (eventStops.isNotEmpty()) {
+                val palette = AtlasColors.MultiTrackPalette
+                fun campColor(key: String): Color {
+                    val idx = eventCamps.indexOfFirst { it.key == key }
+                    return eventCamps.getOrNull(idx)?.color?.let { parseTint(it) }
+                        ?: palette[(if (idx < 0) 0 else idx) % palette.size]
+                }
+                fun project(coord: List<Double>): Offset? =
+                    if (coord.size >= 2) vp.toScreen(coord[0], coord[1]).let { Offset(it.first, it.second) }
+                    else null
+                fun stroke(points: List<Offset>, color: Color, width: Float, alpha: Float) {
+                    for (k in 0 until points.size - 1) {
+                        // 纸色描边打底：秦军的朱砂路线压在朱砂疆域上会看不见（真机截图实证）
+                        drawLine(
+                            color = AtlasColors.Paper.copy(alpha = 0.78f),
+                            start = points[k], end = points[k + 1], strokeWidth = width + 2.5f,
+                        )
+                        drawLine(color = color.copy(alpha = alpha), start = points[k], end = points[k + 1], strokeWidth = width)
+                    }
+                }
+                eventStops.forEachIndexed { i, stop ->
+                    // 逐站展开：未走到的站不画路线/圆点，否则第一站就把整场战役的
+                    // 攻守路线全部摊开，推进失去意义。取景仍按整条故事 bbox，保留地理上下文。
+                    if (activeEventStop >= 0 && i > activeEventStop) return@forEachIndexed
+                    val color = campColor(stop.camp)
+                    val end = project(stop.coord)
+                    if (end != null) {
+                        val incoming = buildList {
+                            project(stop.fromCoord)?.let { add(it) }
+                            stop.via.forEach { v -> project(v)?.let { add(it) } }
+                            add(end)
+                        }
+                        if (incoming.size >= 2) stroke(incoming, color, width = 3.5f, alpha = 0.8f)
+                        stop.prongs.forEach { p ->
+                            val prongPts = buildList {
+                                project(p.fromCoord)?.let { add(it) }
+                                p.via.forEach { v -> project(v)?.let { add(it) } }
+                                add(end)
+                            }
+                            if (prongPts.size >= 2) stroke(prongPts, campColor(p.camp), width = 2f, alpha = 0.55f)
+                        }
+                        val active = i == activeEventStop
+                        drawCircle(AtlasColors.Paper, radius = if (active) 12f else 8f, center = end)
+                        drawCircle(color, radius = if (active) 12f else 8f, center = end, style = Stroke(width = 2.5f))
+                        if (active) drawCircle(AtlasColors.Gold, radius = 18f, center = end, style = Stroke(width = 3f))
+                    }
+                }
+            }
+
+            // 地标：城市（墨点）、关隘（赭金方块）、事件（朱砂点），选中的加外圈
+            // 寻址盲猜模式（showMarkers=false）不画地标，避免泄漏答案
+            // review-map P2 地名避让：先画所有点并收集待标 anchors，统一 resolveLabelBoxes
+            // 后再画标签，避免中原放大后 87 城池标签互压。
+            val labelAnchors = mutableListOf<LabelAnchor>()
+            // 与 labelAnchors 一一对应的文字/样式/是否要底衬：
+            // 政权名是「纸上题字」（无底衬、带纸色柔影），地名是「小签」（有底衬），两者不能同款。
+            val labelTexts = mutableListOf<String>()
+            val labelStyles = mutableListOf<TextStyle>()
+            val labelBoxed = mutableListOf<Boolean>()
+
+            // 政权名（秦/楚/齐…）：网页版最显眼的一层，移动端此前完全没有——
+            // 有七块不同颜色的地盘却不说这是哪个国，用户看不出「这一年谁在这里」。
+            // 坐标用上游给的 anchor（政权重心），字号按 role 分主次，优先级 -1 高于关隘/城池。
+            // H17：只遍历政权面。政区面也有 title/anchor（「京畿路」），混进来会在放大后
+            // 被当成国名写在图上。
+            val labelHalo = Shadow(color = paper, offset = Offset.Zero, blurRadius = 5f)
+            if (layers.labels && layers.territory) {
+                RegionLayer.polities(snapshot).forEach { f ->
+                    val p = f.properties
+                    val title = p.title ?: return@forEach
+                    val anchor = p.anchor ?: return@forEach
+                    if (anchor.size < 2) return@forEach
+                    val isMain = p.role == "main"
+                    // 次要政权（七雄里的陪衬国、羁縻州）在首屏只留名字容易糊，放大到 2.4× 再标
+                    if (!isMain && cam.zoom < 2.4f) return@forEach
+                    val rawTint = parseTint(p.tint) ?: AtlasColors.Ink
+                    // 深色下上游的深墨色（秦 #3d3934、魏 #7a4988）压在暗底上读不出来，按纸色提亮
+                    val tint = polityLabelInk(rawTint, darkUi)
+                    val style = TextStyle(
+                        fontSize = if (isMain) 15.sp else 12.sp,
+                        fontWeight = if (isMain) FontWeight.Medium else FontWeight.Normal,
+                        color = tint.copy(alpha = 0.92f),
+                        shadow = labelHalo,
+                    )
+                    val (ax, ay) = vp.toScreen(anchor[0], anchor[1])
+                    val measured = textMeasurer.measure(title, style)
+                    val tw = measured.size.width.toFloat()
+                    // 把锚点当成「文字中心」：先左移半个字宽，避让算法仍按自己的四向候选摆放
+                    labelAnchors.add(
+                        LabelAnchor(
+                            x = ax - tw / 2f, y = ay, radius = 0f, priority = -1,
+                            // 盒宽含 padding：绘制处会减回去，否则每行标签右侧被削掉 6px
+                            textWidth = tw + LABEL_PAD_X * 2, textHeight = measured.size.height.toFloat(),
+                        )
+                    )
+                    labelTexts.add(title)
+                    labelStyles.add(style)
+                    labelBoxed.add(false)
+                }
+            }
+
+            // H17：政区名（路/道/省/布政使司…）。只在放大到 2.2×、且是一级政区时才写，
+            // 优先级排在地名之后（2 > 关隘 0 / 城池 1），挤不下时先让政区名让位——
+            // 「应天府在哪」比「这是京畿路」更常被问。
+            if (layers.labels && layers.regions) {
+                val capStyle = TextStyle(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = (if (darkUi) AtlasColors.Paper else AtlasColors.Ink).copy(alpha = 0.62f),
+                    shadow = labelHalo,
+                )
+                RegionLayer.captioned(snapshot, cam.zoom).forEach { f ->
+                    val p = f.properties
+                    val title = p.title ?: return@forEach
+                    val anchor = p.anchor ?: return@forEach
+                    if (anchor.size < 2) return@forEach
+                    val (ax, ay) = vp.toScreen(anchor[0], anchor[1])
+                    val measured = textMeasurer.measure(title, capStyle)
+                    val tw = measured.size.width.toFloat()
+                    labelAnchors.add(
+                        LabelAnchor(
+                            x = ax - tw / 2f, y = ay, radius = 0f, priority = 2,
+                            textWidth = tw + LABEL_PAD_X * 2, textHeight = measured.size.height.toFloat(),
+                        )
+                    )
+                    labelTexts.add(title)
+                    labelStyles.add(capStyle)
+                    labelBoxed.add(false)
+                }
+            }
+
+            if (showMarkers && layers.markers) markers.forEach { m ->
+                val (x, y) = vp.toScreen(m.lon, m.lat)
+                val base = when (m.kind) {
+                    MapMarker.Kind.CITY -> AtlasColors.Ink.copy(alpha = 0.7f)
+                    MapMarker.Kind.PASS -> AtlasColors.Gold
+                    MapMarker.Kind.EVENT -> AtlasColors.Cinnabar
+                }
+                // 圆点整体收小一档：87 座城池在中原铺开时，7px 的黑点会连成一片「墨渍」，
+                // 与网页版「小点 + 名字」的克制感差得远；点是定位用的，不该抢疆域色的戏
+                val r = when (m.kind) {
+                    MapMarker.Kind.CITY -> 5.5f
+                    MapMarker.Kind.PASS -> 7f
+                    MapMarker.Kind.EVENT -> 5f
+                }
+                if (m.id == selectedId) {
+                    drawCircle(Color.White, radius = r + 6f, center = Offset(x, y))
+                    drawCircle(base, radius = r + 4f, center = Offset(x, y), alpha = 0.35f)
+                }
+                when (m.kind) {
+                    MapMarker.Kind.PASS -> drawRect(
+                        base, topLeft = Offset(x - r, y - r), size = Size(r * 2, r * 2)
+                    )
+                    else -> drawCircle(base, radius = r, center = Offset(x, y))
+                }
+                // 视觉精修：地名标注（设计第3节）
+                // - 默认缩放：只标事件/关隘（数量少、分散），加半透明底衬避免与地图糊在一起
+                // - 放大≥3.5×：再标注全部城池（此时分散得开，不会挤成一团）
+                val shouldLabel = layers.labels && m.label.isNotBlank() && when {
+                    m.kind != MapMarker.Kind.CITY -> true   // 事件/关隘：首屏就标
+                    else -> cam.zoom > 3.5f                  // 城池：放大才标
+                }
+                if (shouldLabel) {
+                    // 宽高都来自实测：宽曾硬编码 12f*字数（density=3 下低估一半），
+                    // 高曾硬编码 19px（11.sp 中文在 420dpi 约 40px）→ 文字被裁成横条、
+                    // 地名读不出来，而 golden 只比像素把裁字冻结成了基准。两个都不许再写常量。
+                    val style = if (m.kind == MapMarker.Kind.PASS) passLabelStyle else labelStyle
+                    val measured = textMeasurer.measure(m.label, style)
+                    labelAnchors.add(
+                        LabelAnchor(
+                            x = x, y = y, radius = r,
+                            priority = if (m.kind == MapMarker.Kind.CITY) 1 else 0,
+                            textWidth = measured.size.width + LABEL_PAD_X * 2,
+                            textHeight = measured.size.height.toFloat(),
+                        )
+                    )
+                    labelTexts.add(m.label)
+                    labelStyles.add(style)
+                    labelBoxed.add(true)
+                }
+            }
+            // 避让后统一绘制：null=放弃该标签；事件/关隘优先占位，城池让位
+            val placedLabels = if (labelAnchors.isNotEmpty()) {
+                resolveLabelBoxes(labelAnchors, size.width, size.height, labelObstacles)
+            } else emptyList()
+            placedLabels.forEachIndexed { i, box ->
+                if (box == null) return@forEachIndexed
+                // labelTexts/labelStyles/labelBoxed 与 labelAnchors/placedLabels 一一对应（同一收集顺序）
+                val label = labelTexts[i]
+                val style = labelStyles[i]
+                // 半透明宣纸底衬只给地名小签；政权名是「纸上题字」，加了方块会像贴上去的标签
+                if (labelBoxed[i]) {
+                    drawRoundRect(
+                        color = paper.copy(alpha = 0.82f),
+                        topLeft = Offset(box.x, box.y),
+                        size = Size(box.w, box.h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f),
+                    )
+                }
+                drawText(
+                    textMeasurer = textMeasurer,
+                    text = label,
+                    style = style,
+                    topLeft = Offset(box.x + LABEL_PAD_X, box.y + LABEL_PAD_Y),
+                    // 盒尺寸已含 padding，文字按实测尺寸落位，不裁不缩
+                    size = Size(box.w - LABEL_PAD_X * 2, box.h - LABEL_PAD_Y * 2),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
+                )
+            }
+        }
+
+        // 批次 H20：比例尺。网页版左下角有一条 `500 km |----|`，移动端此前完全没有——
+        // 「这块疆域有多大」只能靠对地名的熟悉程度猜。等距投影下 1°≈111.32 km，
+        // 东西向再乘 cos(中心纬度)，刻度取 1/2/5 的十次幂（见 ScaleBar）。
+        if (showControls) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val maxBarPx = with(density) { 88.dp.toPx() }
+            val (barPx, barKm) = ScaleBar.fit(maxBarPx, vp.pixelsPerDegree, vp.centerLat)
+            val barWidth = with(density) { barPx.toDp() }
+            // 颜色要在组合里取：Canvas 的 draw 块不是 @Composable 上下文
+            val barInk = MaterialTheme.colorScheme.onSurfaceVariant
+            if (barPx > 8f && barKm > 0.0) {
+                Row(
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(start = 12.dp, bottom = controlsBottom)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        ScaleBar.label(barKm),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    androidx.compose.foundation.Canvas(Modifier.size(width = barWidth, height = 10.dp)) {
+                        val y = size.height / 2f
+                        val ink = barInk
+                        drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
+                        drawLine(ink, Offset(0f, y - 4f), Offset(0f, y + 4f), strokeWidth = 2f)
+                        drawLine(ink, Offset(size.width, y - 4f), Offset(size.width, y + 4f), strokeWidth = 2f)
+                    }
+                }
+            }
+        }
+
+        // UX H7：缩放/复位控件 + 手势提示（地图不再只能靠双指盲操）
+        // 并看图版传 showControls=false：带子只有百来 dp，按钮会压住路线本身。
+        // 2026-12-03 用户真机截图指出「缩放按钮位置不对」：原先是横排三个按钮抬到距底 200dp，
+        // 正好悬在地图中部偏右（压着南海诸部的标签），既不像地图控件也不像底栏。
+        // 改成 Google Earth / 高德那种**右侧竖排控制轨**：贴着右边缘、落在年份滑轨上方。
+        if (showControls) androidx.compose.foundation.layout.Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsBottom)
+                // 实测自身矩形喂给地名避让：标签不许压到 ＋/－/全图 上
+                .onGloballyPositioned { zoomRowRect.value = it.boundsInRoot() },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            // 真机：三个朱砂大药丸（默认 Button 48dp 高 + 24dp 内边距）在地图上非常抢眼，
+            // 像三个红色图钉。改成 40dp 高的米纸胶囊——地图才是主角，控件该退到背景里。
+            MapControl("＋", wide = false) {
+                // 批次5.1：±按钮同步 pan*k 才能让画布中心严格不动；5.2 后钳制
+                val old = cam.zoom
+                val nz = (old * 1.4f).coerceAtMost(8f)
+                val k = nz / old
+                cam.zoom = nz; cam.panX *= k; cam.panY *= k
+                cam.clampPan(bbox, w, h)
+            }
+            MapControl("－", wide = false) {
+                val old = cam.zoom
+                val nz = (old / 1.4f).coerceAtLeast(0.5f)
+                val k = nz / old
+                cam.zoom = nz; cam.panX *= k; cam.panY *= k
+                cam.clampPan(bbox, w, h)
+            }
+            // 批次5.2：初始为 cover 铺满，「全图」按钮给 contain 全览（zoom=1 整幅 bbox 适配视口）
+            MapControl("全图", wide = true) { cam.zoom = 1f; cam.panX = 0f; cam.panY = 0f }
+        }
+        }
+    }
+}
+
+/** 地图浮控件：米纸底 + 细边 + 墨色字，40dp 高（触屏下限 40 已是最小可点尺寸附近，配 12dp 间距够用）。 */
+@Composable
+private fun MapControl(label: String, wide: Boolean, onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.large
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .size(width = if (wide) 58.dp else 42.dp, height = 40.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = if (wide) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 批次3.3：把 feature 的全部环构建成「基坐标 Path」（zoom=1/pan=0 的局部像素）。
+ * 基坐标 s0 = min(w/spanLon, h/spanLat) 与 zoom 无关；绘制时只做矩阵变换，
+ * 避免每帧对所有坐标 toDoubleOrNull + 新建 Path + copy（单快照中位 16734 点的热点）。
+ */
+/**
+ * 基坐标（zoom=1/pan=0）下的单点投影——等价于 Viewport(bbox,w,h,zoom=1).toScreen。
+ * 提取为 internal 供数学门禁测试：证明「基坐标 + 矩阵变换」与「Viewport.toScreen」严格一致。
+ */
+/**
+ * 批次5.3：几何签名——把一个 feature 的全部环坐标量化到 0.01° 后拼成字符串，
+ * 用于残影 diff（前朝与当朝几何相同则 signature 相等，不画残影）。
+ * 顺序敏感（环序/点序变化视为变化），量化到 0.01° 容忍浮点噪声。
+ */
+internal fun ringSignature(coords: kotlinx.serialization.json.JsonElement): String =
+    GeoJsonDecoder.allRings(coords).joinToString("|") { ring ->
+        ring.joinToString(";") { (lon, lat) ->
+            "${(lon * 100).toInt()},${(lat * 100).toInt()}"
+        }
+    }
+
+private fun buildBasePaths(features: List<GeoFeature>, w: Float, h: Float, bbox: List<Double>, close: Boolean = true): List<Path> {
+    val out = mutableListOf<Path>()
+    for (ft in features) {
+        val geom = ft.geometry ?: continue
+        // P0-1 + P2：解析全部环（MultiPolygon 飞地不丢），每环独立成 Path
+        for (ring in GeoJsonDecoder.allRings(geom.coordinates)) {
+            if (ring.size < 3) continue
+            val path = Path()
+            ring.forEachIndexed { i, (lon, lat) ->
+                val (x, y) = baseCoordinate(lon, lat, w, h, bbox)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            if (close) path.close()
+            out.add(path)
+        }
+    }
+    return out
+}
+
+/** 一组同色疆域（同一政权）：合批后一次画完，主角政权排在最后压在上面。 */
+private data class TerritoryGroup(
+    val color: Color,
+    val isMain: Boolean,
+    val isNeighbor: Boolean = false,
+    val paths: List<Path>,
+)
+
+/**
+ * 批次3.3：用矩阵变换绘制缓存的基坐标 Path——translate(pan) 后围绕画布中心 scale(zoom)。
+ * 这与 Viewport.toScreen 完全等价：screen = center + (base − center)*zoom + pan。
+ * 线宽/虚线除以 zoom，保证放大后视觉线宽恒定（1.5px / 8-6px）。
+ *
+ * fillAlpha/strokeAlpha 可调：疆域要按政权角色分轻重（主角 0.30/0.88），
+ * 湖泊只需轻填（0.20/0.35），不能所有面图层共用同一组不透明度。
+ */
+private fun DrawScope.drawCachedPaths(
+    paths: List<Path>,
+    cam: MapCameraState,
+    w: Float,
+    h: Float,
+    strokeOnly: Boolean,
+    color: Color,
+    lineWidth: Float = 1.5f,
+    dash: Boolean = false,
+    fillAlpha: Float = 0.24f,
+    strokeAlpha: Float = 0.4f,
+    strokeColor: Color = color,
+) {
+    if (paths.isEmpty()) return
+    val z = cam.zoom
+    translate(left = cam.panX, top = cam.panY) {
+        scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
+            if (strokeOnly) {
+                val effect = if (dash) PathEffect.dashPathEffect(floatArrayOf(8f / z, 6f / z)) else null
+                val style = Stroke(width = lineWidth / z, pathEffect = effect)
+                for (path in paths) drawPath(path, color, style = style)
+            } else {
+                val style = Stroke(width = lineWidth / z)
+                for (path in paths) {
+                    drawPath(path, color.copy(alpha = fillAlpha))
+                    drawPath(path, strokeColor.copy(alpha = strokeAlpha), style = style)
+                }
+            }
+        }
+    }
+}
