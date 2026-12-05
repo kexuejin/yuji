@@ -707,7 +707,7 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 Card(Modifier.padding(32.dp)) {
                     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(state.text("江山时序"), style = MaterialTheme.typography.headlineMedium,
+                        Text(state.text("禹迹"), style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.primary)
                         Text(state.text("拖时间轴，看两千四百年疆域涨落；\n点城池，读它的一生；\n搜古人，跟着他走一遍山河。"),
                             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
