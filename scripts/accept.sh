@@ -59,6 +59,12 @@ else
   skip_gate "canonical 等价门" "缺整包 atlas.json.gz"
 fi
 
+if adb devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -q .; then
+  run_gate "golden 截图回归" bash scripts/golden.sh verify
+else
+  skip_gate "golden 截图回归" "没有在线的 adb 设备"
+fi
+
 if [ "$WITH_CLONE" -eq 1 ]; then
   TMP="$(mktemp -d)"
   if git clone --quiet --no-hardlinks . "$TMP/clone" 2>/dev/null; then
