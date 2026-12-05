@@ -1,5 +1,7 @@
 package app.yuji.atlas.data
 
+import app.yuji.atlas.core.AssetSource
+import app.yuji.atlas.core.LambdaAssetSource
 import app.yuji.atlas.generated.resources.Res
 import app.yuji.atlas.model.*
 import com.rafambn.kflate.KFlate
@@ -8,6 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 疆域数据仓库：分片懒加载（修复 Android 真机 OOM）。
@@ -18,13 +23,31 @@ import kotlinx.serialization.json.Json
  */
 class AtlasRepository(
     private val json: Json = Json { ignoreUnknownKeys = true; coerceInputValues = true },
-    /** 可注入的字节读取 seam：默认读 composeResources，单测可注入失败/小样本。 */
-    private val readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
+    assets: AssetSource? = null,
+    /** 旧构造方式（测试用）：把函数式读取包装成 AssetSource。 */
+    readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
 ) {
+    private val assets: AssetSource = assets ?: LambdaAssetSource(readBytes)
+
+    /** 当前数据来源，供设置页展示与排障（"bundled" / "dir:..."）。 */
+    val dataSourceId: String get() = assets.id
+
     companion object {
         /** 快照几何缓存上限。214 片未压缩共约 56MB，无上限会 OOM（review P1）。 */
         const val MAX_CACHED_SNAPSHOTS = 4
+
+        /** base 数据 schema；manifest.json 里的 schemaVersion 与之不符即拒绝加载。 */
+        const val BASE_SCHEMA_VERSION = 3
     }
+
+    private suspend fun readAsset(path: String): ByteArray =
+        assets.read(path) ?: error("缺少资源：$path（来源 ${assets.id}）")
+
+    /** 旧数据没有 manifest 时不拦（兼容）；有 manifest 就必须声明且匹配。 */
+    private suspend fun declaredSchema(): Int? = runCatching {
+        json.parseToJsonElement(readAsset("files/atlas/manifest.json").decodeToString())
+            .jsonObject["schemaVersion"]?.jsonPrimitive?.int
+    }.getOrNull()
 
     private var lore: Lore? = null
     private var index: List<Snapshot> = emptyList()          // 仅元数据，features 为空
@@ -55,38 +78,46 @@ class AtlasRepository(
     suspend fun load(): Result<Unit> = withContext(Dispatchers.Default) {
         if (isLoaded) return@withContext Result.success(Unit)
         try {
+            val schema = declaredSchema()
+            if (schema != null && schema != BASE_SCHEMA_VERSION) {
+                return@withContext Result.failure(
+                    IllegalStateException(
+                        "数据 schema=$schema，应用要求 $BASE_SCHEMA_VERSION；请更新数据包",
+                    ),
+                )
+            }
             // 1) 知识层（0.3MB）——先读到局部变量，不提前提交
             val loreBytes = KFlate.decompress(
-                readBytes("files/atlas/lore.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
+                readAsset("files/atlas/lore.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
             val loadedLore = json.decodeFromString<Lore>(loreBytes.decodeToString())
 
             // 2) 快照索引（17KB，features 为空）
             val idxBytes = KFlate.decompress(
-                readBytes("files/atlas/snapshots/index.json.gz"), Gzip(maxOutputSize = 4 * 1024 * 1024))
+                readAsset("files/atlas/snapshots/index.json.gz"), Gzip(maxOutputSize = 4 * 1024 * 1024))
             val loadedIndex = json.decodeFromString<List<Snapshot>>(idxBytes.decodeToString())
 
             // 3) 史源索引（47KB，可缺省：缺了只是不显示出处，不影响其余功能）
             val loadedSources = runCatching {
                 json.decodeFromString<EventSourceFile>(
-                    readBytes("files/atlas/event_sources.json").decodeToString(),
+                    readAsset("files/atlas/event_sources.json").decodeToString(),
                 ).sources
             }.getOrDefault(emptyMap())
 
             // 4) 朝代简介（7KB，同样可缺省）
             val loadedBriefs = runCatching {
                 json.decodeFromString<app.yuji.atlas.model.DynastyBriefs>(
-                    readBytes("files/atlas/dynasty_briefs.json").decodeToString(),
+                    readAsset("files/atlas/dynasty_briefs.json").decodeToString(),
                 ).briefs.values.toList()
             }.getOrDefault(emptyList())
 
             // 5) 简繁对照表（27KB，可缺省：缺了就只显示简体，不会崩）
             val loadedHant = runCatching {
-                readBytes("files/atlas/hant_s2t.json").decodeToString()
+                readAsset("files/atlas/hant_s2t.json").decodeToString()
             }.getOrDefault("")
 
             // 6) 英文词表（可缺省：缺了就没有 English 这一档，不会崩）
             val loadedEnglish = runCatching {
-                readBytes("files/atlas/strings_en.json").decodeToString()
+                readAsset("files/atlas/strings_en.json").decodeToString()
             }.getOrDefault("")
 
             // 两样都成功后统一提交；buildIndex 也只在成功路径调用
@@ -129,7 +160,7 @@ class AtlasRepository(
             val meta = index.first { it.name == name }
             val features = snapshotCache.getOrPut(name) {
                 val bytes = KFlate.decompress(
-                    readBytes("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
+                    readAsset("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
                 json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
             }
             meta.copy(features = features)
@@ -146,7 +177,7 @@ class AtlasRepository(
         withContext(Dispatchers.Default) {
             runCatching {
                 val bytes = KFlate.decompress(
-                    readBytes("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
+                    readAsset("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
                 json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
             }
         }
@@ -159,7 +190,7 @@ class AtlasRepository(
         runCatching {
             layerCache.getOrPut(name) {
                 val bytes = KFlate.decompress(
-                    readBytes("files/atlas/layers/$name.json.gz"), Gzip(maxOutputSize = 12 * 1024 * 1024))
+                    readAsset("files/atlas/layers/$name.json.gz"), Gzip(maxOutputSize = 12 * 1024 * 1024))
                 json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
             }
         }

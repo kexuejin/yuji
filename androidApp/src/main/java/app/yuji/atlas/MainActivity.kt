@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import app.yuji.atlas.core.initPlatformDirs
 import app.yuji.atlas.data.Preferences
 import app.yuji.atlas.ui.AtlasApp
 import app.yuji.atlas.voice.AndroidSpeaker
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         speaker = AndroidSpeaker(applicationContext)
         Preferences.init(applicationContext)
+        initPlatformDirs(applicationContext)
         deepLink.value = intent.parseDeepLink()
         setContent { AtlasApp(deepLink = deepLink.value, speaker = speaker) }
     }

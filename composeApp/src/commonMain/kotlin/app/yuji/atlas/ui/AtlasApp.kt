@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.yuji.atlas.core.defaultAssetSource
 import app.yuji.atlas.data.AtlasRepository
 import app.yuji.atlas.ui.AtlasScreen
 import app.yuji.atlas.ui.screens.*
@@ -21,7 +22,7 @@ import app.yuji.atlas.ui.theme.AtlasTheme
 @Composable
 fun AtlasApp(
     deepLink: String? = null,
-    repo: AtlasRepository = remember { AtlasRepository() },
+    repo: AtlasRepository = remember { AtlasRepository(assets = defaultAssetSource()) },
     // 批次 H21：朗读引擎由平台入口注入（Android/iOS 各一份），默认空实现。
     speaker: app.yuji.atlas.voice.Speaker = app.yuji.atlas.voice.NoSpeaker,
 ) {

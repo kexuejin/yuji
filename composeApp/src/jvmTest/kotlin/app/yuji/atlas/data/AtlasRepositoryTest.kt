@@ -108,4 +108,19 @@ class AtlasRepositoryTest {
         assertEquals(1, repo.guqin().size)
         assertEquals("GPL-3.0", assertNotNull(repo.bundleForMeta()).license)
     }
+
+    @Test
+    fun schemaMismatchRejectsLoad() = runBlocking {
+        val f = files()
+        f.map["files/atlas/manifest.json"] = """{"schemaVersion":2}""".encodeToByteArray()
+        val r = AtlasRepository(readBytes = f::read).load()
+        assertTrue(r.isFailure)
+        assertTrue(r.exceptionOrNull()!!.message!!.contains("schema"))
+    }
+
+    @Test
+    fun missingManifestIsTreatedAsLegacy() = runBlocking {
+        val repo = AtlasRepository(readBytes = files()::read)
+        assertTrue(repo.load().isSuccess)
+    }
 }

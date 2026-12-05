@@ -1,6 +1,6 @@
 # 禹迹（yuji）开发文档
 
-版本：1.1 · 2026-12-05 · 状态：执行中（M0、M1 完成，M2 起待做）
+版本：1.2 · 2026-12-05 · 状态：执行中（M0、M1 完成，M2 运行时接缝已落地）
 适用仓库：`/Volumes/Kapp/source/yuji`
 
 ---
@@ -200,15 +200,15 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 |---|---|---|
 | R1 干净 clone 可构建 | **PASS** | `bash scripts/accept.sh --clone`：232 个 base 文件入库，clone 后 jvmTest 绿 |
 | R2 整包/音频不入库 | **PASS** | `git ls-files` 无 `atlas.json.gz` 与 `audio/`；`.gitignore` 精确到文件 |
-| R3/R4 包契约与合并规则 | **PASS** | `PackResolverTest` 7 条（含拒绝路径） |
-| R5 多源 | 待 M2 | `data-sources/registry.yaml` 已存在，own adapter 未建 |
-| R6 资产源 | 契约 PASS / 接入待 M2 | `AssetSourceTest` 5 条 |
-| R7 严格解析 | 待 M2 | `ignoreUnknownKeys=true` 尚未收紧 |
+| R3/R4 包契约与合并规则 | **PASS** | `PackResolverTest` 7 + `PackStoreTest` 5（装载/拒绝/选择） |
+| R5 多源 | 待 M2b | `data-sources/registry.yaml` 已存在，own adapter 未建 |
+| R6 资产源 | **PASS** | `AtlasRepository` 默认走 `defaultAssetSource()`；`AssetSourceTest` 5 + `DirectoryAssetSourceTest` 2；三端 actual 编译通过 |
+| R7 严格解析 | **PASS（manifest 级）** | `schemaVersion=3` 不符即拒绝；未知字段仍宽松，M3 随 canonical v3 收紧 |
 | R8 语言包 | 待 M3 | 覆盖率基线已量（见 §2 数据） |
 | R10–R12 AI | 契约 PASS / 工具与评测待 M4 | `ToolRegistryTest` 5 条 |
 | R13 分享/无障碍/性能 | 待 M5 | — |
 | R14 音频分发 | 待 M5 | 5 首 mp3 已备，未发布 |
-| R15 回归网 | 进行中 | 186 测试全绿；20 个旧测试待迁，golden 待录 |
+| R15 回归网 | 进行中 | 195 测试全绿；20 个旧测试待迁，golden 待录 |
 | R16 CI | 待 M6 | `accept.sh` 已本地等价 |
 | R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |
 | R18 发布 | 待 M6 | 无 remote |
@@ -217,7 +217,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 
 | 门禁 | 结果 |
 |---|---|
-| jvm 单测（186） | PASS |
+| jvm 单测（195） | PASS |
 | Android debug 构建 | PASS |
 | ingest 单测（11） | PASS |
 | 发布包自测 | PASS |
@@ -228,4 +228,5 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 
 ## 9. 变更记录
 
+- 2026-12-05 v1.2：M2 运行时接缝落地——AtlasRepository 接 AssetSource（外部目录→内置兜底）、DirectoryAssetSource 三端实现、manifest schemaVersion 校验、PackStore 装载与选择；195 测试。
 - 2026-12-05 v1.0：合并此前 review/审计/多源包/多语言/AI 结论，建立 M0–M6 与验收矩阵；落地 M0 契约与 `accept.sh`。
