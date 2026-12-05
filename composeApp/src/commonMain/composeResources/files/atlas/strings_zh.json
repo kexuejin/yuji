@@ -1,7 +1,7 @@
 {
  "version": 1,
  "note": "由 tools/build-data/extract_strings.py 从源码抽出，供 H22d 抽取批次改用查表；勿手改 key",
- "count": 645,
+ "count": 644,
  "strings": {
   "app/yuji/atlas/core/AssetSource.kt#1": "CompositeAssetSource 至少需要一个来源",
   "app/yuji/atlas/core/ai/AiOrchestrator.kt#1": "你是禹迹的历史查询助手。只依据工具返回的事实回答；",
@@ -520,10 +520,9 @@
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#3": "设",
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#30": "数据归属",
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#31": "开源数据",
-  "app/yuji/atlas/ui/screens/SettingsScreen.kt#32": "数据以 ",
-  "app/yuji/atlas/ui/screens/SettingsScreen.kt#33": " 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。",
-  "app/yuji/atlas/ui/screens/SettingsScreen.kt#34": "边界说明",
-  "app/yuji/atlas/ui/screens/SettingsScreen.kt#35": "疆域为示意性复原，非测绘成果，不可用于精确边界论证。数据止于 1948 年。",
+  "app/yuji/atlas/ui/screens/SettingsScreen.kt#32": "数据以 GPL-3.0 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。",
+  "app/yuji/atlas/ui/screens/SettingsScreen.kt#33": "边界说明",
+  "app/yuji/atlas/ui/screens/SettingsScreen.kt#34": "疆域为示意性复原，非测绘成果，不可用于精确边界论证。数据止于 1948 年。",
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#4": "打开深链",
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#5": "应用内闭环",
   "app/yuji/atlas/ui/screens/SettingsScreen.kt#6": "粘贴 yuji:\n                        style = MaterialTheme.typography.bodySmall,\n                        color = MaterialTheme.colorScheme.onSurfaceVariant,\n                        modifier = Modifier.padding(horizontal = 8.dp),\n                    )\n                    JacketField(\n                        value = linkInput,\n                        onValueChange = { linkInput = it; linkError = null },\n                        placeholder = ",

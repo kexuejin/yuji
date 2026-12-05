@@ -254,9 +254,7 @@ fun SettingsScreen(state: AppState) {
                 ) {
                     JacketSectionTitle(state.text("数据归属"), state.text("开源数据"), horizontalPadding = 8.dp)
                     Text(
-                        state.text("数据以 ")
-                            + (b.license.ifBlank { "GPL-3.0" })
-                            + state.text(" 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。"),
+                        state.text("数据以 GPL-3.0 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
