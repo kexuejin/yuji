@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = ["atlas.json.gz", "lore.json.gz", "snapshots/index.json.gz"]
+RUNTIME_REQUIRED = ["lore.json.gz", "snapshots/index.json.gz"]
 MIN_SHARDS = 200
 MIN_LAYERS = 7
 
@@ -38,10 +39,10 @@ def digest(p: Path) -> str:
     return h.hexdigest()
 
 
-def collect(bundle: Path) -> list[Path]:
+def collect(bundle: Path, runtime: bool = False) -> list[Path]:
     files = sorted(p for p in bundle.rglob("*") if p.is_file())
     rel = [p.relative_to(bundle) for p in files]
-    for need in REQUIRED:
+    for need in (RUNTIME_REQUIRED if runtime else REQUIRED):
         if Path(need) not in rel:
             raise SystemExit(f"数据目录缺 {need}：{bundle}")
     shards = [p for p in rel if p.parent.name == "snapshots" and p.name.endswith(".json.gz")]
@@ -53,8 +54,11 @@ def collect(bundle: Path) -> list[Path]:
     return files
 
 
-def pack(bundle: Path, version: str, out: Path) -> tuple[Path, Path]:
-    files = collect(bundle)
+def pack(bundle: Path, version: str, out: Path, runtime: bool = False) -> tuple[Path, Path]:
+    """runtime=True 时不带整包 atlas.json.gz（App 运行期只读分片，整包仅门禁用）。"""
+    files = collect(bundle, runtime)
+    if runtime:
+        files = [f for f in files if f.name not in ("atlas.json.gz",)]
     out.mkdir(parents=True, exist_ok=True)
     zip_path = out / f"atlas-{version}.zip"
     manifest_path = out / f"atlas-{version}.manifest.json"
@@ -68,18 +72,23 @@ def pack(bundle: Path, version: str, out: Path) -> tuple[Path, Path]:
 
     manifest = {
         "version": version,
-        "atlasSha256": next(e["sha256"] for e in entries if e["path"] == "atlas.json.gz"),
-        "atlasBytes": next(e["bytes"] for e in entries if e["path"] == "atlas.json.gz"),
+        "runtimeOnly": runtime,
         "snapshotCount": sum(1 for e in entries if e["path"].startswith("snapshots/s_")),
         "files": entries,
     }
+    if not runtime:
+        manifest["atlasSha256"] = next(e["sha256"] for e in entries if e["path"] == "atlas.json.gz")
+        manifest["atlasBytes"] = next(e["bytes"] for e in entries if e["path"] == "atlas.json.gz")
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"✓ {zip_path}（{zip_path.stat().st_size:,} 字节，{len(entries)} 个文件）")
     print(f"✓ {manifest_path}")
     print("\n发布：")
     print(f"  gh release create {version} {zip_path} {manifest_path} \\")
     print("     --title \"数据 " + version + "\" --notes \"见 DATA_PROVENANCE.md\"")
-    print("\n发布后把 manifest 里的 atlasSha256/atlasBytes/snapshotCount 同步到 data/atlas.manifest.json")
+    if runtime:
+        print("\n这是运行期包（不含整包）。构建期门禁仍需整包，由维护者本地 fetch-atlas.sh 装配。")
+    else:
+        print("\n发布后把 manifest 里的 atlasSha256/atlasBytes/snapshotCount 同步到 data/atlas.manifest.json")
     return zip_path, manifest_path
 
 
@@ -132,6 +141,20 @@ def self_test() -> int:
         if verify(z, m) != 0:
             print("✗ 自测失败：正常包应通过", file=sys.stderr)
             return 1
+
+        # 运行期包：不带整包也必须能打、能校验
+        rz, rm = pack(base, "data-test-runtime", Path(tmp) / "dist", runtime=True)
+        man = json.loads(rm.read_text(encoding="utf-8"))
+        if man.get("runtimeOnly") is not True or "atlasSha256" in man:
+            print("✗ 自测失败：运行期包 manifest 不应包含整包信息", file=sys.stderr)
+            return 1
+        with zipfile.ZipFile(rz) as zf:
+            if "atlas.json.gz" in zf.namelist():
+                print("✗ 自测失败：运行期包不应包含整包", file=sys.stderr)
+                return 1
+        if verify(rz, rm) != 0:
+            print("✗ 自测失败：运行期包应通过校验", file=sys.stderr)
+            return 1
         # 反面：重写一个条目，校验必须红
         with zipfile.ZipFile(z) as src:
             items = {n: src.read(n) for n in src.namelist()}
@@ -150,11 +173,12 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pack"); p.add_argument("--bundle", required=True); p.add_argument("--version", default="data-v1"); p.add_argument("--out", default="dist")
+    p.add_argument("--runtime", action="store_true", help="不带整包 atlas.json.gz（App 运行期用）")
     v = sub.add_parser("verify"); v.add_argument("--zip", required=True); v.add_argument("--manifest", required=True)
     sub.add_parser("self-test")
     a = ap.parse_args()
     if a.cmd == "pack":
-        pack(Path(a.bundle), a.version, Path(a.out)); return 0
+        pack(Path(a.bundle), a.version, Path(a.out), runtime=a.runtime); return 0
     if a.cmd == "verify":
         return verify(Path(a.zip), Path(a.manifest))
     return self_test()

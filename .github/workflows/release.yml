@@ -1,0 +1,132 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的已存在 tag（例如 v0.3.0）"
+        required: true
+      dry_run:
+        description: "只构建、不创建 Release（缺少签名密钥时也能跑）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+  AUDIO_ZIP_URL: ${{ vars.AUDIO_ZIP_URL }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # tag push 时 github.ref 就是该 tag；手动 dispatch 时是所选分支，便于 dry-run 验证当前代码
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 单元测试
+        run: ./gradlew :composeApp:jvmTest --console=plain
+
+      - name: 准备签名（dry-run 可跳过）
+        if: env.DRY_RUN != 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::缺少仓库 Secret ${name}；未签名的 APK 不能发布，已拒绝。"
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          cat > signing.properties <<EOF
+          STORE_FILE=$RUNNER_TEMP/release.jks
+          STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD
+          KEY_ALIAS=$ANDROID_KEY_ALIAS
+          KEY_PASSWORD=$ANDROID_KEY_PASSWORD
+          EOF
+          chmod 600 signing.properties
+
+      - name: 构建 APK
+        run: |
+          set -euo pipefail
+          ./gradlew :androidApp:assembleRelease --console=plain
+          if [ "$DRY_RUN" != "true" ]; then
+            BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+            "$BT/apksigner" verify --print-certs androidApp/build/outputs/apk/release/androidApp-release.apk
+          fi
+
+      - name: 打包运行期数据（不含整包）
+        run: |
+          set -euo pipefail
+          VER="${TAG_NAME}-data"
+          python3 tools/release-data.py pack --runtime \
+            --bundle composeApp/src/commonMain/composeResources/files/atlas \
+            --version "$VER" --out dist
+          python3 tools/release-data.py verify \
+            --zip "dist/atlas-${VER}.zip" \
+            --manifest "dist/atlas-${VER}.manifest.json"
+
+      - name: 整理产物
+        run: |
+          set -euo pipefail
+          mkdir -p dist/assets
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/assets/yuji-${TAG_NAME#v}.apk"
+          cp "dist/atlas-${TAG_NAME}-data.zip" "dist/assets/"
+          cp "dist/atlas-${TAG_NAME}-data.manifest.json" "dist/assets/"
+          (cd dist/assets && sha256sum * > SHA256SUMS)
+
+      - name: 附带音频包（可选）
+        if: env.AUDIO_ZIP_URL != ''
+        run: |
+          set -euo pipefail
+          curl -fsSL "$AUDIO_ZIP_URL" -o "dist/assets/yuji-audio-v1.zip"
+          (cd dist/assets && sha256sum yuji-audio-v1.zip >> SHA256SUMS)
+
+      - name: 上传构建产物（dry-run 用）
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuji-${{ env.TAG_NAME }}-dryrun
+          path: dist/assets/
+          retention-days: 14
+
+      - name: 创建 Release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG_NAME" >/dev/null 2>&1 || \
+            gh release create "$TAG_NAME" \
+              --title "禹迹 $TAG_NAME" \
+              --generate-notes \
+              --verify-tag
+          gh release upload "$TAG_NAME" dist/assets/* --clobber

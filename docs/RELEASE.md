@@ -39,6 +39,43 @@ YUJI_SIGNING_FILE=../kapp-lib/.keystore/kapp.properties \
 
 APK 不包含整包 `atlas.json(.gz)`（构建期门禁用，运行期只读分片），由 `androidResources.ignoreAssetsPattern` 与 `packaging.resources.excludes` 排除；安装后首次启动只读 `snapshots/`、`layers/` 与文本层。
 
+## GitHub Actions 自动发布
+
+`.github/workflows/release.yml` 在推送 `v*` 标签时自动完成：单测 → 签名 → 构建 APK → 打运行期数据包 → 创建 Release 并上传资产（含 `SHA256SUMS`）。也可在 Actions 页手动 `Run workflow`，默认 `dry_run=true`（不上传 Release，只留构建产物）。
+
+### 仓库 Secret（缺任何一个都会 fail closed，不产出未签名 APK）
+
+| Secret | 内容 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -i <keystore>.jks \| pbcopy` 的结果 |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 口令 |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key 口令 |
+
+```bash
+gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -i ../kapp-lib/.keystore/kapp.jks | tr -d '\n')
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS
+gh secret set ANDROID_KEY_PASSWORD
+```
+
+### 可选仓库 Variable
+
+| Variable | 作用 |
+|---|---|
+| `AUDIO_ZIP_URL` | 音频包直链；设置后 Release 会附带 `yuji-audio-v1.zip`（音频不随数据包，App 也可直接从公版来源按需下载） |
+
+### 发布步骤
+
+```bash
+# 1) 先改版本号（androidApp versionCode/versionName、iOS MARKETING_VERSION）
+git commit -am "chore(release): 0.3.0"
+git tag -a v0.3.0 -m "禹迹 0.3.0" && git push origin main v0.3.0
+# 2) Actions 自动构建并创建 Release；完成后检查资产与 SHA256SUMS
+```
+
+数据包说明：CI 产出的是**运行期包**（不含 56MB 整包 `atlas.json.gz`），App 只需分片；构建期门禁用的整包仍由维护者本地 `scripts/fetch-atlas.sh` 装配。iOS 构建不在 CI（需要 macOS runner），目前仍本地出包。
+
 ## CI
 
 - push / PR：`.github/workflows/ci.yml` → jvmTest、assembleDebug、ingest 单测、发布包自测
