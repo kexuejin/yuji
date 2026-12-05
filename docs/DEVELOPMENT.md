@@ -161,7 +161,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | **M3 多语言** | ✅ canonical 稳定 id；界面文案 ≥95%（实测 98.8%）；LocaleResolver + 语言包 | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
 | **M5 回归与产品化** | ✅ 测试迁回 19/19（354 tests）；golden 5 页基线；分享 share sheet；读屏门禁；冷启动基线 | R13–R15 验收通过 | 4 天（完成） |
-| **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
+| **M6 发布** | ✅ GitHub 仓库（private 起步）、v0.2.0 Release（数据 + 音频）、CI 绿 | R16–R18 验收 | 1 天（完成） |
 
 ### M0 已交付
 
@@ -211,9 +211,9 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R13 分享/无障碍/性能 | **PASS** | 系统 share sheet（Android chooser / iOS UIActivityViewController，JVM 空实现）；`a11y_check.py` 全仓 89 文件 0 漏标 + 自测；冷启动基线 615ms/阈值 861ms；人工清单见 `docs/ACCESSIBILITY.md` |
 | R14 音频分发 | **PASS（源站直下）** | 5 首按需从 Wikimedia Commons 下载（OggS 校验 + 原子落盘 + 失败提示）；逐首来源见 `DATA_PROVENANCE.md`；自建镜像可后续用 `AudioStore` 覆写 |
 | R15 回归网 | **PASS** | 354 测试全绿；20 个旧测试全部迁回（19 个适配）；golden 5 页基线 + 逐像素门禁（0.002% 复采差异） |
-| R16 CI | 待 M6 | `accept.sh` 已本地等价 |
+| R16 CI | **PASS** | `.github/workflows/ci.yml` 在 push/PR 跑 jvmTest + assembleDebug + ingest 测试 + 发布自测；数据门禁由 `vars.ATLAS_URL` 启用（未配时显式 SKIP 并写明原因） |
 | R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |
-| R18 发布 | 进行中 | 无 remote；tag v0.2.0 待打 |
+| R18 发布 | **PASS** | 远端 `github.com/kexuejin/yuji`（private 起步）；tag `v0.2.0`；Release 附件：`atlas-data-v1.zip`（含逐文件 sha256 清单）+ `yuji-audio-v1.zip`（5 首 public domain） |
 
 ### 8.1 本轮验收输出（2026-12-05）
 
