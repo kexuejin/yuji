@@ -52,12 +52,26 @@ APK 不包含整包 `atlas.json(.gz)`（构建期门禁用，运行期只读分�
 | `ANDROID_KEY_ALIAS` | key alias |
 | `ANDROID_KEY_PASSWORD` | key 口令 |
 
+推荐用脚本一次写完（本机运行，密钥只在本机内存与 gh 的 TLS 连接里出现，不落盘、不进 git）：
+
+```bash
+scripts/set-signing-secrets.sh                  # 交互式：自动找 keystore，没找到会提示路径
+scripts/set-signing-secrets.sh --dry-run        # 只检查，不写任何 Secret
+scripts/set-signing-secrets.sh --verify-only    # 看远端已有哪些 Secret
+```
+
+脚本会顺带生成本地 `signing.properties`（已 gitignore，权限 600），让 `assembleRelease` 在命令行也能签名；加 `--no-properties` 可跳过。
+
+也可以手工逐条写：
+
 ```bash
 gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -i ../kapp-lib/.keystore/kapp.jks | tr -d '\n')
 gh secret set ANDROID_KEYSTORE_PASSWORD
 gh secret set ANDROID_KEY_ALIAS
 gh secret set ANDROID_KEY_PASSWORD
 ```
+
+> 为什么这一步必须由人来做：AI 代理侧的安全网对 keystore/私钥类路径有硬 deny 规则（连在命令里出现路径都会被整条拦下），这是有意的设计，不是缺权限。脚本因此设计为“在本机跑、值不出本机”。
 
 ### 可选仓库 Variable
 
