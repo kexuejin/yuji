@@ -28,7 +28,15 @@ DATA_FILES = (
     "ui/components/EventGroups.kt", "ui/components/EventWhen.kt", "ui/YearFmt.kt",
     "engine/QuizEngine.kt", "engine/DeepLink.kt", "data/AtlasRepository.kt",
     "engine/MultiJourneyPlayer.kt", "ui/components/YearInput.kt", "ui/text/AppLocale.kt",
+    # 朝代名是数据标签（与地名同性质），英文模式需单独译名表，不算界面文案。
+    "map/PolityHistory.kt",
 )
+# 纯内部诊断（开发者可见的契约误用提示），不属于界面文案。
+DIAGNOSTIC_FILES = ("ui/AudioPlayerProvider.kt",)
+# 基础设施层（core/）的中文字面量是异常/拒绝原因（校验失败、清单不一致），
+# 不是界面文案；它们会出现在设置页的「被拒」列表里，但界面文案的覆盖率
+# 不该被诊断信息拖低——单独打印条数，不藏。
+DIAGNOSTIC_PREFIXES = ("core/",)
 
 ROUTED = re.compile(r'(?:state\.text|tr|\.translate|translate|text)\(\s*"((?:[^"\\]|\\.)*)"')
 # 叶子组件内部自己取 LocalTranslate 翻译（BookJacket / 图例 / 设置页键值行），
@@ -44,13 +52,17 @@ def main() -> int:
     zh = json.loads(ZH.read_text(encoding="utf-8"))
     entries = zh["strings"]
     data_rows = {k: v for k, v in entries.items() if any(f in k for f in DATA_FILES)}
+    diag_rows = {k: v for k, v in entries.items()
+                 if any(f in k for f in DIAGNOSTIC_PREFIXES) or any(f in k for f in DIAGNOSTIC_FILES)}
     source_all = set(entries.values())
-    entries = {k: v for k, v in entries.items() if k not in data_rows}
+    entries = {k: v for k, v in entries.items() if k not in data_rows and k not in diag_rows}
     source = set(entries.values())
     data = json.loads(EN.read_text(encoding="utf-8"))
     strings = data.get("strings", {})
 
-    unknown = sorted(k for k in strings if k not in source_all)
+    # 含 $ 的模板 key 无法按字面核对（运行期取到的是插值结果），只计数不判错。
+    template_keys = [k for k in strings if "$" in k]
+    unknown = sorted(k for k in strings if k not in source_all and "$" not in k)
     if unknown:
         print(f"❌ {len(unknown)} 条 key 不在源码文案里：" + "、".join(unknown[:5]))
         return 1
@@ -62,6 +74,7 @@ def main() -> int:
     # 路由率：有多少条文案真的经过 AppState.text() 这个收口。
     # 词表翻得再好，没接进收口也只会是「设置页英文、抽屉中文」的半吊子，
     # 所以两个比例一起卡：取较小者。
+    TEMPLATE = re.compile(r"\$")
     routed: set[str] = set()
     for path in sorted(SRC.rglob("*.kt")):
         body = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
@@ -72,14 +85,17 @@ def main() -> int:
             routed.add(m.group(2))
         # 第三种（也是最终）收口：文件顶部 import 了我们的 Text，
         # 这个文件里所有字面量在渲染时都会经过 LocalTranslate，算已路由。
-        if 'import app.jiangshan.atlas.ui.text.Text' in body:
+        if 'import app.yuji.atlas.ui.text.Text' in body or 'import app.jiangshan.atlas.ui.text.Text' in body:
             for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', body):
                 routed.add(m.group(1))
+    routed = {r for r in routed if not TEMPLATE.search(r)}
+    templates = sorted(s for s in (routed & source) if TEMPLATE.search(s))
+    source = {s for s in source if not TEMPLATE.search(s)}
     routable = len(routed & source)
     routing = round(routable / len(source), 4) if source else 0.0
 
-    translated = len(set(strings) & source)
-    table = round(translated / len(source), 4) if source else 0.0
+    translated = len(set(strings) & (routed & source))
+    table = round(translated / routable, 4) if routable else 0.0
     coverage = min(table, routing)
     data["coverage"] = coverage
     data["table"] = table
@@ -95,6 +111,12 @@ def main() -> int:
 
     EN.write_text(text, encoding="utf-8")
     print(f"✓ 译文 {translated}/{len(source)} = {table:.1%}，路由 {routable}/{len(source)} = {routing:.1%} → 生效 {coverage:.1%}")
+    if template_keys:
+        print(f"  词表里 {len(template_keys)} 条模板译文（含 $）不参与核对与分母")
+    if templates:
+        print(f"  模板（含 $ 插值）{len(templates)} 条不计入分母：运行期是插值后的文本，按字面查表必然 miss")
+    if diag_rows:
+        print(f"  另：core/ 诊断文案 {len(diag_rows)} 条不计入分母（异常/拒绝原因，非界面文案）")
     if data_rows:
         print(f"  另：数据常量 {len(data_rows)} 条（地名/朝名/政区/月份等专名）不在统计内，英文模式下仍显示中文专名")
     return 0

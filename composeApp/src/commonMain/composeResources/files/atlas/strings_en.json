@@ -1,6 +1,6 @@
 {
- "coverage": 0.9431,
- "routing": 0.9431,
+ "coverage": 0.9877,
+ "routing": 0.9877,
  "strings": {
   " · 同年片 ": " · same-year slice ",
   " · 同途 $who": " · shared route with $who",
@@ -261,6 +261,7 @@
   "战国": "Warring States",
   "扎针": "Pin",
   "打开深链": "Open link",
+  "扩展包": "Data packs",
   "找": "Find",
   "拖动时间轴": "Drag the timeline",
   "拖时间轴，看两千四百年疆域涨落；\\n点城池，读它的一生；\\n搜古人，跟着他走一遍山河。": "Drag the timeline to watch 2,400 years of territory rise and fall;\\ntap a city to read its life;\\nsearch a person and follow their journey.",
@@ -281,6 +282,7 @@
   "收起列表": "Collapse list",
   "政区": "Provinces",
   "政权档案不存在": "Polity record not found",
+  "数据 · 可选": "Data · optional",
   "数据归属": "Data provenance",
   "数据许可 · 深链 · 归属": "Licence · deep links · provenance",
   "文字": "Language",
@@ -300,6 +302,7 @@
   "朗读": "Read aloud",
   "朝代": "Dynasty",
   "朝代视窗": "Dynasty window",
+  "未安装扩展包。放入外部数据目录或随版本分发后，这里会列出已生效的包。": "No data packs installed. Packs added to the external data directory or shipped with a release will be listed here.",
   "未找到「$query」": "Nothing found for “$query”",
   "未找到「${results.query}」": "Nothing found for “${results.query}”",
   "未找到关隘「$key」": "Pass “$key” not found",
@@ -310,6 +313,7 @@
   "正在加载…": "Loading…",
   "正在展开舆图…": "Opening the map…",
   "正在播放": "Now playing",
+  "正在读取扩展包…": "Reading data packs…",
   "正月": "1st month",
   "此前最近": "Nearest earlier",
   "此后最近": "Nearest later",
@@ -453,6 +457,6 @@
   "📄 数据归属与许可": "📄 Data provenance & licence",
   "🔗 打开深链": "🔗 Open link"
  },
- "table": 0.994,
+ "table": 0.9959,
  "version": 1
 }

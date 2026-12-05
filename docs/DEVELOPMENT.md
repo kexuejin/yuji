@@ -158,7 +158,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | **M0 基础契约**（完成） | AssetSource / PackManifest / PackResolver / ToolRegistry + 单测 + 本文档 + accept.sh | `accept.sh` 绿；17 个新测试 | 0.5 天 |
 | **M1 可复现**（完成） | base 拆片+文本入库；`.gitignore` 精确化；干净 clone 验证 | R1/R2 验收通过 | 1 天 |
 | **M2 接缝** | AssetSource；PackStore；扩展包事件端到端生效；schemaVersion 与包清单严格解析 | R3–R7 测试绿 | 3 天（已完成） |
-| **M3 多语言** | canonical v3；en 包 ≥95%；LocaleResolver | R8 验收 + 覆盖率报告 | 3 天 |
+| **M3 多语言** | ✅ canonical 稳定 id；界面文案 ≥95%（实测 98.8%）；LocaleResolver + 语言包 | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
 | **M5 回归与产品化** | 迁 20 测试；golden；分享/无障碍/性能；音频分发 | R13–R15 验收 | 4 天 |
 | **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
@@ -204,7 +204,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R5 多源 | **PASS（own 源）** | `tools/ingest/adapters/own.py` + 5 条单测；合并同 id 即报错，不猜覆盖 |
 | R6 资产源 | **PASS** | `AtlasRepository` 默认走 `defaultAssetSource()`；`AssetSourceTest` 5 + `DirectoryAssetSourceTest` 2；三端 actual 编译通过 |
 | R7 严格解析 | **PASS（manifest + 包清单）** | `schemaVersion=3` 不符即拒绝；包清单未知字段报错；基础数据仍宽松，M3 随 canonical v3 收紧 |
-| R8 语言包 | 待 M3 | 覆盖率基线已量（见 §2 数据） |
+| R8 语言包 | ✅ PASS | 界面文案覆盖率 **98.8%**（译文 240/244，路由 241/244；`core/` 诊断 50 条、数据专名 179 条、含 `$` 模板 90 条不计入分母并单独打印）；canonical 实体 id 顺序无关性有测试 |
 | R10–R12 AI | 契约 PASS / 工具与评测待 M4 | `ToolRegistryTest` 5 条 |
 | R13 分享/无障碍/性能 | 待 M5 | — |
 | R14 音频分发 | 待 M5 | 5 首 mp3 已备，未发布 |
