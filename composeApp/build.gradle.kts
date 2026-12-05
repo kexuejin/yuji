@@ -1,0 +1,71 @@
+@file:OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
+}
+
+compose.resources {
+    packageOfResClass = "app.yuji.atlas.generated.resources"
+}
+
+kotlin {
+    jvm()  // 供 commonTest 在 JVM 上跑单测（引擎逻辑验证）
+
+    androidLibrary {
+        namespace = "app.yuji.atlas.shared"  // 与 androidApp 的 applicationId 区分，避免 manifest merger 冲突
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        androidResources.enable = true
+        withJava()
+    }
+
+    // 仅 Apple Silicon：真机 arm64 + 模拟器 arm64。iosX64（Intel Mac 模拟器）用不到，
+    // 且 composemediaplayer-audio 不提供 iosX64 产物——声明它会让依赖解析失败。
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64(),
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "YujiKit"  // 与 iOS app target 名区分，避免 Swift import 同名冲突
+            // review 验证修复：必须是动态 framework。isStatic=true 产出的是 ar 静态归档，
+            // 无法作为 embedded framework 装进 iOS App（install 报 "Failed to iterate on macho slices"）
+            isStatic = false
+        }
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.backhandler)
+            implementation(libs.compose.animation)
+            implementation(libs.compose.components.resources)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kflate)
+            implementation(libs.compose.media.player)
+            implementation(libs.windowsizeclass)
+            implementation(libs.lucide.icons)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+        jvmTest.dependencies {
+            implementation(compose.uiTest)
+            implementation(compose.desktop.currentOs)
+        }
+    }
+}
+
+// 真实数据包解析测试需要较大堆（56MB JSON → 全量对象树）
+tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest") {
+    maxHeapSize = "2g"
+    // 把基线绝对路径传给测试，避免工作目录猜测
+    systemProperty("jsmap.baseline", rootProject.file("data/baseline/atlas.json.gz").absolutePath)
+}

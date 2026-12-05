@@ -1,0 +1,43 @@
+[versions]
+kotlin = "2.4.0"
+compose-multiplatform = "1.9.3"
+compose-material3 = "1.9.0"  # JetBrains material3 版本线与 compose core 不同步，1.9.3 未发布
+agp = "9.4.1"
+android-compileSdk = "36"
+android-minSdk = "26"
+android-targetSdk = "36"
+kotlinx-serialization = "1.9.0"
+kotlinx-coroutines = "1.10.2"
+kflate = "1.1.0"
+compose-media-player = "0.11.4"  # klibs.io 核实，BSD，Android/iOS 全覆盖，支持 Res.getUri + pause/seek/进度
+lucide-icons = "2.2.1"  # klibs.io 核实 com.composables:icons-lucide-cmp，双端(Android/iOS)，视觉精修印章图标
+windowsizeclass = "0.5.0"  # klibs.io 核实双端可用；平板 WindowSizeClass 判据
+junit = "4.13.2"
+
+[libraries]
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kflate = { module = "com.rafambn:KFlate", version.ref = "kflate" }
+compose-media-player = { module = "io.github.kdroidfilter:composemediaplayer-audio", version.ref = "compose-media-player" }
+windowsizeclass = { module = "dev.chrisbanes.material3:material3-window-size-class-multiplatform", version.ref = "windowsizeclass" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "compose-multiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+# 批次 H10：androidx.compose.ui.backhandler.BackHandler 在 CMP 里是独立产物（不是 ui 的一部分），
+# 双端都有（Android 走 OnBackPressedDispatcher，iOS 上是空实现——那边没有系统返回键）。
+compose-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
+lucide-icons = { module = "com.composables:icons-lucide-cmp", version.ref = "lucide-icons" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }

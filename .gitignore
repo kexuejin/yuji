@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# 本地 SDK 路径
+local.properties
+
+# 数据与音频不进 git（见 AGENTS.md）：由 scripts/fetch-atlas.sh 装配
+composeApp/src/commonMain/composeResources/files/atlas/
+data/raw/
+data/baseline/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
