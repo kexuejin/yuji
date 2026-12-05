@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import app.yuji.atlas.core.pack.PackLoadResult
+import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.data.AtlasRepository
 import app.yuji.atlas.ui.text.AppLocale
 import app.yuji.atlas.ui.text.translate
@@ -30,6 +32,17 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     /** 事件行迹：双阵营逐站推进，同样独立于人物播放器。 */
     val eventJourney: EventJourneyPlayer by lazy { EventJourneyPlayer(repo) }
     val quiz: QuizEngine by lazy { QuizEngine(repo) }
+
+    /**
+     * M2b：扩展包装载结果。null = 还没读（启动中）；空列表是合法状态（没装任何包）。
+     * 只读展示用，消费（overlay 合并）在下一小步接进事件读取。
+     */
+    var packs: PackLoadResult? by mutableStateOf(null)
+        private set
+
+    suspend fun loadPacks() {
+        packs = PackStore(repo.assets).load()
+    }
 
     /**
      * 批次 H21：旁白。引擎由平台入口注入（Android 的 TextToSpeech / iOS 的 AVSpeechSynthesizer），

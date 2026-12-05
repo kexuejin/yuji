@@ -27,7 +27,8 @@ class AtlasRepository(
     /** 旧构造方式（测试用）：把函数式读取包装成 AssetSource。 */
     readBytes: suspend (String) -> ByteArray = { Res.readBytes(it) },
 ) {
-    private val assets: AssetSource = assets ?: LambdaAssetSource(readBytes)
+    /** 供扩展包（[app.yuji.atlas.core.pack.PackStore]/PackContent）复用同一条资产链。 */
+    val assets: AssetSource = assets ?: LambdaAssetSource(readBytes)
 
     /** 当前数据来源，供设置页展示与排障（"bundled" / "dir:..."）。 */
     val dataSourceId: String get() = assets.id

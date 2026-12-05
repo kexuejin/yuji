@@ -110,6 +110,45 @@ fun SettingsScreen(state: AppState) {
                 }
             }
 
+            // M2b：扩展包状态。被拒的包必须给出原因——「装了却没效果」是最难排查的故障，
+            // 所以这里不做「失败就静默」：装了哪些、为什么被拒，都要看得见。
+            JacketFrame(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val packs = state.packs
+                    JacketSectionTitle(state.text("扩展包"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
+                    Text(
+                        when {
+                            packs == null -> state.text("正在读取扩展包…")
+                            packs.packs.isEmpty() && packs.rejected.isEmpty() ->
+                                state.text("未安装扩展包。放入外部数据目录或随版本分发后，这里会列出已生效的包。")
+                            else -> state.text("已生效 ${packs.packs.size} 个；被拒 ${packs.rejected.size} 个。")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    packs?.packs?.forEach { pack ->
+                        Text(
+                            "· ${pack.id} v${pack.version} · ${pack.kind} · priority ${pack.priority}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                    packs?.rejected?.forEach { rejected ->
+                        Text(
+                            "✕ ${rejected.path}：${rejected.reasons.joinToString("；")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+
             // 批次 H21：朗读开关。放在设置里而不是地图上——地图已经被投诉过「按钮碍事」，
             // 而朗读是个开一次就长期有效的偏好，不需要常驻首屏。
             JacketFrame(Modifier.fillMaxWidth()) {

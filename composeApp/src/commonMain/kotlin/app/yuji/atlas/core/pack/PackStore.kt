@@ -27,7 +27,9 @@ data class PackLoadResult(
  */
 class PackStore(
     private val assets: AssetSource,
-    private val json: Json = Json { ignoreUnknownKeys = true; coerceInputValues = true },
+    // 包清单是契约，未知字段必须报错（M2b）：宽松解析会让「写错字段名」静默生效，
+    // 等用户看到「包装了但没效果」时已经无从定位。基础数据仍保持宽松，等 canonical v3 再收紧。
+    private val json: Json = Json { ignoreUnknownKeys = false; coerceInputValues = true },
 ) {
     companion object {
         const val INDEX_PATH = "files/atlas/packs/index.json"

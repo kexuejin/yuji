@@ -79,4 +79,14 @@ class PackStoreTest {
         assertTrue(result.packs.isEmpty())
         assertEquals(1, result.rejected.size)
     }
+
+    @Test
+    fun `未知字段必须被拒而不是静默忽略`() = runTest {
+        val bad = """{"id":"tang-detail","version":1,"kind":"CONTENT",
+             "scope":{"dynasties":["tang"],"from":618,"to":907,"dimensions":["EVENTS"]},
+             "license":"GPL-3.0","priority":20,"merge":"OVERLAY","mystery":1}"""
+        val result = store(mapOf("tang-detail" to bad)).load()
+        assertTrue(result.packs.isEmpty())
+        assertEquals(1, result.rejected.size)
+    }
 }

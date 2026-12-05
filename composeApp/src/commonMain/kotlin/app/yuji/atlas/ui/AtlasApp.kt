@@ -54,6 +54,8 @@ fun AtlasApp(
                 remember(retryCount) { app.yuji.atlas.ui.text.HanConverter.load(repo.hantTableJson()) }
                 remember(retryCount) { app.yuji.atlas.ui.text.Strings.load(repo.englishStringsJson()) }
                 val state = rememberAppState(repo, speaker)
+                // M2b：数据就绪后再读扩展包（同一资产链：外部目录优先、内置兜底）
+                LaunchedEffect(state) { state.loadPacks() }
                 // 外部深链：数据就绪后自动跳转一次（deepLink 为 null 时不触发）
                 LaunchedEffect(deepLink) {
                     if (deepLink != null) {
