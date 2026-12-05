@@ -1,0 +1,17 @@
+name: Bug
+description: 行为与预期不符
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 设备、系统版本、数据版本（设置页可见）一起写
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期是什么
+    validations:
+      required: true
