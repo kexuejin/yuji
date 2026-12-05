@@ -1,0 +1,70 @@
+package app.yuji.atlas
+
+import app.yuji.atlas.data.AtlasRepository
+import app.yuji.atlas.engine.EventJourneyPlayer
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.GZIPInputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** 真实数据包回归：5 条双阵营故事、每条 10 站、每站带阵营与行军几何。 */
+class EventStoryRealDataTest {
+    private fun repo(): AtlasRepository {
+        val candidates = listOf(
+            File("src/commonMain/composeResources/files/atlas/lore.json.gz"),
+            File("../composeApp/src/commonMain/composeResources/files/atlas/lore.json.gz"),
+            File("/Volumes/Kapp/source/jiangshan-mobile/composeApp/src/commonMain/composeResources/files/atlas/lore.json.gz"),
+        )
+        val f = candidates.firstOrNull { it.isFile } ?: error("找不到 lore.json.gz：${candidates.map { it.path }}")
+        val out = ByteArrayOutputStream()
+        GZIPInputStream(f.inputStream()).use { it.copyTo(out) }
+        val r = AtlasRepository()
+        check(r.loadFromJsonText("""{"lore":${out.toString("UTF-8")},"snapshots":[]}""").isSuccess)
+        return r
+    }
+
+    @Test
+    fun fiveStoriesAllHaveTenStopsAndTwoCamps() {
+        val r = repo()
+        val stories = r.stories()
+        assertEquals(5, stories.size, "秦灭六国/楚汉/安史/靖康/长征")
+        assertEquals(
+            setOf("qintongyi", "chuhan", "anshi", "jingkang", "changzheng"),
+            stories.map { it.key }.toSet(),
+        )
+        stories.forEach { s ->
+            assertEquals(10, s.stops.size, "${s.key} 应有 10 站")
+            assertEquals(2, s.camps.size, "${s.key} 应有双阵营")
+            assertTrue(s.stops.all { it.coord.size >= 2 }, "${s.key} 每站必须有坐标")
+            assertTrue(s.stops.count { it.fromCoord.isNotEmpty() } >= 8, "${s.key} 多数站点应有来路")
+        }
+    }
+
+    @Test
+    fun eventActorsMissingUpstreamHaveLocalProfiles() {
+        // 上游 PERSON_PROFILES 没收这 4 人；补丁必须真的进包，否则事件里只能显示纯文本
+        val r = repo()
+        listOf("neishiteng", "jingke", "wangben", "xiangyan").forEach { key ->
+            val p = assertNotNull(r.findPerson(key), "缺少人物补丁：$key")
+            assertTrue(p.courtesyZh.isNotBlank(), "$key 缺少身份抬头")
+            assertTrue(p.descZh.isNotBlank(), "$key 缺少小传")
+            assertTrue(r.eventsForPerson(key).isNotEmpty(), "$key 没有关联史料大事")
+        }
+    }
+
+    @Test
+    fun qintongyiPlaysAndFramesTheWholeWar() {
+        val p = EventJourneyPlayer(repo())
+        assertTrue(p.load("qintongyi"))
+        assertEquals(10, p.size())
+        assertEquals("秦军", p.camp(p.currentStop()!!.camp)?.zh)
+        val b = p.bbox()
+        assertEquals(4, b.size)
+        assertTrue(b[2] - b[0] > 10.0, "秦灭六国从咸阳到襄平横跨 14° 经度，bbox 不应是单点")
+        repeat(9) { p.next() }
+        assertTrue(!p.hasNext())
+    }
+}

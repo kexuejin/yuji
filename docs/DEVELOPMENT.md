@@ -160,7 +160,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | **M2 接缝** | AssetSource；PackStore；扩展包事件端到端生效；schemaVersion 与包清单严格解析 | R3–R7 测试绿 | 3 天（已完成） |
 | **M3 多语言** | ✅ canonical 稳定 id；界面文案 ≥95%（实测 98.8%）；LocaleResolver + 语言包 | R8 验收 + 覆盖率报告 | 3 天 |
 | **M4 AI** | 5 个只读工具；LlmProvider + BYO key；50 题评测集 | R10–R12 验收 | 4 天 |
-| **M5 回归与产品化** | 迁 20 测试；golden；分享/无障碍/性能；音频分发 | R13–R15 验收 | 4 天 |
+| **M5 回归与产品化** | 迁 20 测试（已 19/19，350 tests）；golden；分享/无障碍/性能；音频分发 | R13–R15 验收 | 4 天 |
 | **M6 发布** | GitHub 仓库、Releases、CI、v0.2.0 | R16–R18 验收 | 1 天 |
 
 ### M0 已交付
