@@ -1,6 +1,6 @@
 # Tracks of Yu · 禹迹
 
-**Watch the changing shape of China on your phone, year by year.** An offline historical atlas with a timeline: drag the years, the territory changes; tap any place to read its history.
+**Watch the shape of China change, year by year, on your phone.** An offline historical atlas: drag the timeline and the territory redraws; tap a city and read two thousand years of its names, rulers and events.
 
 [中文](README.md) · [Changelog](CHANGELOG.md) · [Docs](docs/README.md)
 
@@ -9,34 +9,52 @@
 
 ![Year view: 403 BC, early Warring States](docs/screenshots/map.webp)
 
-## Features
+## What it is
 
-- **Year view** — 214 territory snapshots spanning 403 BC to 1948; drag the timeline or pinch the map. Cities, passes, landmarks and layers toggle independently.
-- **People** — find historical figures by year, see where they were and what they did.
-- **Places** — turn "which place, which year" into a geography quiz, with the event and its source revealed afterwards.
-- **Guqin & Settings** — five public-domain guqin recordings downloaded on demand; language switching, data version, license attribution, and bring-your-own AI key.
-- **Offline** — data ships with the app; only the full data bundle and audio are fetched on demand.
-- **Deep links** — `yuji://atlas?lon=116.4&lat=39.9&year=1000` works on both platforms.
-- **Data packs** — content / geometry / translation / errata packs scoped by dynasty, year and dimension, with explicit merge rules.
-- **BYO-key AI** — with an OpenAI-compatible key, ask questions in natural language; every claim must cite a local event, person or place. All features work without a key.
+A historical atlas you can carry. From 403 BC to 1948, more than two hundred dated maps put territory, cities, passes and rivers on one screen, with a timeline underneath: drag back to the Warring States, forward to the Republic.
 
-## Build
+No network needed, no account asked for. Install it and it works.
 
-Requirements: JDK 21, Android SDK 36, Xcode 26+ (iOS).
+## What you can do
+
+**Follow the territory.** Watch kingdoms rise and fall as you drag through the years. Cities, passes and rivers can be toggled, and the map zooms to the details.
+
+**Open a city and read its two thousand years.** Chang'an, Luoyang, Guangzhou — each place has a card listing who ruled it, what it was called, and what happened there.
+
+**Follow a person.** Su Shi exiled to Huangzhou, Huizhou, Danzhou; Du Fu sailing home from Sichuan — pick a journey and the map draws the route with its years.
+
+**Turn a year and a place into a question.** The quiz page gives you a year and an event; find it on the map, and the answer comes with its source.
+
+**Listen to five guqin pieces.** *Flowing Water*, *Wild Geese over the Sands*, *Three Refrains at Yangguan*, *Evening Song of the Drunken Fisherman*, *The Mad Drunkard* — public-domain recordings, played on demand.
+
+| People | Quiz |
+|---|---|
+| <img src="docs/screenshots/persons.webp" width="200" alt="People"> | <img src="docs/screenshots/quiz.webp" width="200" alt="Quiz"> |
+| Find historical figures by year and see where they were | Geography as a question, with the event and its source revealed |
+
+## Install
+
+**Android**: download `yuji-0.3.0.apk` from [Releases](https://github.com/kexuejin/yuji/releases) (about 45 MB) and install it. Android 8.0 or later. No network needed on first launch.
+
+**iOS**: open `iosApp/Yuji.xcodeproj` in Xcode, pick a simulator or device, and run (Xcode 26+).
+
+**Build from source** (developers):
 
 ```bash
 git clone https://github.com/kexuejin/yuji && cd yuji
-./gradlew :androidApp:installDebug      # Android
-open iosApp/Yuji.xcodeproj              # iOS
+./gradlew :androidApp:installDebug
 ```
 
-The base data (214 shards, 7 layers, texts) is committed, so a fresh clone builds without extra downloads. The 49 MB monolith and the audio are fetched by `scripts/fetch-atlas.sh` or on demand inside the app.
+Requires JDK 21 and Android SDK 36. The data is committed, so a fresh clone builds without extra downloads. Details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Architecture
+## Share a place
 
-Compose Multiplatform (Android / iOS / JVM targets). `AtlasRepository` reads through an `AssetSource` abstraction (external directory first, bundled resources as fallback); the map, timeline and quiz engines are plain Kotlin with unit tests; the AI layer exposes five read-only tools and requires citations.
+Once Yuji is installed, links starting with `yuji://` open the matching view:
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements, contracts and acceptance gates.
+- a year and a place: `yuji://atlas?year=1000&place=长安`
+- a coordinate: `yuji://atlas?probe=116.4,39.9&year=1000`
+
+Cards and journeys in the app can generate such links, so a friend who taps one sees the same spot.
 
 ## Name
 
@@ -44,8 +62,27 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for requirements, contracts and a
 
 So the name points at the three things this project does: territory, chronology, and journeys. The vermilion grid in the app icon is that same *jili huafang* grid.
 
-## License
+## Data and license
 
-Code and self-produced data: GPL-3.0. Territory and event data derive from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map); see [NOTICE](NOTICE) and [DATA_PROVENANCE.md](DATA_PROVENANCE.md). The upstream prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during cleaning.
+- Code and self-produced data: GPL-3.0 ([LICENSE](LICENSE)); extra terms for App Store distribution are in [LICENSE-EXCEPTION-APPSTORE.md](LICENSE-EXCEPTION-APPSTORE.md).
+- Territory and event data are adapted from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map) (GPL-3.0); see [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
+- The upstream prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during preparation; they appear in no release artifact.
 
 This is an unofficial derivative work, not affiliated with the upstream project.
+
+## Contributing
+
+Issues and pull requests are welcome. For data corrections, the year, place and a source are the most useful things to include; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately per [SECURITY.md](SECURITY.md).
+
+## Roadmap
+
+- [x] 0.1.0: map, timeline and the five pages
+- [x] 0.2.0: data packs, language packs, AI Q&A, quality gates and automated releases
+- [x] 0.3.0: release pipeline moved into CI
+- [ ] Pack management UI and in-app updates (signature check, atomic swap)
+- [ ] A "Tang, detailed" pack: hand-drawn regions that do not depend on non-redistributable data
+- [ ] Tablet, foldable and accessibility refinements
+
+## Credits
+
+DeanChensj and [jiangshan-map](https://github.com/DeanChensj/jiangshan-map); LXGW WenKai, Lucide, Compose Multiplatform and the other open-source dependencies are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
