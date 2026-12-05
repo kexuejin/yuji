@@ -205,7 +205,7 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R6 资产源 | **PASS** | `AtlasRepository` 默认走 `defaultAssetSource()`；`AssetSourceTest` 5 + `DirectoryAssetSourceTest` 2；三端 actual 编译通过 |
 | R7 严格解析 | **PASS（manifest + 包清单）** | `schemaVersion=3` 不符即拒绝；包清单未知字段报错；基础数据仍宽松，M3 随 canonical v3 收紧 |
 | R8 语言包 | ✅ PASS | 界面文案覆盖率 **98.8%**（译文 240/244，路由 241/244；`core/` 诊断 50 条、数据专名 179 条、含 `$` 模板 90 条不计入分母并单独打印）；canonical 实体 id 顺序无关性有测试 |
-| R10 AI 工具层 | ✅ PASS | `AtlasQueryToolsTest` 8 条：5 工具 schema/引用/空年明确失败/半径过滤/快照必须真覆盖 |
+| R10 AI 工具层 | ✅ PASS | `AtlasQueryToolsTest` 8 条；`AiOrchestratorTest` 4 条（工具循环、无引用即失败、工具失败不吞、步数上限） |
 | R11 BYO key | ⏳ 待 M4b | 存储接缝未接（Keychain/Keystore 需平台实现） |
 | R12 评测集 | ✅ PASS | 50 条用例（事件 20/人物 15/地名 10/快照 5），检索基线 **50/50 命中、未解析引用 0**；已入 `accept.sh` |
 | R13 分享/无障碍/性能 | 待 M5 | — |
