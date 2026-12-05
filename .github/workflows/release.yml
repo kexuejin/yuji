@@ -98,7 +98,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/assets
-          cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/assets/yuji-${TAG_NAME#v}.apk"
+          APK="$(ls androidApp/build/outputs/apk/release/*.apk | head -1)"
+          echo "APK: $APK"
+          SUFFIX=""
+          [ "$DRY_RUN" = "true" ] && SUFFIX="-unsigned-dryrun"
+          cp "$APK" "dist/assets/yuji-${TAG_NAME#v}${SUFFIX}.apk"
           cp "dist/atlas-${TAG_NAME}-data.zip" "dist/assets/"
           cp "dist/atlas-${TAG_NAME}-data.manifest.json" "dist/assets/"
           (cd dist/assets && sha256sum * > SHA256SUMS)
