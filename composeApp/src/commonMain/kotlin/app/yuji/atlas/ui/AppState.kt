@@ -627,7 +627,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         val t = app.yuji.atlas.engine.DeepLinkParser.parse(uri)
         if (t == null || !t.isValid) {
             // 交互 M3：外部深链失败也要有可见反馈（不再静默）
-            deepLinkNotice = "链接无法识别：请检查是否为 jiangshan://atlas?year=…&place=…、" +
+            deepLinkNotice = "链接无法识别：请检查是否为 yuji://atlas?year=…&place=…、" +
                 "?persons=甲,乙、?event=qintongyi、?pass=hangu 或 ?probe=经度,纬度"
             return false
         }

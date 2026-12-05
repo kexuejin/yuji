@@ -110,27 +110,27 @@ object DeepLinkParser {
 
     /** 生成可分享的深链（应用内协议）。 */
     fun build(years: List<Int>, places: List<String>): String =
-        "jiangshan://atlas?year=${years.joinToString(",")}&place=${places.joinToString(",")}"
+        "yuji://atlas?year=${years.joinToString(",")}&place=${places.joinToString(",")}"
 
     /** 多人并看深链：保留人 key 而非中文名，与 PERSON_PROFILES.key 对齐。 */
     fun buildMulti(persons: List<String>): String =
-        "jiangshan://atlas?persons=${persons.joinToString(",")}"
+        "yuji://atlas?persons=${persons.joinToString(",")}"
 
     /** 事件行迹深链：保留故事 key（qintongyi/chuhan/anshi/jingkang/changzheng）。 */
-    fun buildEvent(key: String): String = "jiangshan://atlas?event=${key.trim()}"
+    fun buildEvent(key: String): String = "yuji://atlas?event=${key.trim()}"
 
     /** 单人行迹深链：网页端 ?person=sushi 同协议。 */
-    fun buildPerson(key: String): String = "jiangshan://atlas?person=${key.trim()}"
+    fun buildPerson(key: String): String = "yuji://atlas?person=${key.trim()}"
 
     /** 关隘深链：落点由关隘自己的 focusYear 决定（见 [DeepLinkTarget.passKey]）。 */
-    fun buildPass(key: String): String = "jiangshan://atlas?pass=${key.trim()}"
+    fun buildPass(key: String): String = "yuji://atlas?pass=${key.trim()}"
 
     /** 政权档案深链（批次 H12）：落点由 (from + to) / 2 决定。 */
-    fun buildPolity(key: String): String = "jiangshan://atlas?polity=${key.trim()}"
+    fun buildPolity(key: String): String = "yuji://atlas?polity=${key.trim()}"
 
     /** 坐标探询深链：与长按卡同一张卡，可带年份。 */
     fun buildProbe(lon: Double, lat: Double, year: Int? = null): String = buildString {
-        append("jiangshan://atlas?probe=")
+        append("yuji://atlas?probe=")
         append(fmt(lon)).append(',').append(fmt(lat))
         if (year != null) append("&year=").append(year)
     }

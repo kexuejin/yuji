@@ -76,7 +76,7 @@ class EventJourneyPlayerTest {
 
     @Test
     fun eventDeepLinkRoundtrip() {
-        val t = DeepLinkParser.parse("jiangshan://atlas?event=anshi")!!
+        val t = DeepLinkParser.parse("yuji://atlas?event=anshi")!!
         assertTrue(t.isEvent && t.isValid)
         assertEquals("anshi", t.eventKey)
         assertFalse(t.isMulti)

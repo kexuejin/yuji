@@ -1,0 +1,110 @@
+package app.yuji.atlas.ui
+
+import app.yuji.atlas.ui.text.tr
+import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.yuji.atlas.data.AtlasRepository
+import app.yuji.atlas.ui.AtlasScreen
+import app.yuji.atlas.ui.screens.*
+import app.yuji.atlas.ui.theme.AtlasTheme
+
+/**
+ * 江山时序 App 根 Composable。
+ * 加载数据 → 成功进入地图主界面（全屏地图 + 底部抽屉分层）；失败给原因与重试出路。
+ */
+@Composable
+fun AtlasApp(
+    deepLink: String? = null,
+    repo: AtlasRepository = remember { AtlasRepository() },
+    // 批次 H21：朗读引擎由平台入口注入（Android/iOS 各一份），默认空实现。
+    speaker: app.yuji.atlas.voice.Speaker = app.yuji.atlas.voice.NoSpeaker,
+) {
+    AtlasTheme {
+        // review P1-7：播放器在 App 顶层持有，切页签不 release
+        ProvideAudioState {
+        var loadState by remember { mutableStateOf<LoadState>(LoadState.Loading) }
+        // review P0-2：重试必须重新触发 load()，key 用 retryCount 而非 Unit
+        var retryCount by remember { mutableIntStateOf(0) }
+
+        LaunchedEffect(retryCount) {
+            loadState = LoadState.Loading
+            loadState = repo.load().fold(
+                onSuccess = { LoadState.Ready },
+                onFailure = { LoadState.Error(it.message ?: "未知错误") },
+            )
+        }
+
+        when (val s = loadState) {
+            is LoadState.Loading -> LoadingScreen()
+            is LoadState.Error -> ErrorScreen(s.message) {
+                retryCount++
+            }
+            is LoadState.Ready -> {
+                // 简繁对照表必须**在首帧之前**同步装载。
+                // 之前写成 LaunchedEffect：表在 effect 里装好了，但 HanConverter 是普通 object，
+                // 它的 state 变化不触发重组——首帧已经用简体画完，之后永远不刷新，
+                // 于是「冷启读回了 zh-Hant、界面却还是简体」。
+                remember(retryCount) { app.yuji.atlas.ui.text.HanConverter.load(repo.hantTableJson()) }
+                remember(retryCount) { app.yuji.atlas.ui.text.Strings.load(repo.englishStringsJson()) }
+                val state = rememberAppState(repo, speaker)
+                // 外部深链：数据就绪后自动跳转一次（deepLink 为 null 时不触发）
+                LaunchedEffect(deepLink) {
+                    if (deepLink != null) {
+                        val ok = state.applyDeepLink(deepLink)
+                        if (ok) {
+                            // 深链是有明确目的的访问：跳过新手引导，避免遮住刚跳到的详情
+                            state.introShown = true
+                        } else {
+                            // 交互 M3：失败时确保停在年谱主视图，让错误横幅可见
+                            state.screen = AtlasScreen.Chronicle
+                        }
+                    }
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.yuji.atlas.ui.text.LocalTranslate provides state::text,
+                ) {
+                    MainShell(state)
+                }
+            }
+        }
+        } // ProvideAudioState
+    }
+}
+
+private sealed interface LoadState {
+    data object Loading : LoadState
+    data class Error(val message: String) : LoadState
+    data object Ready : LoadState
+}
+
+@Composable
+private fun LoadingScreen() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            Text(tr("正在展开舆图…"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ErrorScreen(message: String, onRetry: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(tr("舆图载入失败"), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
+            Text(message, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = onRetry) { Text(tr("重试")) }
+        }
+    }
+}

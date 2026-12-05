@@ -93,7 +93,7 @@ class MultiJourneyPlayerTest {
 
     @Test
     fun deepLinkSupportsAnyNumberOfPersons() {
-        val two = DeepLinkParser.parse("jiangshan://atlas?persons=a,b")!!
+        val two = DeepLinkParser.parse("yuji://atlas?persons=a,b")!!
         assertTrue(two.isMulti)
         assertEquals(listOf("a", "b"), two.persons)
         val three = DeepLinkParser.parse("?persons=a,b,c")!!

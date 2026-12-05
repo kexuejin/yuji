@@ -48,7 +48,7 @@ fun SettingsScreen(state: AppState) {
                 ) {
                     JacketSectionTitle(tr("打开深链"), "应用内闭环", horizontalPadding = 8.dp)
                     Text(
-                        "粘贴 jiangshan://atlas?year=…&place=… 链接，跳到对应年份与地点",
+                        "粘贴 yuji://atlas?year=…&place=… 链接，跳到对应年份与地点",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -56,7 +56,7 @@ fun SettingsScreen(state: AppState) {
                     JacketField(
                         value = linkInput,
                         onValueChange = { linkInput = it; linkError = null },
-                        placeholder = "jiangshan://atlas?year=1644&place=北京",
+                        placeholder = "yuji://atlas?year=1644&place=北京",
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
                     Row(
