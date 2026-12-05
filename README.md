@@ -41,7 +41,7 @@ open iosApp/Yuji.xcodeproj              # iOS：选模拟器或真机运行
 基础数据（214 个分片、7 个图层、文本）已在仓库内，clone 后可直接构建。
 整包 `atlas.json.gz`（49MB 解压）与古琴音频不入库，由 `scripts/fetch-atlas.sh` 与 App 内按需下载获取。
 
-预编译 APK 见 [Releases](https://github.com/kexuejin/yuji/releases)（`yuji-0.2.0.apk`，约 85 MB，含数据分片，不含整包；签名与打包见 [docs/RELEASE.md](docs/RELEASE.md)）。
+预编译 APK 见 [Releases](https://github.com/kexuejin/yuji/releases)（`yuji-0.3.0.apk`，约 85 MB，含数据分片，不含整包；签名与打包见 [docs/RELEASE.md](docs/RELEASE.md)）。
 
 ## 使用
 

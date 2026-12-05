@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.3.0] - 2026-12-05
+
+发布链条搬进 CI，本机不再需要手动打包。
+
+### 新增
+
+- **GitHub Actions 自动发布**：推送 `v*` tag 后自动跑单测、用仓库 Secret 签名、构建 APK、打运行期数据包（不含 56MB 整包）、生成 `SHA256SUMS` 并上传 Release；缺任一 Secret 时 fail closed，不产出未签名包。
+- **签名密钥入库脚本** `scripts/set-signing-secrets.sh`：本机读取 keystore 并写入 4 个 Secret，值只走 stdin，可在任意目录运行；顺带生成本地 `signing.properties`。
+
+### 变更
+
+- dry-run 不触发签名，产物以 `-unsigned-dryrun` 后缀区分。
+
+### 修复
+
+- `GeoJsonDecodeTest` 不再依赖未入库的整包，改读已提交的数据分片，CI 恢复绿。
+
 ## [0.2.0] - 2026-12-05
 
 首个对外发布版本。
