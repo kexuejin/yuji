@@ -1,0 +1,71 @@
+# 数据管线（可复制）
+
+这套管线的目标：把「江山时序」的上游 GPL 数据，变成 App 可内置、可验证、可追溯的数据包。
+设计成**配置驱动、数据无关**——换一个历史地理项目，只需改数据源和清单，管线脚本不动。
+
+## 五个步骤
+
+```bash
+# 0. 拉上游（sparse shallow clone，只取 data/js/scripts/assets）
+bash tools/build-data/fetch_vendor.sh
+
+# 1. 合规导出疆域 GeoJSON（关键：不带 --with-prefectures，排除 CHGIS）
+#    用绝对路径：上游脚本旧版把相对路径锚在脚本目录，会写到 vendor 内部
+ROOT="$(pwd)"
+node tools/vendor/jiangshan-map/scripts/export_geojson.js "$ROOT/data/raw/geojson"
+#   产物默认也排除 1949+（PRC + 现代省界），见偏差台账 D2
+#   注意：上游导出仍可能把 CHGIS 郡/州几何经 regions[] 泄漏进 region 层（身份交集，
+#   光看 layer 挡不住）。vendor/ 是 gitignore 第三方，改上游脚本不进版本控制，
+#   所以用本项目自带的后处理按几何签名剔除（幂等）：
+python3 tools/build-data/sanitize_geojson.py --raw data/raw
+
+# 2. 导出知识层（人物/行迹/城市/大事/纪年）
+node tools/build-data/export_lore.js tools/vendor/jiangshan-map data/raw/lore
+
+# 3. 音频（public domain，从上游 assets 复制）
+mkdir -p data/raw/audio && cp tools/vendor/jiangshan-map/assets/audio/*.mp3 data/raw/audio/
+
+# 4. 打包 + 门禁（gzip 压缩、计数校验、来源标注；含 7 个增强图层）
+python3 tools/build-data/build_data.py \
+  --raw data/raw \
+  --out composeApp/src/commonMain/composeResources/files/atlas \
+  --vendor-commit 7debb31912ba3105205983a238b0318ceb8ec2e8
+
+# 5. 拆分片（知识层 + 快照索引 + 每快照 gz + layers/*.json.gz），避免真机 OOM
+python3 tools/build-data/split_atlas.py
+```
+
+## 门禁（都要反向自测，量具坏了要能发现）
+
+```bash
+# 合规门禁反向自测：注入 CHGIS/prefecture 层 → 必须 exit 1
+python3 tools/build-data/test_gate.py
+
+# 往返完整性门禁：解压后与源 GeoJSON 逐坐标比对（360万点）；篡改一个坐标 → 必须 exit 1
+python3 tools/build-data/verify_bundle.py --raw data/raw \
+  --gz composeApp/src/commonMain/composeResources/files/atlas/atlas.json.gz
+
+# 分片门禁：快照 + 7 图层分片与 baseline 逐坐标一致；篡改分片 → 必须 exit 1
+python3 tools/build-data/verify_split.py
+```
+
+> 重录 baseline 的纪律：合规修复删掉 CHGIS 泄漏后，整包与旧 baseline 必然不一致——这是
+> **正当变化**。重录前必须证明「唯一差异就是泄漏要素」（批次2 已做：21 快照、456 泄漏、
+> 其他差异 0），否则会把丢数据误当成修复。证明后 `cp atlas.json.gz data/baseline/atlas.json.gz`。
+
+## 复制到其他项目
+
+1. `fetch_vendor.sh` 改 `VENDOR` URL / `COMMIT` / sparse-checkout 目录。
+2. `export_lore.js` 的 `KEYS` 数组改目标项目导出的知识键。
+3. `build_data.py` 的 `FORBIDDEN_LAYERS` / `MIN_*` 计数阈值改目标约束。
+4. 增强图层：改 `layers.json`（每层的 path/kind/yearFields/expectedMinCount）；Kotlin 侧
+   `GeoProperties` 的年份字段与 `AtlasRepository.loadLayer` 无需改。
+4. CHGIS 合规三件套：换上游后重跑 `node tools/build-data/gen_chgis_signatures.js`
+   从新上游的对象身份交集重新生成 `chgis_leak_signatures.json` + `chgis_leak_sample.json`；
+   `sanitize_geojson.py` 与 `build_data.py` 复用同一签名文件，无需改代码。若目标数据无此
+   泄漏，签名文件为空数组即可（门禁自动跳过）。
+5. 其余（gzip 打包、manifest、provenance、门禁）原样复用。
+
+## 为什么不用上游的 VLQ bundle
+
+见 [偏差台账 D1](../../docs/notes/deviations.md)：上游 `export_geojson.js` 是官方合规导出（默认去 CHGIS），复用它比自己解码 VLQ bundle 更稳；gzip 是标准方案，App 端用 KFlate 即可。

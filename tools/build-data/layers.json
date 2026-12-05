@@ -1,0 +1,54 @@
+{
+  "_note": "图层 registry（可复制到其他历史地理 App，改此文件即可）。kind=几何类型；yearFields=参与按年过滤的字段；path 相对 data/raw/geojson。缺省年份值为 null=永存，禁止 coerce 成 0。",
+  "layers": [
+    {
+      "name": "rivers",
+      "path": "modern/rivers.geojson",
+      "kind": "line",
+      "yearFields": ["appear", "vanish"],
+      "expectedMinCount": 150
+    },
+    {
+      "name": "lakes",
+      "path": "modern/lakes.geojson",
+      "kind": "polygon",
+      "yearFields": ["appear", "vanish"],
+      "expectedMinCount": 50
+    },
+    {
+      "name": "hydro_labels",
+      "path": "modern/hydro_labels.geojson",
+      "kind": "point",
+      "yearFields": ["appear", "vanish"],
+      "expectedMinCount": 50
+    },
+    {
+      "name": "corridors",
+      "path": "corridors.geojson",
+      "kind": "line",
+      "yearFields": ["from", "to"],
+      "expectedMinCount": 12
+    },
+    {
+      "name": "settlements",
+      "path": "settlements.geojson",
+      "kind": "point",
+      "yearFields": ["from", "to", "appear", "vanish"],
+      "expectedMinCount": 1000
+    },
+    {
+      "name": "milestones",
+      "path": "milestones.geojson",
+      "kind": "point",
+      "yearFields": ["year"],
+      "expectedMinCount": 400
+    },
+    {
+      "name": "neighbors",
+      "path": "neighbors.geojson",
+      "kind": "polygon",
+      "yearFields": [],
+      "expectedMinCount": 20
+    }
+  ]
+}

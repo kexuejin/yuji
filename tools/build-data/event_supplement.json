@@ -1,0 +1,32 @@
+{
+  "add_person_tags": {
+    "zhanguo:-227": ["jingke"],
+    "zhanguo:-226": ["wangjian", "wangben"],
+    "zhanguo:-225": ["wangben"],
+    "qin:-221b": ["wangben"]
+  },
+  "add_events": [
+    {
+      "id": "zhanguo:-230",
+      "dynastyKey": "zhanguo",
+      "year": -230,
+      "coord": [113.74, 34.4],
+      "site": "新郑",
+      "siteEn": "Xinzheng",
+      "zh": "秦内史腾自南阳攻韩，俘韩王安，尽纳其地置颍川郡，韩亡",
+      "en": "Qin governor Teng marches from Nanyang, takes Xinzheng and ends the state of Hann",
+      "persons": ["neishiteng"]
+    },
+    {
+      "id": "zhanguo:-223",
+      "dynastyKey": "zhanguo",
+      "year": -223,
+      "coord": [116.78, 32.58],
+      "site": "寿春",
+      "siteEn": "Shouchun",
+      "zh": "王翦、蒙武破楚，昌平君死、项燕自杀，楚亡",
+      "en": "Wang Jian and Meng Wu conquer Chu; Lord Changping dies and Xiang Yan takes his own life",
+      "persons": ["wangjian", "xiangyan"]
+    }
+  ]
+}

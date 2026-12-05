@@ -1,0 +1,46 @@
+[
+  {
+    "key": "neishiteng",
+    "zh": "内史腾",
+    "en": "Governor Teng",
+    "courtesyZh": "秦内史 · 灭韩主帅",
+    "dynastyKey": "zhanguo",
+    "span": [],
+    "aliases": ["内史腾", "腾", "neishiteng", "Governor Teng"],
+    "evCount": 0,
+    "descZh": "秦内史。秦王政十六年（前231）以假守南阳，十七年（前230）自南阳北上攻韩，俘韩王安，尽纳其地置颍川郡，韩为六国中最先灭亡者。"
+  },
+  {
+    "key": "jingke",
+    "zh": "荆轲",
+    "en": "Jing Ke",
+    "courtesyZh": "燕太子丹刺客 · 易水悲歌",
+    "dynastyKey": "zhanguo",
+    "span": [],
+    "aliases": ["荆轲", "荆卿", "jingke", "Jing Ke"],
+    "evCount": 0,
+    "descZh": "卫人，游于燕，人称荆卿。燕太子丹遣其献督亢地图刺秦王，图穷匕见而未中，前227年被杀；易水送别“风萧萧兮易水寒”传于世。"
+  },
+  {
+    "key": "wangben",
+    "zh": "王贲",
+    "en": "Wang Ben",
+    "courtesyZh": "秦将 · 王翦之子",
+    "dynastyKey": "zhanguo",
+    "span": [],
+    "aliases": ["王贲", "wangben", "Wang Ben"],
+    "evCount": 0,
+    "descZh": "秦将王翦之子。秦王政二十二年（前225）引河沟水灌大梁，灭魏；二十五年（前222）远征辽东俘燕王喜、回师虏代王嘉；二十六年（前221）自燕南下迫降齐王建，六国尽灭。"
+  },
+  {
+    "key": "xiangyan",
+    "zh": "项燕",
+    "en": "Xiang Yan",
+    "courtesyZh": "楚将 · 项梁之父",
+    "dynastyKey": "zhanguo",
+    "span": [],
+    "aliases": ["项燕", "xiangyan", "Xiang Yan"],
+    "evCount": 0,
+    "descZh": "楚将。秦王政二十三年（前224）秦将王翦破楚，项燕于淮南拥立昌平君续抗；次年兵败，昌平君死，项燕自杀，楚亡。其子项梁、孙项羽后来反秦。"
+  }
+]
