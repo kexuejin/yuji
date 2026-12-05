@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+echo "== python unit tests =="
+python3 -m unittest discover -s tools/ingest/tests -q
+
 echo "== unit tests =="
 ./gradlew :composeApp:jvmTest --console=plain
 

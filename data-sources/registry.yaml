@@ -1,0 +1,71 @@
+# 数据源登记表：谁能进产物、以什么许可、钉在哪个版本。
+#
+# 纪律：
+# - 未登记 = 构建失败（不是跳过）；redistribute: false 的源只能本地研究/校验，
+#   产物里出现即失败（见 tools/ingest/policy.py）。
+# - 新增源 = 加一条 + 写一个 adapters/<id>.py，不改 build_data.py。
+# - ref 用 commit / tag / sha256，禁止 "latest"。
+
+schemaVersion: 1
+
+sources:
+  - id: upstream-atlas
+    kind: ingest
+    license: GPL-3.0
+    redistribute: true
+    commercial: true
+    attribution: "DeanChensj/jiangshan-map"
+    url: https://github.com/DeanChensj/jiangshan-map
+    ref: 7debb31912ba3105205983a238b0318ceb8ec2e8
+    adapter: adapters/upstream_atlas.py
+    enabled: true
+    notes: >-
+      现行主源。整仓 GPL-3.0；郡/州/府层（CHGIS V6 + Hartwell）与 modern
+      provinces（DataV 条款）不可再分发，上游 export_geojson.js 已按对象身份剔除，
+      我方 sanitize_geojson.py 用几何签名复核。威权话术：非官方衍生，不得自称官方。
+
+  - id: chgis
+    kind: reference
+    license: CHGIS-V6-academic
+    redistribute: false
+    commercial: false
+    attribution: "CHGIS, Harvard Yenching Institute"
+    url: https://chgis.fas.harvard.edu/
+    ref: none-pinned
+    adapter: adapters/chgis.py
+    enabled: false
+    notes: >-
+      学术使用许可：可作本地校验/参考，禁止再分发。仅当 registry 显式启用且
+      产物不含其几何时才可运行；默认关闭。
+
+  - id: own
+    kind: authored
+    license: GPL-3.0
+    redistribute: true
+    commercial: true
+    attribution: "本项目作者"
+    ref: working-tree
+    adapter: adapters/own.py
+    enabled: false
+    notes: >-
+      自有考证/手绘（事件补丁、驿道、水系等）。命名空间 own:*，与 upstream:*
+      永不冲突；M2 用它验证「接第二个源不需要改构建代码」。
+
+# 产物级禁层：出现即失败。与 sanitize_geojson.py 的 FORBIDDEN_LAYERS 同源，
+# 但这里是唯一权威源，脚本要 import 它，不许各写一份。
+forbiddenLayers:
+  - prefecture
+  - prefectures
+  - commandery
+  - chgis
+
+# 内容级禁配：属性命中即失败（防止混在 region 里漏网）
+forbiddenProperties:
+  layer:
+    - prefecture
+    - prefectures
+    - commandery
+    - chgis
+  source:
+    - CHGIS
+    - chgis
