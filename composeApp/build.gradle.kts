@@ -51,6 +51,8 @@ kotlin {
             implementation(libs.kflate)
             implementation(libs.compose.media.player)
             implementation(libs.windowsizeclass)
+            implementation(libs.compose.media.player)
+            implementation(libs.windowsizeclass)
             implementation(libs.lucide.icons)
         }
         commonTest.dependencies {
