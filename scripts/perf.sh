@@ -9,6 +9,7 @@ cd "$ROOT"
 
 MODE="${1:-}"
 DEVICE="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')"
+DEV_LABEL="$(adb -s "$DEVICE" shell getprop ro.product.model 2>/dev/null | tr -d "\r" || echo unknown)"
 BASE="tests/perf/baseline.json"
 APP="app.yuji.atlas/.MainActivity"
 
@@ -34,7 +35,7 @@ dev, *values = sys.argv[1:]
 nums = sorted(int(v) for v in values if v.strip().isdigit())
 median = nums[len(nums)//2]
 data = {
-    "device": dev,
+    "device": dev_label,
     "totalTimeMs": median,
     "samples": nums,
     "thresholdMs": round(median * 1.4),
