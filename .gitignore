@@ -22,3 +22,4 @@ __pycache__/
 
 # 上游仓库只作为本地参考（fetch_vendor.sh 拉取），不进 git
 tools/vendor/
+dist/
