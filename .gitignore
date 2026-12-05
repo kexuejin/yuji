@@ -28,3 +28,6 @@ __pycache__/
 tools/vendor/
 dist/
 docs/plans/
+
+# golden 采集的临时目录（每次 verify 重写）
+tests/golden/current/
