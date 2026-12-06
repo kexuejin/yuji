@@ -10,13 +10,20 @@
         android:supportsRtl="false"
         android:theme="@style/AppTheme"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- 仅调试/性能分析：允许 simpleperf/Studio profiler 采样本包（release 构建也可采样）。
+             正式商店包建议评估是否保留；不涉及运行行为。 -->
+        <profileable android:shell="true" />
+        <!-- singleTop：外部深链（yuji://atlas?person=…）从聊天/浏览器反复打开时复用同一实例，
+             否则每个 VIEW intent 都会新建一个 MainActivity（实测 3 次深链 → Activities 4、Java heap 31→124MB）。
+             onNewIntent 已把新链接写进 deepLink 状态，Compose 会重组。 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="禹迹"
             android:theme="@style/AppTheme"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:resizeableActivity="true">
+            android:resizeableActivity="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
