@@ -2,6 +2,7 @@ package app.yuji.atlas.ui.screens
 
 import app.yuji.atlas.ui.text.tr
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import app.yuji.atlas.core.SecretStore
 import app.yuji.atlas.core.platformSecretStore
 import app.yuji.atlas.ui.AppState
@@ -113,33 +115,68 @@ fun SettingsScreen(state: AppState) {
                 }
             }
 
-            // M2b：扩展包状态。被拒的包必须给出原因——「装了却没效果」是最难排查的故障，
-            // 所以这里不做「失败就静默」：装了哪些、为什么被拒，都要看得见。
+            // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/重新扫描/被拒原因）。
             JacketFrame(Modifier.fillMaxWidth()) {
+                val packScope = rememberCoroutineScope()
+                var scanning by remember { mutableStateOf(false) }
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val packs = state.packs
-                    JacketSectionTitle(state.text("扩展包"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        JacketSectionTitle(state.text("扩展包管理"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
+                        TextButton(
+                            enabled = !scanning,
+                            onClick = {
+                                scanning = true
+                                packScope.launch {
+                                    try { state.loadPacks() } finally { scanning = false }
+                                }
+                            },
+                        ) { Text(state.text(if (scanning) "扫描中…" else "重新扫描"), style = MaterialTheme.typography.labelMedium) }
+                    }
                     Text(
                         when {
                             packs == null -> state.text("正在读取扩展包…")
                             packs.packs.isEmpty() && packs.rejected.isEmpty() ->
-                                state.text("未安装扩展包。放入外部数据目录或随版本分发后，这里会列出已生效的包。")
-                            else -> state.text("已生效 ${packs.packs.size} 个；被拒 ${packs.rejected.size} 个。")
+                                state.text("当前仅运行内置基础包 + v0.3 离线立体种子。将扩展包放入外部数据目录后点击「重新扫描」即可管理。")
+                            else -> state.text("已发现 ${packs.packs.size} 个扩展包（停用 ${state.disabledPackIds.size} 个）；被拒 ${packs.rejected.size} 个。")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
                     packs?.packs?.forEach { pack ->
-                        Text(
-                            "· ${pack.id} v${pack.version} · ${pack.kind} · priority ${pack.priority}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
+                        val enabled = pack.id !in state.disabledPackIds
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${pack.id} v${pack.version} · ${pack.kind}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    "许可 ${pack.license} · 优先级 ${pack.priority} · ${pack.merge}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { next ->
+                                    state.togglePackEnabled(pack.id, next)
+                                    packScope.launch { state.loadPacks() }
+                                },
+                            )
+                        }
                     }
                     packs?.rejected?.forEach { rejected ->
                         Text(
@@ -152,32 +189,112 @@ fun SettingsScreen(state: AppState) {
                 }
             }
 
-            // M4b：AI 接入。密钥只进系统安全存储，界面永不回显明文——
-            // 一旦回显，截屏分享就会带着 key 出门。
+            // M4b + M7：AI 接入（多预设 + 自定义 URL/Model + /models 探测 + 系统安全存储）。
+            // 密钥永不回显明文——只显示掩码，防止截屏分享泄漏。
             JacketFrame(Modifier.fillMaxWidth()) {
+                val scope = rememberCoroutineScope()
+                val savedProfile = state.aiProfile
+                var preset by remember(savedProfile) { mutableStateOf(savedProfile.preset) }
+                var baseUrl by remember(savedProfile) { mutableStateOf(savedProfile.baseUrl) }
+                var model by remember(savedProfile) { mutableStateOf(savedProfile.model) }
+                var draftKey by remember { mutableStateOf("") }
+                var maskedKey by remember(savedProfile) {
+                    mutableStateOf(app.yuji.atlas.core.ai.maskSecretText(state.currentAiToken()))
+                }
+                var statusText by remember { mutableStateOf<String?>(null) }
+                var statusError by remember { mutableStateOf(false) }
+                var probing by remember { mutableStateOf(false) }
+                var discoveredModels by remember { mutableStateOf<List<String>>(emptyList()) }
+
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    JacketSectionTitle(state.text("AI 接入"), state.text("自带密钥 · 可选"), horizontalPadding = 8.dp)
-                    val store = remember { platformSecretStore() }
-                    var hasKey by remember { mutableStateOf(!store.get(SecretStore.LLM_API_KEY).isNullOrBlank()) }
-                    var draft by remember { mutableStateOf("") }
+                    JacketSectionTitle(state.text("AI 接入"), state.text("多模型 · 自带密钥"), horizontalPadding = 8.dp)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.aiProfiles.forEach { profileItem ->
+                            FilterChip(
+                                selected = profileItem.id == savedProfile.id,
+                                onClick = {
+                                    state.selectAiProfile(profileItem.id)
+                                    draftKey = ""
+                                    discoveredModels = emptyList()
+                                    statusText = null
+                                },
+                                label = { Text(profileItem.label, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                        AssistChip(
+                            onClick = {
+                                state.addAiProfile(app.yuji.atlas.core.ai.AiProviderPreset.DEEPSEEK)
+                                draftKey = ""
+                                discoveredModels = emptyList()
+                                statusError = false
+                                statusText = "已新增配置，请保存或测试连接"
+                            },
+                            label = { Text(state.text("+ 新增"), style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
                     Text(
-                        if (hasKey) state.text("已配置密钥。提问时仅用于当前设备的请求。")
-                        else state.text("未配置。配置后供 AI 问答调用本地查询工具。"),
+                        state.text("当前密钥：$maskedKey · 支持 OpenAI 兼容接口（豆包/DeepSeek/通义/Ollama）"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        app.yuji.atlas.core.ai.AiProviderPreset.entries.forEach { p ->
+                            FilterChip(
+                                selected = preset == p,
+                                onClick = {
+                                    preset = p
+                                    if (p.defaultBaseUrl.isNotBlank()) baseUrl = p.defaultBaseUrl
+                                    if (p.defaultModel.isNotBlank()) model = p.defaultModel
+                                    statusText = null
+                                },
+                                label = { Text(p.labelZh, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                    JacketField(
+                        value = baseUrl,
+                        onValueChange = { baseUrl = it; statusText = null },
+                        placeholder = "Base URL（如 https://api.deepseek.com/v1）",
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    JacketField(
+                        value = model,
+                        onValueChange = { model = it; statusText = null },
+                        placeholder = "模型 ID（如 deepseek-chat / ep-xxxx）",
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    if (discoveredModels.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            discoveredModels.take(12).forEach { m ->
+                                AssistChip(
+                                    onClick = { model = m },
+                                    label = { Text(m, style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
+                        value = draftKey,
+                        onValueChange = { draftKey = it; statusText = null },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         placeholder = {
                             Text(
-                                state.text("粘贴 API Key"),
+                                state.text("粘贴 API Key（留空保持不变）"),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         },
@@ -186,22 +303,86 @@ fun SettingsScreen(state: AppState) {
                     Row(
                         Modifier.padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
                             onClick = {
-                                if (draft.isNotBlank()) {
-                                    store.put(SecretStore.LLM_API_KEY, draft.trim())
-                                    hasKey = true
-                                    draft = ""
+                                val next = savedProfile.copy(
+                                    preset = preset,
+                                    label = preset.labelZh,
+                                    baseUrl = baseUrl.trim(),
+                                    model = model.trim(),
+                                )
+                                val errors = next.validate()
+                                if (errors.isNotEmpty()) {
+                                    statusError = true
+                                    statusText = errors.joinToString("；")
+                                } else {
+                                    state.saveAiProfile(next, newToken = draftKey.takeIf { it.isNotBlank() })
+                                    draftKey = ""
+                                    maskedKey = app.yuji.atlas.core.ai.maskSecretText(state.currentAiToken())
+                                    statusError = false
+                                    statusText = "已保存（${next.label} · ${next.model}）"
                                 }
                             },
-                            enabled = draft.isNotBlank(),
                         ) { Text(state.text("保存")) }
-                        if (hasKey) {
-                            TextButton(onClick = { store.clear(SecretStore.LLM_API_KEY); hasKey = false }) {
-                                Text(state.text("清除"))
-                            }
+
+                        OutlinedButton(
+                            enabled = !probing && baseUrl.isNotBlank(),
+                            onClick = {
+                                probing = true
+                                statusText = "正在测试连接并拉取模型…"
+                                statusError = false
+                                val candidate = savedProfile.copy(
+                                    preset = preset,
+                                    baseUrl = baseUrl.trim(),
+                                    model = model.trim(),
+                                )
+                                val tempToken = draftKey.trim().ifEmpty { state.currentAiToken().orEmpty() }
+                                scope.launch {
+                                    try {
+                                        val res = app.yuji.atlas.core.ai.OpenAiCompatibleLlmProvider(
+                                            profile = candidate,
+                                            credentialProvider = { tempToken.ifEmpty { null } },
+                                        ).probeModels()
+                                        statusError = !res.ok
+                                        statusText = res.detail
+                                        if (res.models.isNotEmpty()) {
+                                            discoveredModels = res.models
+                                            if (model.isBlank()) model = res.models.first()
+                                        }
+                                    } finally {
+                                        probing = false
+                                    }
+                                }
+                            },
+                        ) { Text(state.text(if (probing) "探测中…" else "测试连接")) }
+
+                        if (state.currentAiToken() != null) {
+                            TextButton(onClick = {
+                                state.saveAiProfile(savedProfile, clearToken = true)
+                                maskedKey = app.yuji.atlas.core.ai.maskSecretText(null)
+                                statusError = false
+                                statusText = "密钥已清除"
+                            }) { Text(state.text("清除密钥")) }
                         }
+                        if (state.aiProfiles.size > 1) {
+                            TextButton(onClick = {
+                                state.deleteAiProfile(savedProfile.id)
+                                draftKey = ""
+                                discoveredModels = emptyList()
+                                statusError = false
+                                statusText = "已删除配置"
+                            }) { Text(state.text("删除配置")) }
+                        }
+                    }
+                    if (statusText != null) {
+                        Text(
+                            statusText!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (statusError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
                     }
                     Text(
                         state.text("密钥只存入系统安全存储，不写日志、不随数据包分发。"),

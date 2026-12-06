@@ -1,5 +1,6 @@
 package app.yuji.atlas.core.ai
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
  * 用户点一下就能在地图上定位。接任意 LLM（BYO key / 端侧 / 未来服务端）
  * 都只需要实现 [LlmProvider]，工具层与 UI 不用改。
  */
+@Serializable
 enum class CitationKind { EVENT, PERSON, CITY, POLITY, PLACE, PASS, SNAPSHOT }
 
 /** 可点击的出处。id 必须是本地可解析的实体 id（与 lore/快照索引一致）。 */
