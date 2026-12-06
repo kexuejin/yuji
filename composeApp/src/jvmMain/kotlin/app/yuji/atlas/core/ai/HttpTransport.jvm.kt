@@ -17,6 +17,34 @@ private class JvmHttpTransport : HttpTransport {
         timeoutMs: Long,
     ): HttpResponse = execute("GET", url, headers, body = null, timeoutMs = timeoutMs)
 
+    override suspend fun getBytes(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Long,
+    ): BinaryHttpResponse = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs.toInt().coerceAtLeast(1_000)
+                readTimeout = timeoutMs.toInt().coerceAtLeast(1_000)
+                setRequestProperty("Accept", "application/octet-stream, application/json, */*")
+                headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+            val data = stream?.use { it.readBytes() } ?: ByteArray(0)
+            BinaryHttpResponse(statusCode = code, bytes = if (code in 200..299) data else ByteArray(0),
+                error = if (code in 200..299) null else "HTTP $code")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            BinaryHttpResponse(statusCode = 0, error = t.message ?: t::class.simpleName ?: "网络下载失败")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     override suspend fun postJson(
         url: String,
         headers: Map<String, String>,

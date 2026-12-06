@@ -2,6 +2,7 @@ package app.yuji.atlas.ui.screens
 
 import app.yuji.atlas.ui.text.tr
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import app.yuji.atlas.core.SecretStore
@@ -33,6 +39,7 @@ import app.yuji.atlas.ui.components.JacketTabHeader
 @Composable
 fun SettingsScreen(state: AppState) {
     val b = state.repo.bundleForMeta()
+    val uriHandler = LocalUriHandler.current
     var linkInput by remember { mutableStateOf("") }
     var linkError by remember { mutableStateOf<String?>(null) }
 
@@ -115,10 +122,11 @@ fun SettingsScreen(state: AppState) {
                 }
             }
 
-            // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/重新扫描/被拒原因）。
+            // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/在线校验与原子更新/被拒原因）。
             JacketFrame(Modifier.fillMaxWidth()) {
                 val packScope = rememberCoroutineScope()
                 var scanning by remember { mutableStateOf(false) }
+                var catalogUrlDraft by remember(state.packCatalogUrl) { mutableStateOf(state.packCatalogUrl) }
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -131,7 +139,7 @@ fun SettingsScreen(state: AppState) {
                     ) {
                         JacketSectionTitle(state.text("扩展包管理"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
                         TextButton(
-                            enabled = !scanning,
+                            enabled = !scanning && !state.packOpBusy,
                             onClick = {
                                 scanning = true
                                 packScope.launch {
@@ -153,24 +161,54 @@ fun SettingsScreen(state: AppState) {
                     )
                     packs?.packs?.forEach { pack ->
                         val enabled = pack.id !in state.disabledPackIds
+                        val isExternal = pack.id in packs.installedIds
+                        val originLabel = state.text(if (isExternal) "外部更新" else "内置")
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val displayVer = pack.versionName.ifBlank { "v${pack.version}" }
                                 Text(
-                                    "${pack.id} v${pack.version} · ${pack.kind}",
+                                    "${pack.title.ifBlank { pack.id }} $displayVer · ${pack.kind} · $originLabel",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
+                                val blurb = pack.description.ifBlank { pack.summary }
+                                if (blurb.isNotBlank()) {
+                                    Text(
+                                        blurb,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val metaParts = buildList {
+                                    if (pack.author.isNotBlank()) add(pack.author)
+                                    if (pack.updatedAt.isNotBlank()) add(pack.updatedAt)
+                                    add("许可 ${pack.license}")
+                                    add("优先级 ${pack.priority}")
+                                    add("${pack.merge}")
+                                }
                                 Text(
-                                    "许可 ${pack.license} · 优先级 ${pack.priority} · ${pack.merge}",
+                                    metaParts.joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (isExternal) {
+                                TextButton(
+                                    enabled = !state.packOpBusy,
+                                    onClick = { packScope.launch { state.uninstallExternalPack(pack.id) } },
+                                ) { Text(state.text("卸载"), style = MaterialTheme.typography.labelSmall) }
+                            }
+                            val statusDesc = state.text(if (enabled) "已启用" else "已停用")
                             Switch(
                                 checked = enabled,
+                                modifier = Modifier.semantics {
+                                    contentDescription = "${pack.id} $statusDesc"
+                                },
                                 onCheckedChange = { next ->
                                     state.togglePackEnabled(pack.id, next)
                                     packScope.launch { state.loadPacks() }
@@ -185,6 +223,89 @@ fun SettingsScreen(state: AppState) {
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    Text(
+                        state.text("在线包源（SHA-256 校验后原子更新）"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    JacketField(
+                        value = catalogUrlDraft,
+                        onValueChange = { catalogUrlDraft = it },
+                        placeholder = app.yuji.atlas.core.pack.PackInstaller.DEFAULT_CATALOG_URL,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            enabled = !state.packOpBusy,
+                            onClick = { packScope.launch { state.checkPackUpdates(catalogUrlDraft) } },
+                        ) { Text(state.text(if (state.packOpBusy) "校验中…" else "检查更新")) }
+                        TextButton(
+                            enabled = !state.packOpBusy,
+                            onClick = {
+                                val def = app.yuji.atlas.core.pack.PackInstaller.DEFAULT_CATALOG_URL
+                                catalogUrlDraft = def
+                                state.updatePackCatalogUrl(def)
+                            },
+                        ) { Text(state.text("恢复默认")) }
+                    }
+                    state.packOpMessage?.let { msg ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                    state.remoteCatalog.forEach { remote ->
+                        val local = packs?.packs?.firstOrNull { it.id == remote.id }
+                        val actionLabel = when {
+                            local == null -> state.text("安装")
+                            remote.version > local.version -> state.text("更新")
+                            else -> state.text("已最新")
+                        }
+                        val canInstall = local == null || remote.version > local.version
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val remoteVer = remote.versionName.ifBlank { "v${remote.version}" }
+                                val headerParts = buildList {
+                                    add("${remote.title.ifBlank { remote.id }} $remoteVer")
+                                    if (remote.author.isNotBlank()) add(remote.author)
+                                    if (remote.updatedAt.isNotBlank()) add(remote.updatedAt)
+                                    add("${remote.kind}")
+                                }
+                                Text(
+                                    headerParts.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                val remoteBlurb = remote.description.ifBlank { remote.summary }
+                                Text(
+                                    remoteBlurb.ifBlank { "${remote.id} · ${remote.license}" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            TextButton(
+                                enabled = canInstall && !state.packOpBusy,
+                                onClick = { packScope.launch { state.installRemotePack(remote) } },
+                            ) { Text(actionLabel, style = MaterialTheme.typography.labelMedium) }
+                        }
                     }
                 }
             }
@@ -429,11 +550,42 @@ fun SettingsScreen(state: AppState) {
             }
 
             JacketFrame(Modifier.fillMaxWidth()) {
+                val activePacks = state.packs?.packs?.filter { it.id !in state.disabledPackIds }.orEmpty()
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     JacketSectionTitle(state.text("数据归属"), state.text("开源数据"), horizontalPadding = 8.dp)
+                    Text(
+                        state.text("本项目是第三方衍生作品、非官方，与上游项目及作者无隶属关系，也未获背书。"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    MetaLine(
+                        label = "主数据源",
+                        value = "江山时序 Jiangshan Atlas（GPL-3.0）",
+                        url = "https://github.com/DeanChensj/jiangshan-map",
+                        onOpen = { runCatching { uriHandler.openUri(it) } },
+                    )
+                    MetaLine(
+                        label = "政权轮廓上游",
+                        value = "aourednik/historical-basemaps（GPL-3.0）",
+                        url = "https://github.com/aourednik/historical-basemaps",
+                        onOpen = { runCatching { uriHandler.openUri(it) } },
+                    )
+                    MetaLine(
+                        label = "源码仓库",
+                        value = "kexuejin/yuji（GPL-3.0）",
+                        url = "https://github.com/kexuejin/yuji",
+                        onOpen = { runCatching { uriHandler.openUri(it) } },
+                    )
+                    if (activePacks.isNotEmpty()) {
+                        MetaLine(
+                            label = "已启用扩展包",
+                            value = activePacks.joinToString("；") { "${it.id}（${it.license}）" },
+                        )
+                    }
                     Text(
                         state.text("数据以 GPL-3.0 发布；来源、剔除规则与复算方法见 DATA_PROVENANCE.md。"),
                         style = MaterialTheme.typography.bodySmall,
@@ -455,9 +607,14 @@ fun SettingsScreen(state: AppState) {
     }
 }
 
-/** 元信息一行：左标签（朱砂小字）+ 右值（墨色正文），比堆叠两段标题更省纵向。 */
+/** 元信息一行：左标签（朱砂小字）+ 右值（墨色正文，可附带可点击外链），比堆叠两段标题更省纵向。 */
 @Composable
-private fun MetaLine(label: String, value: String) {
+private fun MetaLine(
+    label: String,
+    value: String,
+    url: String? = null,
+    onOpen: ((String) -> Unit)? = null,
+) {
     val translate = app.yuji.atlas.ui.text.LocalTranslate.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
@@ -469,11 +626,20 @@ private fun MetaLine(label: String, value: String) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.width(92.dp),
         )
-        Text(
-            value,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                value,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (url != null) {
+                Text(
+                    url,
+                    style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.Underline),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = if (onOpen != null) Modifier.clickable { onOpen(url) } else Modifier,
+                )
+            }
+        }
     }
 }

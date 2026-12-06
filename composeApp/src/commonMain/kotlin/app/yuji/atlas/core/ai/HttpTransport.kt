@@ -15,12 +15,35 @@ data class HttpResponse(
     val isOk: Boolean get() = error == null && statusCode in 200..299
 }
 
+/** 二进制响应（用于下载 `.json.gz` 扩展包等非文本资源）。 */
+data class BinaryHttpResponse(
+    val statusCode: Int,
+    val bytes: ByteArray = ByteArray(0),
+    val error: String? = null,
+) {
+    val isOk: Boolean get() = error == null && statusCode in 200..299
+}
+
 interface HttpTransport {
     suspend fun getJson(
         url: String,
         headers: Map<String, String> = emptyMap(),
         timeoutMs: Long = 10_000L,
     ): HttpResponse
+
+    /** 下载原始字节；默认回退到 [getJson] 以便既有测试桩零改动兼容。 */
+    suspend fun getBytes(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Long = 30_000L,
+    ): BinaryHttpResponse {
+        val resp = getJson(url, headers, timeoutMs)
+        return BinaryHttpResponse(
+            statusCode = resp.statusCode,
+            bytes = if (resp.isOk) resp.body.encodeToByteArray() else ByteArray(0),
+            error = resp.error,
+        )
+    }
 
     suspend fun postJson(
         url: String,

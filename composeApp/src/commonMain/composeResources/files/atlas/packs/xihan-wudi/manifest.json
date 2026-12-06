@@ -1,6 +1,13 @@
 {
+  "protocolVersion": 1,
   "id": "xihan-wudi",
   "version": 1,
+  "versionName": "1.0.0",
+  "title": "西汉·武帝雄图详包",
+  "summary": "涵盖平定七国、张骞凿空、卫霍北伐与汉武朝廷核心人物关系网络。",
+  "description": "以《史记》《汉书》为据，补充汉景帝至汉武帝时期的关键人物画像、北伐与出使事件、君臣/亲属关系网、河西走廊专题脉络与延伸典故。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-06",
   "kind": "CONTENT",
   "scope": {
     "dynasties": [
@@ -13,39 +20,61 @@
       "RELATIONS",
       "RESOURCES",
       "WORLD_SYNC",
-      "PERSONS"
+      "PERSONS",
+      "THEMES"
+    ],
+    "optionalDimensions": [
+      "THEMES"
     ]
   },
+  "source": "own",
   "license": "GPL-3.0",
   "priority": 20,
   "merge": "OVERLAY",
   "reviewedBy": "yuji-author",
-  "requiresBaseSchema": 4,
+  "requiresBaseSchema": 5,
   "files": [
     {
       "path": "events.json.gz",
+      "dimension": "EVENTS",
       "sha256": "cfb4f6c6b88d9a8c948794f5eeb1fa30b5a80e9af7a313863f27b06980e42518",
-      "bytes": 1910
+      "bytes": 1910,
+      "uncompressedBytes": 3756
     },
     {
       "path": "relations.json.gz",
-      "sha256": "01d7163f449b8f43d846e2f2d7fd14136621bac3a13abe299b4dcd31866ba909",
-      "bytes": 1452
+      "dimension": "RELATIONS",
+      "sha256": "3c958de28dd1426a54e319c46641edaf83526958e2ab8755e70e611dec4ec417",
+      "bytes": 1584,
+      "uncompressedBytes": 3796
     },
     {
       "path": "resources.json.gz",
+      "dimension": "RESOURCES",
       "sha256": "0b95a28bc15daaea7db6c744521a9d9f2f5877adf056ac37ba758aa9030ee3a2",
-      "bytes": 861
+      "bytes": 861,
+      "uncompressedBytes": 1437
     },
     {
       "path": "world_sync.json.gz",
+      "dimension": "WORLD_SYNC",
       "sha256": "e537c8a6418037b7431784f142943f784f168fb62020db2e7400c3a4bb50989f",
-      "bytes": 894
+      "bytes": 894,
+      "uncompressedBytes": 1335
     },
     {
       "path": "persons.json.gz",
+      "dimension": "PERSONS",
       "sha256": "49ac5ae5e66bc3b443e88f2100089a6b42f381f2571b0db882217fc87ae1f521",
-      "bytes": 1068
+      "bytes": 1068,
+      "uncompressedBytes": 1934
+    },
+    {
+      "path": "themes.json.gz",
+      "dimension": "THEMES",
+      "sha256": "dde34afebb607e34a194262632e0e8b13d87401f523d5daaa6c9a9b048c69a8a",
+      "bytes": 576,
+      "uncompressedBytes": 899
     }
   ]
 }

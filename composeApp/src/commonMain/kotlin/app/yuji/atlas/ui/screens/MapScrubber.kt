@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import app.yuji.atlas.ui.components.DynastyRail
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.components.ChronicleData
@@ -119,7 +121,7 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                 // 精细控制（年份滑块 + 朝代 chips + 时间视窗）仍在抽屉里，这里只给一眼可见的拖拽
                 IconButton(
                     onClick = { state.openSheet(Sheet.Timeline) },
-                    modifier = Modifier.size(32.dp).padding(start = 4.dp)
+                    modifier = Modifier.minimumInteractiveComponentSize().padding(start = 4.dp)
                         .semantics { contentDescription = "时间轴设置" },
                 ) {
                     Text("⋮", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -132,7 +134,10 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                 Modifier.fillMaxWidth().height(40.dp)
                     // 读屏与采集脚本的稳定锚点：这条滑轨是年谱首屏独有的，页面判定不能靠
                     // 「拖动时间轴」旧胶囊文案（已被本组件替换，准备脚本据此判页会全部采集失败）
-                    .semantics { contentDescription = "年份滑轨" }
+                    .semantics {
+                        contentDescription = "年份滑轨"
+                        stateDescription = "${state.yearText(year)} (${state.spanLine(lo, hi)})"
+                    }
                     .pointerInput(lo, hi, stations) {
                         detectDragGestures(
                             onDragStart = { off ->

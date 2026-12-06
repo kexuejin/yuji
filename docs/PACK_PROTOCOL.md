@@ -1,0 +1,124 @@
+# 禹迹扩展包协议规范（Pack Protocol v1 / Base Schema v5）
+
+本规范是「禹迹」扩展包体系的**单一权威契约**：既约束客户端运行期装载与在线安装，也约束 AI（如 OpenCode Go / Ollama）与自动化管线的批量产包和门禁验收。
+
+---
+
+## 一、双层协议全景
+
+```text
+[1. 生产协议：给 AI / Wikidata / 人工批量写]
+  data/base-entity-index.json + data/drafts/<id>/draft.json
+    ──▶ generate_pack_draft.py（校验 → 自动回修 → 单条隔离）
+    ──▶ build_packs.py --emit-catalog（确定性 gzip + 产出 v1 包 + packs-catalog.json）
+
+[2. 分发协议：给 App 端离线内置与在线安装]
+  packs/index.json（内置）/ packs/installed.json（已装）/ packs-catalog.json（远端目录）
+    ──▶ packs/<id>/manifest.json（v1 严格契约）+ <dimension>.json.gz
+    ──▶ verify_packs.py（构建前） + PackStore / PackResolver / PackInstaller（运行期）
+```
+
+---
+
+## 二、分发协议 v1（Runtime Distribution Contract）
+
+### 2.1 目录与索引文件
+- **内置索引**：`composeApp/src/commonMain/composeResources/files/atlas/packs/index.json`（`schemaVersion: 1`，声明 `{ "id", "path" }`）
+- **本地安装索引**：`files/atlas/packs/installed.json`（同 `id` 覆盖内置索引）
+- **远端发布目录**：`packs-catalog.json`（`schemaVersion: 1`，每项含 `id`, `version`, `versionName`, `kind`, `title`, `summary`, `description`, `author`, `updatedAt`, `homepage`, `license`, `manifestUrl`, `baseUrl`, `manifestSha256`）
+
+### 2.2 `manifest.json`（v1 字段定义）
+| 字段 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `protocolVersion` | 是 | `Int` | 固定为 `1`；客户端拒绝高于支持的协议版本 |
+| `id` | 是 | `String` | 小写字母/数字/连字符（如 `xihan-wudi`、`tang-shi`） |
+| `version` | 是 | `Int` | 整数构建/升级序号（`≥ 1`，用于单调比较升级） |
+| `versionName` | 建议 | `String` | 语义化展示版本号（如 `1.0.0`、`2026.12.1`） |
+| `title` | 建议 | `String` | 展示标题 |
+| `summary` | 建议 | `String` | 一句话内容摘要 |
+| `description` | 建议 | `String` | 扩展包详细说明（范围、史料取舍与适用场景） |
+| `author` | 建议 | `String` | 作者或维护团队名称（如 `禹迹社区`） |
+| `updatedAt` | 建议 | `String` | 最近更新 ISO 日期（`YYYY-MM-DD`，如 `2026-12-06`） |
+| `homepage` | 否 | `String` | 可选主页、仓库或专题出处链接 |
+| `kind` | 是 | `PackKind` | `CONTENT` / `GEOMETRY` / `TRANSLATION` / `ERRATA` |
+| `merge` | 是 | `MergeMode` | `OVERLAY` / `OVERRIDE` / `REPLACE` |
+| `priority` | 是 | `Int` | 优先级（`base=0`, `ERRATA=10`, `CONTENT=20`, `GEOMETRY=30`） |
+| `source` | 是 | `String` | 必须在 `data-sources/registry.yaml` 登记且 `redistribute: true`（如 `own`, `upstream-atlas`, `wikidata`） |
+| `license` | 是 | `String` | 白名单：`GPL-3.0`, `CC0-1.0`, `CC-BY-4.0`, `MIT`, `Apache-2.0` |
+| `reviewedBy` | 条件 | `String?` | `merge=OVERRIDE` 时必填，否则拒绝 |
+| `requiresBaseSchema` | 是 | `Int` | 当前对齐 `BASE_VERSION = 5`（包要求大于 App 版本则拒装） |
+| `dependencies` | 否 | `PackDependency[]` | `[{ "id": "<pack-id>", "minVersion": 1 }]`，缺依赖则整包拒绝并报缺口 |
+| `scope` | 是 | `PackScope` | `{ dynasties, from, to, dimensions, optionalDimensions }` |
+| `files` | 是 | `PackFile[]` | `[{ path, dimension, sha256, bytes, uncompressedBytes }]` |
+| `guideHints` | 否 | `String[]` | 装包后自动注入 AI 导游的视角提示 |
+
+### 2.3 安全与体积硬上限（构建期 & 运行期双卡）
+1. **单段安全文件名**：`files[].path` 只允许单段相对文件名（如 `relations.json.gz`），禁止 `/`、`\`、`..`。
+2. **体积硬限**：
+   - `uncompressedBytes ≤ 8 MiB`（`8 * 1024 * 1024` 字节，与 `KFlate maxOutputSize` 一致）；
+   - 单压缩文件 `bytes ≤ 32 MiB`；单包总压缩体积 `≤ 64 MiB`。
+3. **确定性 gzip**：必须用 `gzip(..., mtime=0)` 压制，`sha256` 与 `bytes` 逐字节对齐。
+4. **许可红线**：严禁 `CHGIS`、`prefecture`、`DataV`、`cbdb`（`redistribute: false`）进入任何扩展包。
+
+### 2.4 合并与向前兼容语义
+- **合并语义（[PackResolver.kt](file:///Volumes/Kapp/source/yuji/composeApp/src/commonMain/kotlin/app/yuji/atlas/core/pack/PackResolver.kt) & [PackOverlay.kt](file:///Volumes/Kapp/source/yuji/composeApp/src/commonMain/kotlin/app/yuji/atlas/core/pack/PackOverlay.kt) 唯一口径）**：
+  - `REPLACE`：同 `(dynasty, year, dimension)` 仅最高优先级生效；同优先级并列 `REPLACE/OVERRIDE` 判冲突拒绝。
+  - `OVERLAY`：按 `(priority 升序, id 升序)` 逐层全部叠加，不因低优先级被丢弃。
+- **向前兼容（优雅降级）**：
+  - 运行期清单解码开启 `ignoreUnknownKeys = true`（构建期 `verify_packs.py` 仍严格拦截未定义字段防拼写错误）；
+  - `scope.dimensions` 中的未知维度名会解码为 `Dimension.UNKNOWN`：若同时存在于 `scope.optionalDimensions` 则平滑跳过该维度并保留其余维度；否则整包拒绝并明确报错。
+
+---
+
+## 三、维度注册表（ACTIVE vs RESERVED）
+
+> 原则：只有**运行期已接入加载渲染 + 构建门禁已覆盖**的维度才列入 `ACTIVE`；仅预留枚举名而不空画饼。
+
+| 状态 | 维度 | 文件名 | 主键 | 核心字段与扩展点 |
+| --- | --- | --- | --- | --- |
+| `ACTIVE` | `PERSONS` | `persons.json.gz` | `key` | `key`（`own_` 前缀）, `zh`, `dynastyKey`, `span` (`[生, 卒]`), `descZh` |
+| `ACTIVE` | `EVENTS` | `events.json.gz` | `id` | `id`, `dynastyKey`, `year`, `zh`, `site`, `persons[]`, `coord` |
+| `ACTIVE` | `RELATIONS` | `relations.json.gz` | `id` | `fromKey`, `toKey`, `type`, `labelZh`, `noteZh`, `anchorEventId`, 可选 `fromYear`/`toYear`/`directed`/`evidenceKind`(`HISTORY`/`STRUCTURED_KB`/`LITERATURE`)/`externalId`/`sourceIds` |
+| `ACTIVE` | `THEMES` | `themes.json.gz` | `id` | `id`, `titleZh`, `subtitleZh`, `dynastyKey`, `yearFrom`, `yearTo`, `personKeys[]`, `eventIds[]`, `cityModerns[]`（多视角关系图谱专题入口） |
+| `ACTIVE` | `ARCS` | `arcs.json.gz` | `dynastyKey` | `id`, `dynastyKey`, `stage`, `fromYear`, `toYear`, `titleZh`, `policyZh`, `causeZh` |
+| `ACTIVE` | `RESOURCES` | `resources.json.gz` | `id` | `id`, `kind`, `titleZh`, `creator`, `dynastyKeys[]`, `personKeys[]`, `eventIds[]` |
+| `ACTIVE` | `WORLD_SYNC` | `world_sync.json.gz` | `id` | `id`, `fromYear`, `endYear`, `region`, `titleZh` |
+| `ACTIVE` | `GEOMETRY` | `geometry.json.gz` | `(yearFrom, yearTo)` | `yearFrom`, `yearTo`, `features[]`（仅支持 `GEOMETRY` + `REPLACE`） |
+| `ACTIVE` | `TEXT` | `translations.json` | `entries` | 界面文案多语翻译包（`schemaVersion`, `locale`, `entries`） |
+| `RESERVED` | `CITIES` | `cities.json.gz` | `modern` | 预留：城池/古今地名沿革补丁 |
+| `RESERVED` | `POLITIES` | `polities.json.gz` | `key` | 预留：政权与年号表扩展 |
+| `RESERVED` | `JOURNEYS` | `journeys.json.gz` | `key` | 预留：专题行旅路线 |
+| `RESERVED` | `SOURCES` | `sources.json.gz` | `id` | 预留：可复用典籍引文库 |
+
+---
+
+## 四、AI 批量生产与验收闭环协议（Authoring Contract）
+
+1. **导出基准实体索引**：
+   ```bash
+   python3 tools/build-data/export_entity_index.py
+   ```
+   输出 `data/base-entity-index.json`（含全量 base 人物 `key/zh/span`、城池 `modern/coord`、事件 `id/year`、朝代 key），AI 与外部脚本**优先复用既有 `key/id`**，仅缺少时才在 `PERSONS` 中新声明 `own_*` 人物。
+
+2. **通过 OpenCode Go / Ollama 生成或校验 `draft.json`**：
+   - 支持维度：`PERSONS` / `EVENTS` / `RELATIONS` / `THEMES` / `ARCS` / `RESOURCES` / `WORLD_SYNC`；
+   - 运行模式：
+     ```bash
+     export YUJI_LLM_BASE_URL="https://opencode.ai/inference/go/openai/v1"
+     export YUJI_LLM_API_KEY="..."
+     export YUJI_LLM_MODEL="..."
+     export YUJI_LLM_SESSION_ID="yuji-pack-batch-1"
+     python3 tools/build-data/generate_pack_draft.py --dynasty tang --quarantine
+     ```
+   - 也支持外部产出的草稿直接过独立校验与隔离门禁：
+     ```bash
+     python3 tools/build-data/generate_pack_draft.py --validate-only data/drafts/<id>/draft.json --quarantine
+     ```
+   - 经确定性校验（生卒年穿越、坐标 120km、关系方向、`anchorEventId` 存在性、禁虚构作品）与回修仍失败的条目，开启 `--quarantine` 后自动移入 `draft["quarined"]` 并记录报错原因，不污染有效记录。
+
+3. **批量编译出包 + 远端目录 + 全量验包**：
+   ```bash
+   python3 tools/build-data/build_packs.py --emit-catalog composeApp/src/commonMain/composeResources/files/atlas/packs/packs-catalog.json
+   python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py
+   python3 tools/build-data/test_pack_pipeline.py
+   ```

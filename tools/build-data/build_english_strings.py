@@ -38,6 +38,9 @@ DATA_FILES = (
     # 媒体类型、地理分组、弧阶段）是**内容层数据**，和 lore/事件正文同性质；英文要
     # 覆盖它们得先做内容层译名表（另一条工作流），不算「界面文案路由率」。
     "data/NarrativeSeed.kt", "model/NarrativeModels.kt",
+    # 多视角关系图谱引擎生成的历史述评、共现标签与交汇标题属于**数据驱动的史料拼接文本**，
+    # 同属内容层而非静态界面文案。
+    "engine/RelationGraphEngine.kt",
 )
 # 纯内部诊断（开发者可见的契约误用提示），不属于界面文案。
 DIAGNOSTIC_FILES = ("ui/AudioPlayerProvider.kt",)

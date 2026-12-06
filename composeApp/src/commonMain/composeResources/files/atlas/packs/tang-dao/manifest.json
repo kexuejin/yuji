@@ -1,0 +1,37 @@
+{
+  "protocolVersion": 1,
+  "id": "tang-dao",
+  "version": 1,
+  "versionName": "1.0.0",
+  "title": "唐·贞观十道与开元十五道几何包",
+  "summary": "627–755 年唐代道级区划自绘几何替代层（按协议 GEOMETRY + REPLACE）。",
+  "description": "依据正史地理志自绘贞观十道与开元十五道示意几何，按 GEOMETRY + REPLACE 规则整层替换唐代 627–755 年政区底图，不含任何 CHGIS/DataV 受限几何。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-06",
+  "kind": "GEOMETRY",
+  "scope": {
+    "dynasties": [
+      "tang"
+    ],
+    "from": 627,
+    "to": 755,
+    "dimensions": [
+      "GEOMETRY"
+    ]
+  },
+  "source": "own",
+  "license": "GPL-3.0",
+  "priority": 30,
+  "merge": "REPLACE",
+  "reviewedBy": "yuji-maintainers",
+  "requiresBaseSchema": 5,
+  "files": [
+    {
+      "path": "geometry.json.gz",
+      "dimension": "GEOMETRY",
+      "sha256": "a33e23909d0394720f39c06c08836f8ac98cf201880f1d819044ae4a64fce7f3",
+      "bytes": 1154,
+      "uncompressedBytes": 7607
+    }
+  ]
+}

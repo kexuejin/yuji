@@ -28,6 +28,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -177,6 +178,11 @@ def build_lore_indexes(lore: dict[str, Any]) -> dict[str, Any]:
                 dynasty_keys.add(str(p["dynastyKey"]))
 
     ruler_keys = build_ruler_keys(lore)
+    event_ids = {
+        str(e["id"]).strip()
+        for e in lore.get("PLACE_LANDMARK_EVENTS", [])
+        if isinstance(e, dict) and e.get("id")
+    }
 
     return {
         "places": places,
@@ -184,6 +190,7 @@ def build_lore_indexes(lore: dict[str, Any]) -> dict[str, Any]:
         "person_spans": person_spans,
         "ruler_keys": ruler_keys,
         "dynasty_keys": dynasty_keys,
+        "event_ids": event_ids,
     }
 
 
@@ -478,6 +485,17 @@ def validate_draft(
                 errors.append(
                     f"relations[{idx}] ({rel.get('id')}): MENTOR 方向可疑——from {fk} 比 to {tk} 晚出生 {gap} 年（师长应早于学生）"
                 )
+        fy, ty = rel.get("fromYear"), rel.get("toYear")
+        if fy is not None and ty is not None and (not isinstance(fy, int) or not isinstance(ty, int) or fy > ty):
+            errors.append(f"relations[{idx}] ({rel.get('id')}): 时态区间非法 fromYear={fy!r} > toYear={ty!r}")
+        ek = rel.get("evidenceKind")
+        if ek is not None and ek not in {"HISTORY", "STRUCTURED_KB", "LITERATURE"}:
+            errors.append(f"relations[{idx}] ({rel.get('id')}): 非法 evidenceKind={ek!r}")
+        anchor_ev = rel.get("anchorEventId")
+        draft_event_ids = {str(e.get("id", "")).strip() for e in (draft.get("events") or []) if isinstance(e, dict) and e.get("id")}
+        known_events = ((lore_indexes or {}).get("event_ids") or set()) | draft_event_ids
+        if anchor_ev and known_events and anchor_ev not in known_events:
+            errors.append(f"relations[{idx}] ({rel.get('id')}): 悬空 anchorEventId={anchor_ev!r}")
 
     for idx, res in enumerate(draft.get("resources") or []):
         check_id(f"resources[{idx}]", res)
@@ -517,7 +535,61 @@ def validate_draft(
                         f"world_sync[{idx}] ({ws.get('id')}): 同期世界史 {fy}..{end_eff} 与朝代窗口 {y_from}..{y_to} 无重叠"
                     )
 
+    draft_event_ids = {str(e.get("id", "")).strip() for e in (draft.get("events") or []) if isinstance(e, dict) and e.get("id")}
+    known_events = ((lore_indexes or {}).get("event_ids") or set()) | draft_event_ids
+    for idx, th in enumerate(draft.get("themes") or []):
+        check_id(f"themes[{idx}]", th)
+        if not isinstance(th.get("titleZh"), str) or not th["titleZh"].strip():
+            errors.append(f"themes[{idx}] ({th.get('id')}): titleZh 必须非空")
+        for pkey in th.get("personKeys") or []:
+            if person_keys and str(pkey) not in person_keys:
+                errors.append(f"themes[{idx}] ({th.get('id')}): 悬空人物引用 {pkey}")
+        for ev_id in th.get("eventIds") or []:
+            if known_events and str(ev_id) not in known_events:
+                errors.append(f"themes[{idx}] ({th.get('id')}): 悬空事件引用 {ev_id}")
+        ty_from, ty_to = th.get("yearFrom"), th.get("yearTo")
+        if ty_from is not None and ty_to is not None and (not isinstance(ty_from, int) or not isinstance(ty_to, int) or ty_from > ty_to):
+            errors.append(f"themes[{idx}] ({th.get('id')}): yearFrom={ty_from!r} > yearTo={ty_to!r}")
+
     return errors
+
+
+def quarantine_draft(
+    draft: dict[str, Any],
+    y_from: int,
+    y_to: int,
+    dynasty_key: str,
+    lore_indexes: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """逐条复用 validate_draft() 分离未通过质检的坏记录，保住同一批中所有合规数据。"""
+    clean: dict[str, Any] = {
+        "persons": [],
+        "events": [],
+        "relations": [],
+        "themes": [],
+        "resources": [],
+        "world_sync": [],
+    }
+    quarantined: list[dict[str, Any]] = []
+
+    for rec in draft.get("persons") or []:
+        errs = validate_draft({"persons": [rec]}, y_from, y_to, dynasty_key, lore_indexes)
+        if errs:
+            quarantined.append({"dimension": "persons", "item": rec, "errors": errs})
+        else:
+            clean["persons"].append(rec)
+
+    for dim in ("events", "relations", "themes", "resources", "world_sync"):
+        for rec in draft.get(dim) or []:
+            probe = {"persons": clean["persons"], dim: [rec]}
+            if dim in ("relations", "themes"):
+                probe["events"] = clean["events"]
+            errs = validate_draft(probe, y_from, y_to, dynasty_key, lore_indexes)
+            if errs:
+                quarantined.append({"dimension": dim, "item": rec, "errors": errs})
+            else:
+                clean[dim].append(rec)
+    return clean, quarantined
 
 
 def call_llm(
@@ -815,10 +887,45 @@ def main() -> int:
                     help="不重新生成：读取 data/drafts/ 已有 draft.json，只跑修复轮（需 --repair-tries>0）")
     ap.add_argument("--revalidate", action="store_true",
                     help="不发请求：用当前校验器重新校验 data/drafts/ 下所有草稿并刷新 validationWarnings")
+    ap.add_argument("--validate-only", type=Path,
+                    help="校验指定的单个 draft.json 文件（配合 --quarantine 可自动隔离坏条目）")
+    ap.add_argument("--quarantine", action="store_true",
+                    help="修复轮之后或 --validate-only 时，将仍未通过的单条隔离到 draft.quarantined，保住有效条目")
     args = ap.parse_args()
 
     if args.self_test:
         return self_test()
+
+    if args.validate_only:
+        df: Path = args.validate_only
+        if not df.is_file():
+            print(f"❌ 找不到草稿文件：{df}", file=sys.stderr)
+            return 1
+        lore = load_lore()
+        indexes = build_lore_indexes(lore)
+        env = json.loads(df.read_text(encoding="utf-8"))
+        y_from, y_to = int(env.get("from", 0)), int(env.get("to", 0))
+        dkey = str(env.get("dynastyKey", "")).strip()
+        if args.quarantine:
+            clean, quarantined = quarantine_draft(env.get("data") or {}, y_from, y_to, dkey, indexes)
+            env["data"] = clean
+            if quarantined:
+                env["quarantined"] = (env.get("quarantined") or []) + quarantined
+            errs = validate_draft(clean, y_from, y_to, dkey, indexes)
+            env["validationWarnings"] = errs
+            df.write_text(json.dumps(env, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"✓ {df.name}：保留合规数据，隔离 {len(quarantined)} 条问题记录，剩余硬错 {len(errs)} 条")
+            return 1 if errs else 0
+        errs = validate_draft(env.get("data") or {}, y_from, y_to, dkey, indexes)
+        env["validationWarnings"] = errs
+        df.write_text(json.dumps(env, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if errs:
+            print(f"❌ {df} 校验未通过（{len(errs)} 条）：")
+            for e in errs[:8]:
+                print(f"  - {e}")
+            return 1
+        print(f"✓ {df} 校验通过")
+        return 0
 
     if args.revalidate:
         lore = load_lore()
@@ -968,9 +1075,26 @@ def main() -> int:
                 print(f"    修复无改善（{len(r_errors)} 条），保留上一版")
                 break
 
+        if args.quarantine and errors:
+            parsed, quarantined = quarantine_draft(parsed, preset["from"], preset["to"], key, indexes)
+            errors = validate_draft(parsed, preset["from"], preset["to"], key, indexes)
+        else:
+            quarantined = []
+
         envelope = {
+            "protocolVersion": 1,
             "id": pack_id,
             "version": 1,
+            "versionName": "1.0.0",
+            "title": f"{preset['zh']}·史事与人物扩展包",
+            "summary": f"涵盖 {preset['zh']}（{preset['from']}..{preset['to']}）扩展事件、人物关系与专题脉络。",
+            "description": (
+                f"由自动化草稿与确定性门禁构建的「{preset['zh']}」专题内容包"
+                f"（{preset['from']}..{preset['to']}），包含扩展事件、人物关系与专题脉络。"
+            ),
+            "author": os.environ.get("YUJI_PACK_AUTHOR", "禹迹社区"),
+            "updatedAt": date.today().isoformat(),
+            "source": "own",
             "dynastyKey": key,
             "from": preset["from"],
             "to": preset["to"],
@@ -981,6 +1105,8 @@ def main() -> int:
             "validationWarnings": errors,
             "data": parsed,
         }
+        if quarantined:
+            envelope["quarantined"] = quarantined
         out_file.parent.mkdir(parents=True, exist_ok=True)
         out_file.write_text(json.dumps(envelope, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         status = "✓ 质检通过" if not errors else f"⚠ 拦截 {len(errors)} 条硬错（请先人工修正）"

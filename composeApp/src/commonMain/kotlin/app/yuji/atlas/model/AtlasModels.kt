@@ -2,6 +2,7 @@ package app.yuji.atlas.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 
@@ -52,7 +53,47 @@ data class GeoProperties(
 data class Geometry(
     val type: String,
     val coordinates: JsonElement = JsonArray(emptyList()), // 原始嵌套数组，装配 GeoJSONSource 用
-)
+) {
+    @Transient
+    private var cachedFlatRings: List<DoubleArray>? = null
+
+    @Transient
+    private var cachedRingSignature: String? = null
+
+    /**
+     * 预解码的扁平环坐标（`[lon0, lat0, lon1, lat1, ...]`），避免主线程反复遍历 JsonArray/JsonPrimitive。
+     */
+    fun flatRings(): List<DoubleArray> = cachedFlatRings ?: run {
+        val decoded = app.yuji.atlas.map.GeoJsonDecoder.allFlatRings(coordinates)
+        cachedFlatRings = decoded
+        decoded
+    }
+
+    /** 在后台线程反序列化后预热环坐标缓存。 */
+    fun predecode() {
+        flatRings()
+    }
+
+    /** 量化到 0.01° 的几何签名（与 AtlasMapView.ringSignature 语义完全一致），带缓存避免重复拼接。 */
+    fun ringSignature(): String = cachedRingSignature ?: run {
+        val rings = flatRings()
+        val totalDoubles = rings.sumOf { it.size }
+        val sb = StringBuilder(totalDoubles * 6)
+        for (rIdx in rings.indices) {
+            if (rIdx > 0) sb.append('|')
+            val ring = rings[rIdx]
+            var i = 0
+            while (i + 1 < ring.size) {
+                if (i > 0) sb.append(';')
+                sb.append((ring[i] * 100.0).toInt())
+                sb.append(',')
+                sb.append((ring[i + 1] * 100.0).toInt())
+                i += 2
+            }
+        }
+        sb.toString().also { cachedRingSignature = it }
+    }
+}
 
 /** 批次2：一个增强图层（河流/湖泊/廊道/城邑/里程碑/邻国）。yearFields 由打包端声明。 */
 @Serializable

@@ -52,23 +52,23 @@ object NarrativeSeed {
 
     val relations: List<PersonRelation> = listOf(
         // 西汉武帝圈（对话高频案例）
-        PersonRelation("rel_wq_hqb", "weiqing", "卫青", "huoqubing", "霍去病", RelationType.KIN, "舅甥", "Uncle / Nephew", "霍去病是卫青外甥，二人一稳一锐并称西汉帝国双璧。"),
-        PersonRelation("rel_wq_hwd", "weiqing", "卫青", "hanwudi", "汉武帝", RelationType.MONARCH, "君臣", "Emperor / General", "汉武帝破格提拔骑奴出身的卫青，开启战略反攻匈奴。"),
-        PersonRelation("rel_hwd_hqb", "hanwudi", "汉武帝", "huoqubing", "霍去病", RelationType.MENTOR, "亲手培养", "Mentor", "霍去病自幼长在武帝身边，接受最高规格皇室军事培养，21 岁封狼居胥。"),
-        PersonRelation("rel_wq_py", "weiqing", "卫青", "pingyang", "平阳公主", RelationType.KIN, "旧主/夫妻", "Patron / Spouse", "卫青早年在平阳公主府为骑奴，功成名就后尚平阳公主。"),
-        PersonRelation("rel_wq_wzf", "weiqing", "卫青", "weizifu", "卫子夫", RelationType.KIN, "姐弟", "Siblings", "卫子夫入宫为后，为卫青进入汉武帝视野打开关键大门。"),
-        PersonRelation("rel_wq_zq", "weiqing", "卫青", "zhangqian", "张骞", RelationType.ALLY, "同征匈奴", "Comrades", "张骞通西域归来后随卫青出征以军功封博望侯，军事与外交共同贯通丝路。"),
+        PersonRelation("rel_wq_hqb", "weiqing", "卫青", "huoqubing", "霍去病", RelationType.KIN, "舅甥", "Uncle / Nephew", "霍去病是卫青外甥，二人一稳一锐并称西汉帝国双璧。", anchorEventId = "xihan:-119"),
+        PersonRelation("rel_wq_hwd", "weiqing", "卫青", "hanwudi", "汉武帝", RelationType.MONARCH, "君臣", "Emperor / General", "汉武帝破格提拔骑奴出身的卫青，开启战略反攻匈奴。", anchorEventId = "xihan:-127"),
+        PersonRelation("rel_hwd_hqb", "hanwudi", "汉武帝", "huoqubing", "霍去病", RelationType.MENTOR, "亲手培养", "Mentor", "霍去病自幼长在武帝身边，接受最高规格皇室军事培养，21 岁封狼居胥。", anchorEventId = "xihan:-119"),
+        PersonRelation("rel_wq_py", "weiqing", "卫青", "pingyang", "平阳公主", RelationType.KIN, "旧主/夫妻", "Patron / Spouse", "卫青早年在平阳公主府为骑奴，功成名就后尚平阳公主。", anchorEventId = "xihan:-127"),
+        PersonRelation("rel_wq_wzf", "weiqing", "卫青", "weizifu", "卫子夫", RelationType.KIN, "姐弟", "Siblings", "卫子夫入宫为后，为卫青进入汉武帝视野打开关键大门。", anchorEventId = "xihan:-127"),
+        PersonRelation("rel_wq_zq", "weiqing", "卫青", "zhangqian", "张骞", RelationType.ALLY, "同征匈奴", "Comrades", "张骞通西域归来后随卫青出征以军功封博望侯，军事与外交共同贯通丝路。", anchorEventId = "xihan:-127"),
         // 盛唐诗坛与安史圈
-        PersonRelation("rel_lb_df", "libai", "李白", "dufu", "杜甫", RelationType.MENTOR, "忘年挚友", "Close Friends", "744 年洛阳初会，携手同游梁宋，成中国文学史最著名的双星相遇。"),
-        PersonRelation("rel_lb_gs", "libai", "李白", "gaoshi", "高适", RelationType.ALLY, "梁宋同游", "Friends", "与杜甫三人同游梁宋；安史之乱后政治立场分道，映照盛唐转折。"),
-        PersonRelation("rel_df_gs", "dufu", "杜甫", "gaoshi", "高适", RelationType.ALLY, "患难旧交", "Friends", "安史乱后高适镇蜀，多次接济流寓成都草堂的杜甫。"),
+        PersonRelation("rel_lb_df", "libai", "李白", "dufu", "杜甫", RelationType.MENTOR, "忘年挚友", "Close Friends", "744 年洛阳初会，携手同游梁宋，成中国文学史最著名的双星相遇。", anchorEventId = "tang:744"),
+        PersonRelation("rel_lb_gs", "libai", "李白", "gaoshi", "高适", RelationType.ALLY, "梁宋同游", "Friends", "与杜甫三人同游梁宋；安史之乱后政治立场分道，映照盛唐转折。", anchorEventId = "tang:744b"),
+        PersonRelation("rel_df_gs", "dufu", "杜甫", "gaoshi", "高适", RelationType.ALLY, "患难旧交", "Friends", "安史乱后高适镇蜀，多次接济流寓成都草堂的杜甫。", anchorEventId = "tang:760"),
         PersonRelation("rel_lb_xz", "libai", "李白", "tangxuanzong", "唐玄宗", RelationType.MONARCH, "翰林供奉", "Emperor / Poet", "天宝初年李白供奉翰林，很快赐金放还，见证盛唐宫廷繁华与隐忧。"),
-        PersonRelation("rel_xz_als", "tangxuanzong", "唐玄宗", "anlushan", "安禄山", RelationType.RIVAL, "宠臣反叛", "Rebellion", "玄宗兼任三镇节度使的过度放权，最终引爆 755 年安史之乱。"),
+        PersonRelation("rel_xz_als", "tangxuanzong", "唐玄宗", "anlushan", "安禄山", RelationType.RIVAL, "宠臣反叛", "Rebellion", "玄宗兼任三镇节度使的过度放权，最终引爆 755 年安史之乱。", anchorEventId = "tang:755"),
         // 三国群雄圈
-        PersonRelation("rel_lb_zgl", "liubei", "刘备", "zhugeliang", "诸葛亮", RelationType.MONARCH, "三顾茅庐", "Lord / Strategist", "隆中对定三分天下之策，托孤白帝城成君臣典范。"),
-        PersonRelation("rel_lb_gy", "liubei", "刘备", "guanyu", "关羽", RelationType.ALLY, "生死结义", "Sworn Brothers", "追随刘备起兵镇守荆州，失荆州成蜀汉由盛转衰转折点。"),
-        PersonRelation("rel_lb_cc", "liubei", "刘备", "caocao", "曹操", RelationType.RIVAL, "煮酒论英雄", "Rivals", "汉末乱世最大政治与军事对手，赤壁与汉中两战定鼎格局。"),
-        PersonRelation("rel_zgl_zy", "zhugeliang", "诸葛亮", "zhouyu", "周瑜", RelationType.ALLY, "孙刘联军", "Allies / Rivals", "208 年联手促成赤壁大捷，奠定魏蜀吴三国鼎立基础。"),
+        PersonRelation("rel_lb_zgl", "liubei", "刘备", "zhugeliang", "诸葛亮", RelationType.MONARCH, "三顾茅庐", "Lord / Strategist", "隆中对定三分天下之策，托孤白帝城成君臣典范。", anchorEventId = "donghan:207"),
+        PersonRelation("rel_lb_gy", "liubei", "刘备", "guanyu", "关羽", RelationType.ALLY, "生死结义", "Sworn Brothers", "追随刘备起兵镇守荆州，失荆州成蜀汉由盛转衰转折点。", anchorEventId = "donghan:219"),
+        PersonRelation("rel_lb_cc", "liubei", "刘备", "caocao", "曹操", RelationType.RIVAL, "煮酒论英雄", "Rivals", "汉末乱世最大政治与军事对手，赤壁与汉中两战定鼎格局。", anchorEventId = "donghan:208"),
+        PersonRelation("rel_zgl_zy", "zhugeliang", "诸葛亮", "zhouyu", "周瑜", RelationType.ALLY, "孙刘联军", "Allies / Rivals", "208 年联手促成赤壁大捷，奠定魏蜀吴三国鼎立基础。", anchorEventId = "donghan:208"),
     )
 
     val resources: List<MediaResource> = listOf(
@@ -113,6 +113,7 @@ data class NarrativeOverlay(
     val resources: List<MediaResource> = emptyList(),
     val worldSync: List<WorldSyncEvent> = emptyList(),
     val arcs: List<PackArcEntry> = emptyList(),
+    val themes: List<PackTheme> = emptyList(),
     val guideHints: Map<String, List<String>> = emptyMap(),
     val mergeMode: app.yuji.atlas.core.pack.MergeMode = app.yuji.atlas.core.pack.MergeMode.OVERLAY,
     val priority: Int = 20,
@@ -139,10 +140,17 @@ object NarrativeIndex {
         revision++
     }
 
-    private fun allRelations(): List<PersonRelation> =
+    fun allRelations(): List<PersonRelation> =
         installedOverlays.fold(NarrativeSeed.relations) { acc, ov ->
             if (ov.relations.isEmpty()) acc
             else app.yuji.atlas.core.pack.ContentMerge.mergeById(acc, ov.relations, ov.mergeMode) { it.id }
+        }
+
+    /** 获取全部已装扩展包的专题视角入口（THEMES 维度）。 */
+    fun themes(): List<PackTheme> =
+        installedOverlays.fold(emptyList()) { acc, ov ->
+            if (ov.themes.isEmpty()) acc
+            else app.yuji.atlas.core.pack.ContentMerge.mergeById(acc, ov.themes, ov.mergeMode) { it.id }
         }
 
     private fun allResources(): List<MediaResource> =

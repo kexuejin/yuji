@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>禹迹 · 多视角历史串联图谱 v2.1（单人 / 多人 / 事件 / 城池 + 双层关系）</title>
+<style>
+  :root {
+    --paper: #EDE3CF;
+    --surface: #F5EEDC;
+    --surface-low: #FBF5E7;
+    --surface-var: #E5D9C0;
+    --ink: #2A2622;
+    --ink-soft: #6B6155;
+    --ink-muted: #8A7E6C;
+    --ink-faint: #B5A88F;
+    --cinnabar: #A83B24;
+    --cinnabar-soft: #C96A50;
+    --jade: #4A7C59;
+    --gold: #B08D3F;
+    --water: #5B7F96;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "LXGW WenKai", "PingFang SC", "Noto Serif SC", system-ui, sans-serif;
+    background: #DDD2BC;
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .toolbar {
+    width: 100%; max-width: 820px;
+    display: flex; flex-direction: column; gap: 7px;
+    background: var(--surface); border: 1px solid var(--ink-faint); border-radius: 8px; padding: 9px 12px;
+  }
+  .toolbar-row {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .toolbar-title { font-size: 13px; font-weight: 700; color: var(--cinnabar); }
+  .focus-groups {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  }
+  .focus-group-label {
+    font-size: 10.5px; color: var(--ink-muted); font-weight: 700; margin-left: 4px;
+  }
+  .btn-group { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .pill {
+    border: 1px solid var(--ink-faint); background: var(--surface-low); color: var(--ink-soft);
+    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+    transition: all .15s;
+  }
+  .pill.active { background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); font-weight: 600; }
+  .pill:hover:not(.active) { border-color: var(--cinnabar); color: var(--cinnabar); }
+
+  .device {
+    width: 390px; max-width: 100%;
+    background: var(--paper);
+    border: 2px solid var(--ink-faint);
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(42,38,34,.18);
+    padding: 10px;
+    transition: width .25s ease;
+  }
+  .device.tablet { width: 760px; }
+
+  .jacket-card {
+    background: var(--surface);
+    border: 1.5px solid var(--ink-faint);
+    border-radius: 8px;
+    padding: 11px;
+    box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px rgba(181,168,143,.45);
+  }
+
+  /* 面包屑与视角条 */
+  .crumb-bar {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    margin-bottom: 6px; font-size: 11px;
+  }
+  .focus-kind-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    background: rgba(168,59,36,.12); color: var(--cinnabar);
+  }
+  .focus-kind-badge.event { background: rgba(74,124,89,.14); color: var(--jade); }
+  .focus-kind-badge.place { background: rgba(176,141,63,.18); color: #876620; }
+  .focus-kind-badge.persons { background: rgba(91,127,150,.15); color: var(--water); }
+  .crumb-btn {
+    border: none; background: transparent; font-family: inherit; font-size: 11px;
+    color: var(--ink-soft); cursor: pointer; padding: 1px 4px; border-radius: 4px;
+  }
+  .crumb-btn:hover { background: var(--surface-var); color: var(--cinnabar); }
+  .crumb-btn.current { font-weight: 700; color: var(--ink); cursor: default; }
+  .crumb-sep { color: var(--ink-faint); }
+
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .head-left { display: flex; flex-direction: column; }
+  .sec-title { font-size: 15px; font-weight: 700; color: var(--cinnabar); letter-spacing: .5px; }
+  .sec-sub { font-size: 11px; color: var(--ink-muted); }
+
+  .seg-switch {
+    display: inline-flex; background: var(--surface-var);
+    border: 1px solid var(--ink-faint); border-radius: 7px; padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--ink-soft);
+    font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 5px;
+    cursor: pointer; font-family: inherit; transition: all .15s;
+  }
+  .seg-btn.active { background: var(--cinnabar); color: #fff; box-shadow: 0 1px 4px rgba(168,59,36,.25); }
+
+  .head-actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    border: 1px solid var(--ink-faint); background: var(--surface-low); color: var(--ink-soft);
+    border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; font-family: inherit;
+  }
+  .icon-btn:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+
+  .legend {
+    display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; align-items: center;
+  }
+  .legend-chip {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px;
+    padding: 2px 7px; border-radius: 99px; border: 1px solid var(--ink-faint);
+    background: var(--surface-low); cursor: pointer; color: var(--ink-soft); transition: all .15s;
+  }
+  .legend-chip.active { border-color: var(--ink); color: var(--ink); font-weight: 700; background: var(--surface-var); }
+  .legend-chip.dim { opacity: .42; }
+  .legend-chip.derived-toggle { border-style: dashed; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+  .graph-stage {
+    position: relative;
+    width: 100%;
+    height: 305px;
+    background-color: var(--surface-low);
+    background-image:
+      linear-gradient(to right, rgba(181,168,143,.18) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(181,168,143,.18) 1px, transparent 1px);
+    background-size: 28px 28px;
+    border: 1px solid rgba(181,168,143,.75);
+    border-radius: 8px;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+  }
+  .device.tablet .graph-stage { height: 345px; }
+  .graph-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .edge-path { fill: none; transition: opacity .18s, stroke-width .15s; }
+  .edge-hit { fill: none; stroke: transparent; stroke-width: 20; pointer-events: stroke; cursor: pointer; }
+
+  .edge-pill {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10px; line-height: 1.2; padding: 2px 6px; border-radius: 99px;
+    background: var(--surface-low); border: 1px solid var(--ink-faint);
+    color: var(--ink); cursor: pointer; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(42,38,34,.09);
+    transition: transform .15s, border-color .15s, opacity .18s, background .15s;
+    z-index: 3;
+  }
+  .edge-pill.derived {
+    border-style: dashed; background: #F5EFE2; color: var(--ink-soft);
+  }
+  .edge-pill:hover { transform: translate(-50%, -50%) scale(1.06); z-index: 6; }
+  .edge-pill.selected {
+    background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); border-style: solid;
+    font-weight: 700; z-index: 6;
+  }
+  .edge-pill.hidden-noise { opacity: 0; pointer-events: none; }
+  .edge-ev-dot {
+    display: inline-flex; align-items: center; gap: 2px;
+    padding: 1px 4px; border-radius: 99px; font-size: 9px; font-weight: 700;
+    background: rgba(74,124,89,.15); color: var(--jade);
+  }
+  .edge-pill.selected .edge-ev-dot {
+    background: rgba(255,255,255,.22); color: #FFF9ED;
+  }
+
+  /* 节点样式：人物铭牌 / 事件菱核 / 城池印章 */
+  .node-card {
+    position: absolute; transform: translate(-50%, -50%);
+    min-width: 74px; padding: 5px 8px 5px 10px; border-radius: 6px;
+    background: var(--surface-low); border: 1.5px solid var(--ink-faint);
+    box-shadow: 0 3px 9px rgba(42,38,34,.10);
+    cursor: grab; text-align: left; z-index: 4;
+    overflow: hidden;
+    transition: box-shadow .15s, border-color .15s, opacity .2s, background .15s;
+  }
+  .node-card:active { cursor: grabbing; }
+  .node-stripe {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink-faint);
+  }
+  .node-card.center {
+    border-color: var(--cinnabar); border-width: 2px; background: #FFF8EC;
+    box-shadow: inset 0 0 0 1px rgba(168,59,36,.22), 0 4px 12px rgba(168,59,36,.15);
+  }
+  .node-card.hub-event {
+    border-color: var(--jade); border-width: 2px; background: #F1F8F3;
+    text-align: center; padding: 6px 10px; border-radius: 99px;
+    box-shadow: 0 4px 12px rgba(74,124,89,.18);
+  }
+  .node-card.hub-place {
+    border-color: var(--gold); border-width: 2px; background: #FDF7E6;
+    text-align: center; padding: 6px 11px; border-radius: 6px;
+    box-shadow: inset 0 0 0 1px rgba(176,141,63,.30), 0 4px 12px rgba(176,141,63,.18);
+  }
+  .node-card.selected {
+    border-color: var(--cinnabar);
+    box-shadow: 0 0 0 3px rgba(168,59,36,.24), 0 6px 14px rgba(42,38,34,.16);
+    z-index: 7;
+  }
+  .node-card.dim { opacity: .24; }
+  .node-name { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+  .node-role { font-size: 9.5px; color: var(--ink-muted); margin-top: 1px; white-space: nowrap; }
+
+  .stage-hint {
+    position: absolute; right: 8px; bottom: 5px; font-size: 9.5px; color: var(--ink-muted);
+    background: rgba(251,245,231,.88); padding: 2px 6px; border-radius: 4px; pointer-events: none;
+  }
+
+  /* 交汇轨视图 */
+  .story-scroll { width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; position: relative; }
+  .story-inner { position: relative; min-width: 470px; height: 100%; }
+  .device.tablet .story-inner { min-width: 100%; }
+  .year-tick {
+    position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(181,168,143,.55);
+    pointer-events: none;
+  }
+  .year-tick span {
+    position: absolute; top: 5px; left: 4px; font-size: 9.5px; color: var(--ink-muted); font-weight: 700;
+  }
+  .track-line { fill: none; stroke-linecap: round; transition: opacity .2s, stroke-width .15s; cursor: pointer; }
+  .person-tag {
+    position: absolute; left: 6px; transform: translateY(-50%);
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+    background: var(--surface); border: 1.5px solid; cursor: pointer; white-space: nowrap;
+    box-shadow: 0 2px 5px rgba(42,38,34,.08); transition: all .15s; z-index: 4;
+  }
+  .person-tag.selected { color: #fff !important; z-index: 6; }
+  .person-tag.dim { opacity: .28; }
+  .fate-note {
+    position: absolute; right: 6px; transform: translateY(-50%);
+    font-size: 9px; color: var(--ink-muted); pointer-events: none;
+    background: rgba(251,245,231,.82); padding: 1px 4px; border-radius: 3px;
+  }
+  .hub-node {
+    position: absolute; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 99px;
+    background: #FFF9ED; border: 2px solid var(--jade);
+    font-size: 10px; font-weight: 700; color: var(--jade);
+    cursor: pointer; white-space: nowrap; z-index: 5;
+    box-shadow: 0 3px 8px rgba(74,124,89,.18);
+    transition: transform .15s, background .15s, color .15s, opacity .2s;
+  }
+  .hub-node:hover { transform: translate(-50%, -50%) scale(1.06); }
+  .hub-node.selected { background: var(--jade); color: #fff; z-index: 7; }
+  .hub-node.dim { opacity: .26; }
+
+  /* 底部常驻富文本联动卡 */
+  .rich-panel {
+    margin-top: 9px;
+    background: var(--surface-low);
+    border: 1px solid rgba(181,168,143,.75);
+    border-radius: 7px;
+    padding: 9px 11px;
+  }
+  .rich-tabs {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px dashed rgba(181,168,143,.6);
+    padding-bottom: 6px; margin-bottom: 7px; gap: 8px; flex-wrap: wrap;
+  }
+  .rich-tab-btns { display: flex; gap: 6px; }
+  .rtab {
+    border: none; background: transparent; font-family: inherit;
+    font-size: 11.5px; font-weight: 700; color: var(--ink-muted);
+    padding: 2px 7px; border-radius: 4px; cursor: pointer;
+  }
+  .rtab.active { background: var(--surface-var); color: var(--cinnabar); }
+
+  .rel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    margin-bottom: 5px;
+  }
+  .rel-pair { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .rel-tag { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+
+  .prose-text { font-size: 13px; line-height: 1.78; color: var(--ink); }
+  .inline-link {
+    display: inline; font-weight: 700; cursor: pointer;
+    padding: 0 3px; border-radius: 3px; transition: all .15s;
+  }
+  .inline-link.person {
+    color: var(--cinnabar); background: rgba(168,59,36,.07); border-bottom: 1.5px solid rgba(168,59,36,.45);
+  }
+  .inline-link.person:hover, .inline-link.person.lit { background: var(--cinnabar); color: #fff; }
+  .inline-link.event {
+    color: var(--jade); background: rgba(74,124,89,.09); border: 1px dashed rgba(74,124,89,.55);
+  }
+  .inline-link.event:hover, .inline-link.event.lit { background: var(--jade); color: #fff; border-style: solid; }
+
+  .action-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .action-btn {
+    font-size: 11px; padding: 4px 9px; border-radius: 5px;
+    border: 1px solid var(--cinnabar); background: var(--surface); color: var(--cinnabar);
+    cursor: pointer; font-family: inherit; font-weight: 600;
+  }
+  .action-btn.event-btn { border-color: var(--jade); color: var(--jade); }
+  .action-btn.pivot-btn { border-color: var(--gold); color: #7C5C18; background: #FDF7E6; }
+  .action-btn:hover { filter: brightness(.96); }
+
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(42,38,34,.46);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 440px; background: var(--surface);
+    border: 1.5px solid var(--ink-faint); border-radius: 10px; padding: 14px 16px;
+    box-shadow: 0 20px 48px rgba(42,38,34,.28);
+  }
+  .modal-card.wide { max-width: 820px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .modal-title { font-size: 16px; font-weight: 700; color: var(--cinnabar); }
+  .modal-close {
+    border: none; background: transparent; font-size: 18px; color: var(--ink-soft); cursor: pointer;
+    width: 32px; height: 32px; border-radius: 6px;
+  }
+  .modal-meta { font-size: 12px; color: var(--ink-muted); margin-bottom: 8px; }
+  .modal-body { font-size: 13px; line-height: 1.68; color: var(--ink); margin-bottom: 10px; }
+  .stop-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stop-chip { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--surface-var); color: var(--ink-soft); }
+  .map-preview-bar {
+    margin-top: 10px; padding: 8px 10px; border-radius: 6px;
+    background: rgba(74,124,89,.10); border: 1px dashed var(--jade);
+    font-size: 12px; color: var(--jade); display: flex; justify-content: space-between; align-items: center;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-row">
+      <span class="toolbar-title">禹迹 · 多视角历史串联图谱 v2.1（单人 / 多人 / 事件 / 城池 + 双层关系）</span>
+      <div class="btn-group">
+        <button class="pill active" data-vp="phone">手机 390px</button>
+        <button class="pill" data-vp="tablet">平板 760px</button>
+      </div>
+    </div>
+    <div class="focus-groups" id="focusPresets"></div>
+  </div>
+
+  <div class="device" id="device">
+    <div class="jacket-card">
+      <div class="crumb-bar" id="crumbBar"></div>
+      <div class="card-head">
+        <div class="head-left">
+          <div class="sec-title" id="cardTitle">人物关系与时空脉络</div>
+          <div class="sec-sub" id="dynastySub"></div>
+        </div>
+        <div class="head-actions">
+          <div class="seg-switch" role="tablist">
+            <button class="seg-btn active" data-view="net">关系网</button>
+            <button class="seg-btn" data-view="story">交汇轨</button>
+          </div>
+          <button class="icon-btn" id="expandBtn" title="全屏大图">⤢ 放大</button>
+        </div>
+      </div>
+
+      <div class="legend" id="legendRow"></div>
+      <div class="graph-stage" id="stage"></div>
+
+      <div class="rich-panel" id="richPanel">
+        <div class="rich-tabs">
+          <div class="rich-tab-btns">
+            <button class="rtab active" data-rtab="focus">当前关系批注</button>
+            <button class="rtab" data-rtab="prose">全圈史略（双向联动）</button>
+          </div>
+          <span class="sec-sub">实线=精编 · 虚线=共现派生</span>
+        </div>
+        <div id="richBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="modalMask">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-close" id="modalClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-meta" id="modalMeta"></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="stop-list" id="modalStops"></div>
+      <div id="modalExtra"></div>
+    </div>
+  </div>
+
+<script src="shared-data.js"></script>
+<script>
+(function () {
+  const { TYPE_META, CIRCLES, PLACES, MULTI_PRESETS, fmtYear } = window.YUJI_PROTO;
+  const TRACK_PALETTE = ["#A83B24", "#B08D3F", "#4A7C59", "#5B7F96", "#6B6155", "#C96A50"];
+
+  let focusStack = [
+    { kind: "person", circleId: "weiqing", key: "weiqing", label: "人物 · 卫青" },
+  ];
+  let viewMode = "net";
+  let richTab = "focus";
+  let showDerived = true;
+  let activeTypeFilter = null;
+  let selectedPerson = "weiqing";
+  let selectedEdgeId = "rel_wq_hqb";
+  let selectedEventId = "ev_mobei";
+  let positions = {};
+
+  const stage = document.getElementById("stage");
+  const legendRow = document.getElementById("legendRow");
+  const focusPresets = document.getElementById("focusPresets");
+  const crumbBar = document.getElementById("crumbBar");
+  const richBody = document.getElementById("richBody");
+  const device = document.getElementById("device");
+
+  function currentFocus() {
+    return focusStack[focusStack.length - 1];
+  }
+
+  function pushFocus(next, resetStack = false) {
+    focusStack = resetStack ? [next] : [...focusStack, next];
+    activeTypeFilter = null;
+    const g = buildActiveGraph();
+    selectedPerson = g.coreKeys[0] || g.nodes[0]?.key || null;
+    selectedEdgeId = g.edges[0]?.id || null;
+    selectedEventId = g.edges[0]?.anchorEventId || g.intersections[0]?.eventId || null;
+    positions = computeInitialPositions(g);
+    renderAll();
+  }
+
+  function buildActiveGraph() {
+    const f = currentFocus();
+    const circle = CIRCLES[f.circleId];
+    const explicit = circle.relations.map(r => ({ ...r, isDerived: false }));
+    const derived = showDerived ? (circle.derivedRelations || []).map(r => ({ ...r, isDerived: true })) : [];
+    const allEdges = [...explicit, ...derived];
+
+    if (f.kind === "person") {
+      const nodes = Object.values(circle.persons).map(p => ({ ...p, nodeKind: "person" }));
+      return {
+        circle,
+        title: `${circle.persons[f.key]?.name || circle.tabLabel} · 关系脉络`,
+        sub: circle.dynasty,
+        hubNode: null,
+        coreKeys: [f.key],
+        nodes,
+        edges: allEdges,
+        intersections: circle.intersections,
+      };
+    }
+
+    if (f.kind === "persons") {
+      const preset = MULTI_PRESETS[f.presetId];
+      const coreSet = new Set(f.keys);
+      const neighborKeys = new Set(f.keys);
+      allEdges.forEach(r => {
+        if (coreSet.has(r.from) || coreSet.has(r.to)) {
+          neighborKeys.add(r.from); neighborKeys.add(r.to);
+        }
+      });
+      const nodes = Object.values(circle.persons)
+        .filter(p => neighborKeys.has(p.key))
+        .map(p => ({ ...p, nodeKind: "person" }));
+      const edges = allEdges.filter(r => neighborKeys.has(r.from) && neighborKeys.has(r.to));
+      const intersections = circle.intersections.filter(h => h.persons.some(k => coreSet.has(k)));
+      return {
+        circle,
+        title: `多人对照 · ${preset ? preset.label : f.keys.join(" × ")}`,
+        sub: preset ? preset.summary : circle.dynasty,
+        hubNode: null,
+        coreKeys: f.keys,
+        nodes,
+        edges,
+        intersections: intersections.length ? intersections : circle.intersections,
+      };
+    }
+
+    if (f.kind === "event") {
+      const ev = circle.events[f.eventId];
+      const hubDef = circle.intersections.find(h => h.eventId === f.eventId);
+      const involved = new Set(hubDef ? hubDef.persons : []);
+      allEdges.forEach(r => {
+        if (r.anchorEventId === f.eventId) { involved.add(r.from); involved.add(r.to); }
+      });
+      const nodes = Object.values(circle.persons)
+        .filter(p => involved.has(p.key))
+        .map(p => ({ ...p, nodeKind: "person" }));
+      const hubKey = `__event__${ev.id}`;
+      const hubNode = {
+        key: hubKey, name: ev.title.split("·")[0].trim(), role: fmtYear(ev.year),
+        nodeKind: "event", eventId: ev.id,
+      };
+      const peerEdges = allEdges.filter(r => involved.has(r.from) && involved.has(r.to));
+      const hubEdges = [...involved].map(pk => ({
+        id: `ev_edge_${ev.id}_${pk}`,
+        from: hubKey,
+        to: pk,
+        type: "DERIVED",
+        isDerived: true,
+        label: "参事方",
+        anchorEventId: ev.id,
+        note: `${circle.persons[pk].name}深度参与了「${ev.title}（${fmtYear(ev.year)}）」。`,
+      }));
+      return {
+        circle,
+        title: `事件串讲 · ${ev.title}`,
+        sub: `${fmtYear(ev.year)} · ${ev.place}（中心为事件主核，周边为涉事人物及原有关系）`,
+        hubNode,
+        coreKeys: [hubKey, ...involved],
+        nodes: [hubNode, ...nodes],
+        edges: peerEdges.length ? [...peerEdges, ...hubEdges.slice(0, 3)] : hubEdges,
+        intersections: circle.intersections,
+      };
+    }
+
+    const pl = PLACES[f.placeId];
+    const hubKey = `__place__${pl.id}`;
+    const hubNode = {
+      key: hubKey, name: pl.name, role: pl.modern,
+      nodeKind: "place", placeId: pl.id,
+    };
+    const pSet = new Set(pl.persons);
+    const nodes = Object.values(circle.persons)
+      .filter(p => pSet.has(p.key))
+      .map(p => ({ ...p, nodeKind: "person" }));
+    const peerEdges = allEdges.filter(r => pSet.has(r.from) && pSet.has(r.to));
+    const placeEdges = pl.persons.map((pk, idx) => {
+      const evId = pl.events[idx % pl.events.length];
+      return {
+        id: `pl_edge_${pl.id}_${pk}`,
+        from: hubKey,
+        to: pk,
+        type: "DERIVED",
+        isDerived: true,
+        label: `驻留 · ${circle.events[evId].title.slice(0, 4)}`,
+        anchorEventId: evId,
+        note: `史料共现：${circle.persons[pk].name}在${pl.name}参与「${circle.events[evId].title}」。`,
+      };
+    });
+    return {
+      circle,
+      title: `一城风云 · ${pl.name}（${pl.modern}）`,
+      sub: pl.summary,
+      hubNode,
+      coreKeys: [hubKey, ...pl.persons],
+      nodes: [hubNode, ...nodes],
+      edges: [...peerEdges, ...placeEdges.slice(0, 3)],
+      intersections: circle.intersections,
+    };
+  }
+
+  function computeInitialPositions(g, targetW, targetH) {
+    const W = targetW || stage.clientWidth || 350;
+    const H = targetH || stage.clientHeight || 305;
+    const cx = W / 2, cy = H / 2;
+    const out = {};
+    const centerKey = g.hubNode ? g.hubNode.key : (g.coreKeys[0] || g.nodes[0]?.key);
+    if (centerKey) out[centerKey] = { x: cx, y: cy };
+    const others = g.nodes.filter(n => n.key !== centerKey);
+    const rx = W * 0.36, ry = H * 0.35;
+    others.forEach((n, i) => {
+      const a = (2 * Math.PI * i / Math.max(1, others.length)) - Math.PI / 2;
+      out[n.key] = { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
+    });
+    return out;
+  }
+
+  function renderPresetBar() {
+    focusPresets.innerHTML = "";
+    const groups = [
+      {
+        title: "单人",
+        items: [
+          { label: "卫青", focus: { kind: "person", circleId: "weiqing", key: "weiqing", label: "人物 · 卫青" } },
+          { label: "李白", focus: { kind: "person", circleId: "libai", key: "libai", label: "人物 · 李白" } },
+          { label: "刘备", focus: { kind: "person", circleId: "liubei", key: "liubei", label: "人物 · 刘备" } },
+        ],
+      },
+      {
+        title: "多人",
+        items: [
+          { label: "李白×杜甫×高适", focus: { kind: "persons", circleId: "libai", presetId: "tang_trio", keys: ["libai", "dufu", "gaoshi"], label: "多人 · 盛唐三人" } },
+          { label: "卫青×霍去病", focus: { kind: "persons", circleId: "weiqing", presetId: "han_twins", keys: ["weiqing", "huoqubing"], label: "多人 · 帝国双璧" } },
+        ],
+      },
+      {
+        title: "事件",
+        items: [
+          { label: "前119 漠北", focus: { kind: "event", circleId: "weiqing", eventId: "ev_mobei", label: "事件 · 漠北决战" } },
+          { label: "755 安史之乱", focus: { kind: "event", circleId: "libai", eventId: "ev_anshi", label: "事件 · 安史之乱" } },
+          { label: "208 赤壁", focus: { kind: "event", circleId: "liubei", eventId: "ev_chibi", label: "事件 · 赤壁之战" } },
+        ],
+      },
+      {
+        title: "城池",
+        items: [
+          { label: "长安", focus: { kind: "place", circleId: "weiqing", placeId: "changan", label: "城池 · 长安" } },
+          { label: "洛阳", focus: { kind: "place", circleId: "libai", placeId: "luoyang", label: "城池 · 洛阳" } },
+        ],
+      },
+    ];
+
+    const cur = currentFocus();
+    groups.forEach(grp => {
+      const lbl = document.createElement("span");
+      lbl.className = "focus-group-label";
+      lbl.textContent = grp.title + "：";
+      focusPresets.appendChild(lbl);
+      const wrap = document.createElement("div");
+      wrap.className = "btn-group";
+      grp.items.forEach(item => {
+        const b = document.createElement("button");
+        const isAct = JSON.stringify(cur) === JSON.stringify(item.focus);
+        b.className = "pill" + (isAct ? " active" : "");
+        b.textContent = item.label;
+        b.onclick = () => pushFocus(item.focus, true);
+        wrap.appendChild(b);
+      });
+      focusPresets.appendChild(wrap);
+    });
+  }
+
+  function renderCrumbs() {
+    crumbBar.innerHTML = "";
+    const kindNames = { person: "人物视角", persons: "多人对照", event: "事件视角", place: "城池视角" };
+    const f = currentFocus();
+    const badge = document.createElement("span");
+    badge.className = `focus-kind-badge ${f.kind}`;
+    badge.textContent = kindNames[f.kind];
+    crumbBar.appendChild(badge);
+
+    focusStack.forEach((item, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.className = "crumb-sep";
+        sep.textContent = "›";
+        crumbBar.appendChild(sep);
+      }
+      const btn = document.createElement("button");
+      const isCur = idx === focusStack.length - 1;
+      btn.className = "crumb-btn" + (isCur ? " current" : "");
+      btn.textContent = item.label;
+      if (!isCur) {
+        btn.onclick = () => {
+          focusStack = focusStack.slice(0, idx + 1);
+          const g = buildActiveGraph();
+          selectedPerson = g.coreKeys[0] || g.nodes[0]?.key || null;
+          selectedEdgeId = g.edges[0]?.id || null;
+          positions = computeInitialPositions(g);
+          renderAll();
+        };
+      }
+      crumbBar.appendChild(btn);
+    });
+  }
+
+  function renderLegend(g) {
+    legendRow.innerHTML = "";
+    if (viewMode === "story") {
+      legendRow.innerHTML = `<span class="sec-sub">横轴为历史年份 · 人物线在事件菱形站汇合或分岔</span>`;
+      return;
+    }
+    const present = [...new Set(g.edges.filter(e => !e.isDerived).map(r => r.type))];
+    present.forEach(t => {
+      const m = TYPE_META[t];
+      const chip = document.createElement("span");
+      const isAct = activeTypeFilter === t;
+      chip.className = "legend-chip" + (isAct ? " active" : "") + (activeTypeFilter && !isAct ? " dim" : "");
+      chip.innerHTML = `<span class="dot" style="background:${m.color}"></span>${m.label}`;
+      chip.onclick = () => {
+        activeTypeFilter = (activeTypeFilter === t) ? null : t;
+        renderStage();
+        renderLegend(buildActiveGraph());
+      };
+      legendRow.appendChild(chip);
+    });
+
+    const derToggle = document.createElement("span");
+    derToggle.className = "legend-chip derived-toggle" + (showDerived ? " active" : " dim");
+    derToggle.innerHTML = `<span class="dot" style="background:#8A7E6C"></span>共现派生线`;
+    derToggle.onclick = () => {
+      showDerived = !showDerived;
+      renderAll();
+    };
+    legendRow.appendChild(derToggle);
+
+    const reset = document.createElement("button");
+    reset.className = "icon-btn";
+    reset.style.marginLeft = "auto";
+    reset.textContent = "重置";
+    reset.onclick = () => { positions = computeInitialPositions(buildActiveGraph()); renderStage(); };
+    legendRow.appendChild(reset);
+  }
+
+  function renderStage() {
+    const g = buildActiveGraph();
+    document.getElementById("cardTitle").textContent = g.title;
+    document.getElementById("dynastySub").textContent = g.sub;
+    stage.innerHTML = "";
+    if (viewMode === "net") renderNetworkView(g, stage, positions, false);
+    else renderStorylineView(g, stage);
+  }
+
+  function renderNetworkView(g, container, posMap, isModal) {
+    const circle = g.circle;
+    const W = container.clientWidth || 350;
+    const H = container.clientHeight || 305;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "graph-svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    Object.entries(TYPE_META).forEach(([t, meta]) => {
+      const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+      marker.setAttribute("id", `arrow-${isModal ? "m-" : ""}${t}`);
+      marker.setAttribute("viewBox", "0 0 10 10");
+      marker.setAttribute("refX", "9");
+      marker.setAttribute("refY", "5");
+      marker.setAttribute("markerWidth", "6");
+      marker.setAttribute("markerHeight", "6");
+      marker.setAttribute("orient", "auto-start-reverse");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", "M 0 1.5 L 9 5 L 0 8.5 z");
+      p.setAttribute("fill", meta.color);
+      marker.appendChild(p);
+      defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+    container.appendChild(svg);
+
+    const activeRelIds = new Set(
+      g.edges
+        .filter(r => !activeTypeFilter || r.type === activeTypeFilter)
+        .filter(r => !selectedPerson || r.from === selectedPerson || r.to === selectedPerson || r.id === selectedEdgeId)
+        .map(r => r.id)
+    );
+    const activeNodes = new Set();
+    if (selectedPerson) activeNodes.add(selectedPerson);
+    g.edges.forEach(r => {
+      if (activeRelIds.has(r.id)) { activeNodes.add(r.from); activeNodes.add(r.to); }
+    });
+
+    const pillCoords = [];
+    g.edges.forEach((r, idx) => {
+      const p1 = posMap[r.from], p2 = posMap[r.to];
+      if (!p1 || !p2) return;
+      const meta = TYPE_META[r.isDerived ? "DERIVED" : r.type];
+      const curveSign = (idx % 2 === 0 ? 1 : -1) * 20;
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const sx = p1.x + ux * 30, sy = p1.y + uy * 24;
+      const ex = p2.x - ux * 32, ey = p2.y - uy * 24;
+      const mx = (p1.x + p2.x) / 2 - uy * curveSign;
+      const my = (p1.y + p2.y) / 2 + ux * curveSign;
+      const d = `M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}`;
+
+      const isSel = selectedEdgeId === r.id;
+      const isActive = (!activeTypeFilter || r.type === activeTypeFilter) && (isSel || activeRelIds.has(r.id));
+
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "edge-path");
+      path.setAttribute("stroke", meta.color);
+      path.setAttribute("stroke-width", isSel ? "3.2" : (r.isDerived ? "1.6" : (isActive ? "2.1" : "1.2")));
+      path.setAttribute("opacity", isActive ? (r.isDerived ? "0.75" : "0.95") : "0.12");
+      if (meta.dash) path.setAttribute("stroke-dasharray", meta.dash);
+      if (!r.isDerived && (r.type === "MONARCH" || r.type === "RIVAL")) {
+        path.setAttribute("marker-end", `url(#arrow-${isModal ? "m-" : ""}${r.type})`);
+      }
+      svg.appendChild(path);
+
+      const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      hit.setAttribute("d", d);
+      hit.setAttribute("class", "edge-hit");
+      hit.onclick = () => {
+        selectedEdgeId = r.id;
+        selectedEventId = r.anchorEventId || selectedEventId;
+        richTab = "focus";
+        syncRichTabBtns();
+        renderAll();
+      };
+      svg.appendChild(hit);
+
+      let lx = 0.25 * sx + 0.5 * mx + 0.25 * ex;
+      let ly = 0.25 * sy + 0.5 * my + 0.25 * ey;
+      for (const prev of pillCoords) {
+        if (Math.abs(lx - prev.x) < 62 && Math.abs(ly - prev.y) < 22) {
+          ly += (ly >= prev.y ? 22 : -22);
+        }
+      }
+      if (isActive) pillCoords.push({ x: lx, y: ly });
+
+      const ev = r.anchorEventId ? circle.events[r.anchorEventId] : null;
+      const pill = document.createElement("div");
+      pill.className = "edge-pill" + (r.isDerived ? " derived" : "") + (isSel ? " selected" : "") + (!isActive ? " hidden-noise" : "");
+      pill.style.left = `${lx}px`;
+      pill.style.top = `${ly}px`;
+      if (!r.isDerived) pill.style.borderColor = meta.color;
+      pill.innerHTML = `<span>${r.label}</span>` +
+        (ev ? `<span class="edge-ev-dot" data-pill-ev="${ev.id}" title="点击查看事件">◆ ${fmtYear(ev.year).replace(" 年", "")}</span>` : "");
+      pill.onclick = (e) => {
+        const evBtn = e.target.closest("[data-pill-ev]");
+        if (evBtn) {
+          e.stopPropagation();
+          selectedEdgeId = r.id;
+          selectedEventId = evBtn.dataset.pillEv;
+          renderAll();
+          openEventModal(evBtn.dataset.pillEv);
+          return;
+        }
+        selectedEdgeId = r.id;
+        selectedEventId = r.anchorEventId || selectedEventId;
+        richTab = "focus";
+        syncRichTabBtns();
+        renderAll();
+      };
+      container.appendChild(pill);
+    });
+
+    g.nodes.forEach(n => {
+      const pt = posMap[n.key];
+      if (!pt) return;
+      const el = document.createElement("div");
+      const isCore = g.coreKeys.includes(n.key);
+      const isSel = n.key === selectedPerson;
+      const isDim = activeNodes.size > 0 && !activeNodes.has(n.key);
+
+      if (n.nodeKind === "event") {
+        el.className = "node-card hub-event" + (isSel ? " selected" : "");
+        el.innerHTML = `<div class="node-name">◆ ${n.name}</div><div class="node-role">${n.role}</div>`;
+      } else if (n.nodeKind === "place") {
+        el.className = "node-card hub-place" + (isSel ? " selected" : "");
+        el.innerHTML = `<div class="node-name">⌖ ${n.name}</div><div class="node-role">${n.role}</div>`;
+      } else {
+        const rel = g.edges.find(r =>
+          (r.from === selectedPerson && r.to === n.key) || (r.to === selectedPerson && r.from === n.key)
+        ) || g.edges.find(r => r.from === n.key || r.to === n.key);
+        const stripeColor = isCore ? "#A83B24" : (rel ? TYPE_META[rel.isDerived ? "DERIVED" : rel.type].color : "#B5A88F");
+        el.className = "node-card" + (isCore ? " center" : "") + (isSel ? " selected" : "") + (isDim ? " dim" : "");
+        el.innerHTML = `<span class="node-stripe" style="background:${stripeColor}"></span><div class="node-name">${n.name}</div><div class="node-role">${n.role}</div>`;
+      }
+      el.style.left = `${pt.x}px`;
+      el.style.top = `${pt.y}px`;
+      attachDragAndClick(el, n, g, container, posMap, isModal);
+      container.appendChild(el);
+    });
+
+    const hint = document.createElement("div");
+    hint.className = "stage-hint";
+    hint.textContent = "实线=精编 · 虚线=共现 · 点◆看事件";
+    container.appendChild(hint);
+  }
+
+  function attachDragAndClick(el, node, g, container, posMap, isModal) {
+    const key = node.key;
+    let dragging = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    el.addEventListener("pointerdown", e => {
+      dragging = true; moved = false;
+      sx = e.clientX; sy = e.clientY;
+      ox = posMap[key].x; oy = posMap[key].y;
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) > 4) moved = true;
+      if (!moved) return;
+      posMap[key].x = Math.max(46, Math.min(container.clientWidth - 46, ox + dx));
+      posMap[key].y = Math.max(26, Math.min(container.clientHeight - 26, oy + dy));
+      el.style.left = `${posMap[key].x}px`;
+      el.style.top = `${posMap[key].y}px`;
+    });
+    el.addEventListener("pointerup", () => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved) {
+        if (node.nodeKind === "event") {
+          openEventModal(node.eventId);
+          return;
+        }
+        if (node.nodeKind === "place") {
+          selectedPerson = key;
+          if (isModal) { container.innerHTML = ""; renderNetworkView(g, container, posMap, true); }
+          else renderAll();
+          return;
+        }
+        if (selectedPerson === key) {
+          openPersonModal(key);
+        } else {
+          selectedPerson = key;
+          const rel = g.edges.find(r => r.from === key || r.to === key);
+          if (rel) {
+            selectedEdgeId = rel.id;
+            selectedEventId = rel.anchorEventId || selectedEventId;
+          }
+          if (isModal) {
+            container.innerHTML = "";
+            renderNetworkView(g, container, posMap, true);
+          } else {
+            renderAll();
+          }
+        }
+      } else {
+        if (isModal) {
+          container.innerHTML = "";
+          renderNetworkView(g, container, posMap, true);
+        } else {
+          renderStage();
+        }
+      }
+    });
+  }
+
+  function renderStorylineView(g, container) {
+    const circle = g.circle;
+    const scroll = document.createElement("div");
+    scroll.className = "story-scroll";
+    const inner = document.createElement("div");
+    inner.className = "story-inner";
+    scroll.appendChild(inner);
+    container.appendChild(scroll);
+
+    const W = inner.clientWidth || 480;
+    const H = container.clientHeight || 305;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "graph-svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    inner.appendChild(svg);
+
+    const visibleKeys = new Set(g.nodes.filter(n => n.nodeKind === "person").map(n => n.key));
+    const lines = circle.storylines.filter(l => visibleKeys.has(l.key));
+    const [yMin, yMax] = circle.yearRange;
+    const padL = 88, padR = 76, padT = 36, padB = 20;
+    const xOf = y => padL + ((y - yMin) / Math.max(1, yMax - yMin)) * (W - padL - padR);
+    const yOfLane = idx => padT + (idx / Math.max(1, lines.length - 1)) * (H - padT - padB);
+
+    g.intersections.forEach(hub => {
+      const tick = document.createElement("div");
+      tick.className = "year-tick";
+      tick.style.left = `${xOf(hub.year)}px`;
+      tick.innerHTML = `<span>${fmtYear(hub.year).replace(" 年", "")}</span>`;
+      inner.appendChild(tick);
+    });
+
+    lines.forEach((line, idx) => {
+      const color = TRACK_PALETTE[idx % TRACK_PALETTE.length];
+      const baseY = yOfLane(idx);
+      const pts = [{ x: xOf(line.points[0][0]), y: baseY }];
+      const sortedHubs = [...g.intersections].sort((a, b) => a.year - b.year);
+      sortedHubs.forEach(hub => {
+        if (hub.persons.includes(line.key)) pts.push({ x: xOf(hub.year), y: padT + hub.yRatio * (H - padT - padB) });
+        else pts.push({ x: xOf(hub.year), y: baseY });
+      });
+      pts.push({ x: xOf(line.points[line.points.length - 1][0]), y: baseY });
+
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1], cur = pts[i];
+        const mx = (prev.x + cur.x) / 2;
+        d += ` C ${mx} ${prev.y}, ${mx} ${cur.y}, ${cur.x} ${cur.y}`;
+      }
+      const isAct = (!selectedPerson || selectedPerson.startsWith("__") || selectedPerson === line.key);
+
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "track-line");
+      path.setAttribute("stroke", color);
+      path.setAttribute("stroke-width", selectedPerson === line.key ? "4.2" : "2.6");
+      path.setAttribute("opacity", isAct ? "0.92" : "0.18");
+      path.onclick = () => {
+        selectedPerson = (selectedPerson === line.key) ? null : line.key;
+        renderAll();
+      };
+      svg.appendChild(path);
+
+      const p = circle.persons[line.key];
+      const tag = document.createElement("button");
+      tag.type = "button";
+      tag.className = "person-tag" + (selectedPerson === line.key ? " selected" : "") + (!isAct ? " dim" : "");
+      tag.style.top = `${baseY}px`;
+      tag.style.borderColor = color;
+      tag.style.color = color;
+      if (selectedPerson === line.key) tag.style.background = color;
+      tag.textContent = p.name;
+      tag.onclick = () => {
+        if (selectedPerson === line.key) openPersonModal(line.key);
+        else {
+          selectedPerson = line.key;
+          const h = g.intersections.find(x => x.persons.includes(line.key));
+          if (h) selectedEventId = h.eventId;
+          renderAll();
+        }
+      };
+      inner.appendChild(tag);
+
+      const fate = document.createElement("span");
+      fate.className = "fate-note";
+      fate.style.top = `${baseY}px`;
+      fate.textContent = p.stops[p.stops.length - 1].replace(/^[前]?\s*\d+\s*/, "");
+      inner.appendChild(fate);
+    });
+
+    g.intersections.forEach(hub => {
+      const isSel = selectedEventId === hub.eventId;
+      const isDim = selectedPerson && !selectedPerson.startsWith("__") && !hub.persons.includes(selectedPerson);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "hub-node" + (isSel ? " selected" : "") + (isDim ? " dim" : "");
+      node.style.left = `${xOf(hub.year)}px`;
+      node.style.top = `${padT + hub.yRatio * (H - padT - padB)}px`;
+      node.textContent = `◆ ${hub.label.split("·")[0].trim()}`;
+      node.onclick = () => {
+        selectedEventId = hub.eventId;
+        const rel = g.edges.find(r => r.anchorEventId === hub.eventId);
+        if (rel) selectedEdgeId = rel.id;
+        renderAll();
+      };
+      inner.appendChild(node);
+    });
+  }
+
+  function renderRichPanel() {
+    const g = buildActiveGraph();
+    const circle = g.circle;
+    if (richTab === "prose") {
+      richBody.innerHTML = "";
+      const pDiv = document.createElement("div");
+      pDiv.className = "prose-text";
+      circle.narrative.forEach(seg => {
+        if (seg.type === "text") {
+          pDiv.appendChild(document.createTextNode(seg.text));
+        } else if (seg.type === "person") {
+          const p = circle.persons[seg.key];
+          const sp = document.createElement("span");
+          sp.className = "inline-link person" + (selectedPerson === seg.key ? " lit" : "");
+          sp.textContent = p.name;
+          sp.onmouseenter = () => { selectedPerson = seg.key; renderStage(); syncProseLit(); };
+          sp.onclick = () => {
+            selectedPerson = seg.key;
+            const rel = g.edges.find(r => r.from === seg.key || r.to === seg.key);
+            if (rel) selectedEdgeId = rel.id;
+            renderAll();
+            openPersonModal(seg.key);
+          };
+          sp.dataset.person = seg.key;
+          pDiv.appendChild(sp);
+        } else if (seg.type === "event") {
+          const ev = circle.events[seg.id];
+          const sp = document.createElement("span");
+          sp.className = "inline-link event" + (selectedEventId === seg.id ? " lit" : "");
+          sp.textContent = `◆ ${ev.title}`;
+          sp.dataset.event = seg.id;
+          sp.onmouseenter = () => {
+            selectedEventId = seg.id;
+            if (seg.relId) selectedEdgeId = seg.relId;
+            renderStage(); syncProseLit();
+          };
+          sp.onclick = () => {
+            selectedEventId = seg.id;
+            if (seg.relId) selectedEdgeId = seg.relId;
+            renderAll();
+            openEventModal(seg.id);
+          };
+          pDiv.appendChild(sp);
+        }
+      });
+      richBody.appendChild(pDiv);
+      return;
+    }
+
+    const edge = g.edges.find(r => r.id === selectedEdgeId)
+      || g.edges.find(r => r.from === selectedPerson || r.to === selectedPerson)
+      || g.edges[0];
+    if (!edge) return;
+    const nFrom = g.nodes.find(n => n.key === edge.from) || circle.persons[edge.from];
+    const nTo = g.nodes.find(n => n.key === edge.to) || circle.persons[edge.to];
+    const meta = TYPE_META[edge.isDerived ? "DERIVED" : edge.type];
+    const ev = circle.events[selectedEventId || edge.anchorEventId];
+    const focusPersonKey = (selectedPerson && !selectedPerson.startsWith("__") && circle.persons[selectedPerson])
+      ? selectedPerson
+      : (circle.persons[edge.to] ? edge.to : Object.keys(circle.persons)[0]);
+    const focusP = circle.persons[focusPersonKey];
+
+    const renderEndpoint = (node) => node.key.startsWith("__")
+      ? `<span>${node.name}</span>`
+      : `<span class="inline-link person" data-person="${node.key}">${node.name}</span>`;
+
+    richBody.innerHTML = `
+      <div class="rel-head">
+        <div class="rel-pair">
+          ${renderEndpoint(nFrom)}
+          ──【${edge.label}】──
+          ${renderEndpoint(nTo)}
+        </div>
+        <span class="rel-tag" style="background:${meta.bg};color:${meta.color}">${meta.label}</span>
+      </div>
+      <div class="prose-text">
+        ${edge.note}
+        ${ev ? ` 交汇锚点：<span class="inline-link event" data-event="${ev.id}">◆ ${ev.title}（${fmtYear(ev.year)}）</span>。` : ""}
+      </div>
+      <div class="action-row">
+        <button class="action-btn" data-open-person="${focusP.key}">查看「${focusP.name}」行迹</button>
+        <button class="action-btn pivot-btn" data-pivot-person="${focusP.key}">换轴：以「${focusP.name}」展开</button>
+        ${ev ? `<button class="action-btn pivot-btn" data-pivot-event="${ev.id}">换轴：以「${ev.title.split("·")[0].trim()}」展开</button>` : ""}
+      </div>
+    `;
+    richBody.querySelectorAll("[data-person]").forEach(el => {
+      el.onclick = () => { selectedPerson = el.dataset.person; renderAll(); };
+    });
+    richBody.querySelectorAll("[data-open-person]").forEach(el => {
+      el.onclick = () => openPersonModal(el.dataset.openPerson);
+    });
+    richBody.querySelectorAll("[data-event]").forEach(el => {
+      el.onclick = () => openEventModal(el.dataset.event);
+    });
+    richBody.querySelectorAll("[data-pivot-person]").forEach(el => {
+      el.onclick = () => {
+        const pk = el.dataset.pivotPerson;
+        pushFocus({ kind: "person", circleId: circle.id, key: pk, label: `人物 · ${circle.persons[pk].name}` });
+      };
+    });
+    richBody.querySelectorAll("[data-pivot-event]").forEach(el => {
+      el.onclick = () => {
+        const eid = el.dataset.pivotEvent;
+        const eobj = circle.events[eid];
+        pushFocus({ kind: "event", circleId: circle.id, eventId: eid, label: `事件 · ${eobj.title.split("·")[0].trim()}` });
+      };
+    });
+  }
+
+  function syncProseLit() {
+    richBody.querySelectorAll(".inline-link.person").forEach(el => el.classList.toggle("lit", el.dataset.person === selectedPerson));
+    richBody.querySelectorAll(".inline-link.event").forEach(el => el.classList.toggle("lit", el.dataset.event === selectedEventId));
+  }
+
+  function syncRichTabBtns() {
+    document.querySelectorAll(".rtab").forEach(b => b.classList.toggle("active", b.dataset.rtab === richTab));
+  }
+
+  function openPersonModal(key) {
+    const circle = CIRCLES[currentFocus().circleId];
+    const p = circle.persons[key];
+    document.getElementById("modalCard").classList.remove("wide");
+    document.getElementById("modalTitle").textContent = `${p.name}（${p.courtesy}）`;
+    document.getElementById("modalMeta").textContent = `${p.role} · ${fmtYear(p.span[0])} — ${fmtYear(p.span[1])}`;
+    document.getElementById("modalBody").textContent = p.bio;
+    document.getElementById("modalStops").innerHTML = p.stops.map(s => `<span class="stop-chip">${s}</span>`).join("");
+    document.getElementById("modalExtra").innerHTML = `
+      <div class="action-row">
+        <button class="action-btn pivot-btn" id="modalPivotPerson">换轴：以「${p.name}」展开关系网 →</button>
+      </div>
+      <div class="map-preview-bar"><span>已准备行迹播放：${p.stops.length} 个历史站</span><span>可在人物页直接播放 →</span></div>`;
+    document.getElementById("modalPivotPerson").onclick = () => {
+      document.getElementById("modalMask").classList.remove("open");
+      pushFocus({ kind: "person", circleId: circle.id, key, label: `人物 · ${p.name}` });
+    };
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function openEventModal(id) {
+    const circle = CIRCLES[currentFocus().circleId];
+    const ev = circle.events[id];
+    document.getElementById("modalCard").classList.remove("wide");
+    document.getElementById("modalTitle").textContent = ev.title;
+    document.getElementById("modalMeta").textContent = `${fmtYear(ev.year)} · ${ev.place}（${ev.coord}）`;
+    document.getElementById("modalBody").textContent = ev.summary;
+    document.getElementById("modalStops").innerHTML = `<span class="stop-chip">史源：${ev.source}</span>`;
+    document.getElementById("modalExtra").innerHTML = `
+      <div class="action-row">
+        <button class="action-btn pivot-btn" id="modalPivotEvent">换轴：以此事件展开涉事人物网 →</button>
+      </div>
+      <div class="map-preview-bar"><span>地图定位：${ev.place}</span><span>时间轴将跳至 ${fmtYear(ev.year)} →</span></div>`;
+    document.getElementById("modalPivotEvent").onclick = () => {
+      document.getElementById("modalMask").classList.remove("open");
+      pushFocus({ kind: "event", circleId: circle.id, eventId: id, label: `事件 · ${ev.title.split("·")[0].trim()}` });
+    };
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function openFullscreenGraph() {
+    const g = buildActiveGraph();
+    const card = document.getElementById("modalCard");
+    card.classList.add("wide");
+    document.getElementById("modalTitle").textContent = `${g.title} · 全屏视图`;
+    document.getElementById("modalMeta").textContent = `${g.sub} · 拖节点整理位置，点胶囊或 ◆ 事件查看详情`;
+    document.getElementById("modalBody").innerHTML = `<div class="graph-stage" id="modalStage" style="height:440px"></div>`;
+    document.getElementById("modalStops").innerHTML = "";
+    document.getElementById("modalExtra").innerHTML = "";
+    document.getElementById("modalMask").classList.add("open");
+    setTimeout(() => {
+      const ms = document.getElementById("modalStage");
+      const mPos = computeInitialPositions(g, ms.clientWidth || 760, 440);
+      renderNetworkView(g, ms, mPos, true);
+    }, 30);
+  }
+
+  function renderAll() {
+    renderPresetBar();
+    renderCrumbs();
+    renderLegend(buildActiveGraph());
+    renderStage();
+    renderRichPanel();
+  }
+
+  document.querySelectorAll(".seg-btn").forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll(".seg-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      viewMode = b.dataset.view;
+      renderLegend(buildActiveGraph());
+      renderStage();
+    };
+  });
+  document.querySelectorAll(".rtab").forEach(b => {
+    b.onclick = () => {
+      richTab = b.dataset.rtab;
+      syncRichTabBtns();
+      renderRichPanel();
+    };
+  });
+  document.getElementById("expandBtn").onclick = openFullscreenGraph;
+  document.getElementById("modalClose").onclick = () => document.getElementById("modalMask").classList.remove("open");
+  document.getElementById("modalMask").onclick = e => { if (e.target.id === "modalMask") e.target.classList.remove("open"); };
+  document.querySelectorAll("[data-vp]").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("[data-vp]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      device.classList.toggle("tablet", btn.dataset.vp === "tablet");
+      setTimeout(() => {
+        positions = computeInitialPositions(buildActiveGraph());
+        renderStage();
+      }, 270);
+    };
+  });
+
+  positions = computeInitialPositions(buildActiveGraph());
+  renderAll();
+})();
+</script>
+</body>
+</html>

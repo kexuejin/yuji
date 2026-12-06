@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.async
 import app.yuji.atlas.engine.DeepLinkParser
 import app.yuji.atlas.map.AtlasMapView
 import app.yuji.atlas.map.MapLongPress
@@ -84,21 +85,37 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
         val retryTrigger = remember { mutableIntStateOf(0) }
         // 批次3：增强图层（水系/廊道）只加载一次，repo 内有界 LRU 缓存
         LaunchedEffect(Unit) { state.loadExtraLayers() }
-        LaunchedEffect(year, retryTrigger.intValue) {
-            mapLoading.value = true
+        LaunchedEffect(year, retryTrigger.intValue, state.packRevision) {
             val meta = state.timeline.currentSnapshot()
             val all = state.repo.snapshots()
             val idx = meta?.let { all.indexOf(it) } ?: -1
-            val curResult = meta?.let { state.repo.loadSnapshot(it.name) }
-            if (curResult != null && curResult.isFailure) {
-                loadError.value = curResult.exceptionOrNull()?.message ?: "未知错误"
-                loaded.value = null to null
-            } else {
-                loadError.value = null
-                val gh = all.getOrNull(idx - 1)?.let { state.repo.loadSnapshot(it.name).getOrNull() }
-                loaded.value = (curResult?.getOrNull()) to gh
+            val ghostMeta = all.getOrNull(idx - 1)
+            val cached = meta != null && state.repo.isSnapshotCached(meta.name)
+            // 仅在真正需要解压/读取磁盘时才展示加载指示，避免缓存命中或 packRevision 刷新时闪烁
+            if (!cached) mapLoading.value = true
+            kotlinx.coroutines.coroutineScope {
+                val curJob = meta?.let { async { state.repo.loadSnapshot(it.name) } }
+                val ghostJob = ghostMeta?.let { async { state.repo.loadSnapshot(it.name).getOrNull() } }
+                val curResult = curJob?.await()
+                if (curResult != null && curResult.isFailure) {
+                    loadError.value = curResult.exceptionOrNull()?.message ?: "未知错误"
+                    loaded.value = null to null
+                    mapLoading.value = false
+                } else {
+                    loadError.value = null
+                    val curSnap = curResult?.getOrNull()
+                    // 先把主图交付渲染，不必阻塞等待残影快照解压完成
+                    val reuseGhost = loaded.value.second?.takeIf { it.name == ghostMeta?.name }
+                    if (loaded.value.first !== curSnap || loaded.value.second !== reuseGhost) {
+                        loaded.value = curSnap to reuseGhost
+                    }
+                    mapLoading.value = false
+                    val gh = ghostJob?.await()
+                    if (loaded.value.second !== gh) {
+                        loaded.value = curSnap to gh
+                    }
+                }
             }
-            mapLoading.value = false
         }
         // 批次 H21：年份一变就念一遍。去重在 TtsController 里做——这个 LaunchedEffect
         // 会随重组反复进入，没有去重层一句话会被念几十遍。

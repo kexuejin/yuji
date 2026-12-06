@@ -138,13 +138,19 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
             }
             Spacer(Modifier.weight(1f))
             NavigationRailItem(
+                selected = !state.listPaneCollapsed,
+                onClick = { state.toggleListPane() },
+                icon = { androidx.compose.material3.Icon(Lucide.PanelLeft, contentDescription = null) },
+                label = { Text(state.text("列表")) },
+            )
+            NavigationRailItem(
                 selected = state.explorePaneOpen,
                 onClick = { state.toggleExplorePane() },
                 icon = { androidx.compose.material3.Icon(Lucide.Sparkles, contentDescription = null) },
                 label = { Text(state.text("探索")) },
             )
         }
-        // 中：左列表（与右探索栏互斥）+ 主视图 + 右探索工作台
+        // 中：左列表（与右探索栏互斥；折叠时开关收进 NavigationRail，地图收回全部宽度）+ 主视图 + 右探索工作台
         Row(Modifier.fillMaxSize()) {
             if (!state.listPaneCollapsed) {
                 Box(Modifier.width(AdaptiveSpec.listPaneWidth(size)).fillMaxHeight()) {
@@ -158,25 +164,14 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            } else {
-                Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    IconButton(
-                        onClick = { state.toggleListPane(false) },
-                        modifier = Modifier.padding(top = 6.dp).size(28.dp)
-                            .clearAndSetSemantics { contentDescription = "展开列表" },
-                    ) {
-                        Text("›", style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                VerticalDivider()
             }
-            VerticalDivider()
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 DetailPane(state)
             }
             if (state.explorePaneOpen) {
                 VerticalDivider()
-                Box(Modifier.width(360.dp).fillMaxHeight()) {
+                Box(Modifier.width(AdaptiveSpec.explorePaneWidth(size)).fillMaxHeight()) {
                     ExploreWorkbenchPane(state)
                 }
             }

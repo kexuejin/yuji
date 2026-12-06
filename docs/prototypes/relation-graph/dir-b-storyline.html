@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 B · 时空交汇轨（人物生命线 + 事件交汇站 + 富文本）</title>
+<style>
+  :root {
+    --paper: #EDE3CF;
+    --surface: #F5EEDC;
+    --surface-low: #FBF5E7;
+    --surface-var: #E5D9C0;
+    --ink: #2A2622;
+    --ink-soft: #6B6155;
+    --ink-muted: #8A7E6C;
+    --ink-faint: #B5A88F;
+    --cinnabar: #A83B24;
+    --jade: #4A7C59;
+    --gold: #B08D3F;
+    --water: #5B7F96;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "LXGW WenKai", "PingFang SC", "Noto Serif SC", system-ui, sans-serif;
+    background: #DDD2BC;
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .toolbar {
+    width: 100%; max-width: 760px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    background: var(--surface); border: 1px solid var(--ink-faint); border-radius: 8px; padding: 8px 12px;
+  }
+  .toolbar-title { font-size: 13px; font-weight: 700; color: var(--cinnabar); }
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    border: 1px solid var(--ink-faint); background: var(--surface-low); color: var(--ink-soft);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: all .15s;
+  }
+  .pill.active { background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); }
+
+  .device {
+    width: 390px; max-width: 100%;
+    background: var(--paper);
+    border: 2px solid var(--ink-faint);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(42,38,34,.16);
+    padding: 12px;
+    transition: width .25s ease;
+  }
+  .device.tablet { width: 760px; }
+
+  .jacket-card {
+    background: var(--surface);
+    border: 1.5px solid var(--ink-faint);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px rgba(181,168,143,.45);
+  }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .sec-title { font-size: 15px; font-weight: 700; color: var(--cinnabar); }
+  .sec-sub { font-size: 11px; color: var(--ink-muted); }
+
+  .story-stage {
+    position: relative;
+    width: 100%;
+    overflow-x: auto;
+    background: var(--surface-low);
+    border: 1px solid rgba(181,168,143,.7);
+    border-radius: 8px;
+    padding: 10px 8px 6px;
+  }
+  .story-canvas {
+    position: relative;
+    min-width: 490px;
+    height: 295px;
+  }
+  .device.tablet .story-canvas { min-width: 100%; height: 320px; }
+
+  .year-tick {
+    position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(181,168,143,.55);
+    pointer-events: none;
+  }
+  .year-tick span {
+    position: absolute; top: 0; left: 4px; font-size: 10px; color: var(--ink-muted); font-weight: 600;
+  }
+
+  .story-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .track-line { fill: none; stroke-linecap: round; transition: opacity .2s, stroke-width .15s; cursor: pointer; }
+
+  .person-tag {
+    position: absolute; left: 6px; transform: translateY(-50%);
+    font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 5px;
+    background: var(--surface); border: 1.5px solid; cursor: pointer; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(42,38,34,.08); transition: all .15s; z-index: 3;
+  }
+  .person-tag.selected { color: #fff !important; z-index: 5; transform: translateY(-50%) scale(1.04); }
+  .person-tag.dim { opacity: .32; }
+
+  .hub-node {
+    position: absolute; transform: translate(-50%, -50%);
+    padding: 4px 8px; border-radius: 99px;
+    background: #FFF9ED; border: 2px solid var(--cinnabar);
+    font-size: 10px; font-weight: 700; color: var(--cinnabar);
+    cursor: pointer; white-space: nowrap; z-index: 4;
+    box-shadow: 0 3px 10px rgba(168,59,36,.18);
+    transition: transform .15s, background .15s, color .15s, opacity .2s;
+  }
+  .hub-node:hover { transform: translate(-50%, -50%) scale(1.06); }
+  .hub-node.selected { background: var(--cinnabar); color: #fff; z-index: 6; }
+  .hub-node.dim { opacity: .28; }
+
+  .detail-box {
+    margin-top: 10px; background: var(--surface-var);
+    border-radius: 6px; padding: 10px 12px;
+    border-left: 3px solid var(--jade);
+  }
+  .detail-title { font-size: 13px; font-weight: 700; color: var(--cinnabar); margin-bottom: 4px; }
+  .detail-meta { font-size: 11px; color: var(--ink-muted); margin-bottom: 6px; }
+  .rich-text { font-size: 13px; line-height: 1.65; color: var(--ink); }
+  .inline-link {
+    display: inline; font-weight: 700; cursor: pointer;
+    border-bottom: 1.5px dashed currentColor; padding: 0 2px; border-radius: 3px;
+  }
+  .inline-link.person { color: var(--cinnabar); }
+  .inline-link.event { color: var(--jade); }
+  .rel-list { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .rel-row {
+    font-size: 12px; background: var(--surface-low); padding: 6px 8px; border-radius: 5px;
+    border: 1px solid rgba(181,168,143,.6); cursor: pointer;
+  }
+  .rel-row:hover { border-color: var(--cinnabar); }
+  .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .action-btn {
+    font-size: 11px; padding: 5px 10px; border-radius: 5px;
+    border: 1px solid var(--cinnabar); background: var(--surface-low); color: var(--cinnabar);
+    cursor: pointer; font-family: inherit; font-weight: 600;
+  }
+  .action-btn.event-btn { border-color: var(--jade); color: var(--jade); }
+
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(42,38,34,.42);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 420px; background: var(--surface);
+    border: 1.5px solid var(--ink-faint); border-radius: 10px; padding: 14px 16px;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .modal-title { font-size: 16px; font-weight: 700; color: var(--cinnabar); }
+  .modal-close { border: none; background: transparent; font-size: 18px; color: var(--ink-soft); cursor: pointer; }
+  .modal-meta { font-size: 12px; color: var(--ink-muted); margin-bottom: 8px; }
+  .modal-body { font-size: 13px; line-height: 1.65; color: var(--ink); margin-bottom: 10px; }
+  .stop-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stop-chip { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--surface-var); color: var(--ink-soft); }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span class="toolbar-title">方向 B · 时空交汇轨（人物生命线在重大历史事件汇合/分岔）</span>
+    <div class="btn-group" id="circleTabs"></div>
+    <div class="btn-group">
+      <button class="pill active" data-vp="phone">手机 390px</button>
+      <button class="pill" data-vp="tablet">平板 760px</button>
+    </div>
+  </div>
+
+  <div class="device" id="device">
+    <div class="jacket-card">
+      <div class="sec-head">
+        <div class="sec-title">人物交汇年谱 <span class="sec-sub" id="dynastySub"></span></div>
+        <span class="sec-sub">点人名或事件站看因果</span>
+      </div>
+      <div class="story-stage">
+        <div class="story-canvas" id="canvas">
+          <svg class="story-svg" id="svg"></svg>
+        </div>
+      </div>
+      <div class="detail-box" id="detailBox"></div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="modalMask">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-close" id="modalClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-meta" id="modalMeta"></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="stop-list" id="modalStops"></div>
+    </div>
+  </div>
+
+<script src="shared-data.js"></script>
+<script>
+(function () {
+  const { TYPE_META, CIRCLES, fmtYear } = window.YUJI_PROTO;
+  const TRACK_PALETTE = ["#A83B24", "#B08D3F", "#4A7C59", "#5B7F96", "#6B6155", "#C96A50"];
+  let circleId = "libai";
+  let selectedPerson = null;
+  let selectedEventId = null;
+
+  const canvas = document.getElementById("canvas");
+  const svg = document.getElementById("svg");
+  const detailBox = document.getElementById("detailBox");
+  const circleTabs = document.getElementById("circleTabs");
+  const device = document.getElementById("device");
+
+  function renderCircleTabs() {
+    circleTabs.innerHTML = "";
+    Object.values(CIRCLES).forEach(c => {
+      const b = document.createElement("button");
+      b.className = "pill" + (c.id === circleId ? " active" : "");
+      b.textContent = c.tabLabel;
+      b.onclick = () => {
+        circleId = c.id;
+        selectedPerson = null;
+        selectedEventId = c.intersections[0]?.eventId || null;
+        renderAll();
+      };
+      circleTabs.appendChild(b);
+    });
+  }
+
+  function renderStorylines() {
+    const circle = CIRCLES[circleId];
+    document.getElementById("dynastySub").textContent = circle.dynasty;
+    const W = canvas.clientWidth || 520;
+    const H = canvas.clientHeight || 295;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = "";
+    canvas.querySelectorAll(".year-tick, .person-tag, .hub-node").forEach(el => el.remove());
+
+    const [yMin, yMax] = circle.yearRange;
+    const padL = 94, padR = 36, padT = 34, padB = 18;
+    const xOf = y => padL + ((y - yMin) / Math.max(1, yMax - yMin)) * (W - padL - padR);
+    const laneCount = circle.storylines.length;
+    const yOfLane = idx => padT + (idx / Math.max(1, laneCount - 1)) * (H - padT - padB);
+
+    // Year guide ticks
+    circle.intersections.forEach(hub => {
+      const tick = document.createElement("div");
+      tick.className = "year-tick";
+      tick.style.left = `${xOf(hub.year)}px`;
+      tick.innerHTML = `<span>${fmtYear(hub.year)}</span>`;
+      canvas.appendChild(tick);
+    });
+
+    // Smooth cubic bezier tracks per person, bending toward intersection hubs
+    circle.storylines.forEach((line, idx) => {
+      const color = TRACK_PALETTE[idx % TRACK_PALETTE.length];
+      const baseY = yOfLane(idx);
+      const pts = [];
+      pts.push({ x: xOf(line.points[0][0]), y: baseY });
+
+      const sortedHubs = [...circle.intersections].sort((a, b) => a.year - b.year);
+      sortedHubs.forEach(hub => {
+        if (hub.persons.includes(line.key)) {
+          const hubY = padT + hub.yRatio * (H - padT - padB);
+          pts.push({ x: xOf(hub.year), y: hubY });
+        } else {
+          pts.push({ x: xOf(hub.year), y: baseY });
+        }
+      });
+      const lastYear = line.points[line.points.length - 1][0];
+      pts.push({ x: xOf(lastYear), y: baseY });
+
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1], cur = pts[i];
+        const mx = (prev.x + cur.x) / 2;
+        d += ` C ${mx} ${prev.y}, ${mx} ${cur.y}, ${cur.x} ${cur.y}`;
+      }
+
+      const isActive = !selectedPerson || selectedPerson === line.key ||
+        (selectedEventId && circle.intersections.find(h => h.eventId === selectedEventId)?.persons.includes(line.key));
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "track-line");
+      path.setAttribute("stroke", color);
+      path.setAttribute("stroke-width", selectedPerson === line.key ? "4.5" : "2.8");
+      path.setAttribute("opacity", isActive ? "0.92" : "0.18");
+      path.onclick = () => {
+        selectedPerson = (selectedPerson === line.key) ? null : line.key;
+        renderStorylines();
+        renderDetail();
+      };
+      svg.appendChild(path);
+
+      // Person tag on the left
+      const p = circle.persons[line.key];
+      const tag = document.createElement("button");
+      tag.type = "button";
+      tag.className = "person-tag" + (selectedPerson === line.key ? " selected" : "") + (!isActive ? " dim" : "");
+      tag.style.top = `${baseY}px`;
+      tag.style.borderColor = color;
+      tag.style.color = color;
+      if (selectedPerson === line.key) tag.style.background = color;
+      tag.textContent = p.name;
+      tag.onclick = () => {
+        if (selectedPerson === line.key) openPersonModal(line.key);
+        else {
+          selectedPerson = line.key;
+          const hitHub = circle.intersections.find(h => h.persons.includes(line.key));
+          if (hitHub) selectedEventId = hitHub.eventId;
+          renderStorylines(); renderDetail();
+        }
+      };
+      canvas.appendChild(tag);
+    });
+
+    // Intersection event hubs
+    circle.intersections.forEach(hub => {
+      const hx = xOf(hub.year);
+      const hy = padT + hub.yRatio * (H - padT - padB);
+      const isSel = selectedEventId === hub.eventId;
+      const isDim = selectedPerson && !hub.persons.includes(selectedPerson);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "hub-node" + (isSel ? " selected" : "") + (isDim ? " dim" : "");
+      node.style.left = `${hx}px`;
+      node.style.top = `${hy}px`;
+      node.textContent = hub.label.split("·")[0].trim();
+      node.onclick = () => {
+        selectedEventId = hub.eventId;
+        renderStorylines();
+        renderDetail();
+      };
+      canvas.appendChild(node);
+    });
+  }
+
+  function renderDetail() {
+    const circle = CIRCLES[circleId];
+    const hub = circle.intersections.find(h => h.eventId === selectedEventId) || circle.intersections[0];
+    const ev = circle.events[hub.eventId];
+    const involvedRels = circle.relations.filter(r =>
+      r.anchorEventId === ev.id || (hub.persons.includes(r.from) && hub.persons.includes(r.to))
+    );
+    const peopleHtml = hub.persons.map(k =>
+      `<span class="inline-link person" data-person="${k}">${circle.persons[k].name}</span>`
+    ).join("、");
+
+    detailBox.innerHTML = `
+      <div class="detail-title">
+        <span class="inline-link event" data-event="${ev.id}">${ev.title}（${fmtYear(ev.year)}）</span>
+      </div>
+      <div class="detail-meta">${ev.place} · 交汇人物：${peopleHtml}</div>
+      <div class="rich-text">${ev.summary}</div>
+      ${involvedRels.length ? `<div class="rel-list">${involvedRels.map(r => {
+        const m = TYPE_META[r.type];
+        return `<div class="rel-row" data-person="${r.to}">
+          <strong style="color:${m.color}">[${m.label}]</strong>
+          ${circle.persons[r.from].name} ↔ ${circle.persons[r.to].name}（${r.label}）：${r.note}
+        </div>`;
+      }).join("")}</div>` : ""}
+      <div class="action-row">
+        <button class="action-btn event-btn" data-event="${ev.id}">跳转该年疆域与史料 →</button>
+        ${selectedPerson ? `<button class="action-btn" data-open-person="${selectedPerson}">${circle.persons[selectedPerson].name} · 人物档案 →</button>` : ""}
+      </div>
+    `;
+    detailBox.querySelectorAll("[data-person]").forEach(el => {
+      el.onclick = () => openPersonModal(el.dataset.person);
+    });
+    detailBox.querySelectorAll("[data-open-person]").forEach(el => {
+      el.onclick = () => openPersonModal(el.dataset.openPerson);
+    });
+    detailBox.querySelectorAll("[data-event]").forEach(el => {
+      el.onclick = () => openEventModal(el.dataset.event);
+    });
+  }
+
+  function openPersonModal(key) {
+    const p = CIRCLES[circleId].persons[key];
+    document.getElementById("modalTitle").textContent = `${p.name}（${p.courtesy}）`;
+    document.getElementById("modalMeta").textContent = `${p.role} · ${fmtYear(p.span[0])} — ${fmtYear(p.span[1])}`;
+    document.getElementById("modalBody").textContent = p.bio;
+    document.getElementById("modalStops").innerHTML = p.stops.map(s => `<span class="stop-chip">${s}</span>`).join("");
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function openEventModal(id) {
+    const ev = CIRCLES[circleId].events[id];
+    document.getElementById("modalTitle").textContent = ev.title;
+    document.getElementById("modalMeta").textContent = `${fmtYear(ev.year)} · ${ev.place}（${ev.coord}）`;
+    document.getElementById("modalBody").textContent = ev.summary;
+    document.getElementById("modalStops").innerHTML = `<span class="stop-chip">史源：${ev.source}</span><span class="stop-chip">对应时间轴：${fmtYear(ev.year)}</span>`;
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function renderAll() {
+    renderCircleTabs();
+    renderStorylines();
+    renderDetail();
+  }
+
+  document.getElementById("modalClose").onclick = () => document.getElementById("modalMask").classList.remove("open");
+  document.getElementById("modalMask").onclick = e => { if (e.target.id === "modalMask") e.target.classList.remove("open"); };
+  document.querySelectorAll("[data-vp]").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("[data-vp]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      device.classList.toggle("tablet", btn.dataset.vp === "tablet");
+      setTimeout(renderStorylines, 270);
+    };
+  });
+
+  selectedEventId = CIRCLES[circleId].intersections[0].eventId;
+  renderAll();
+})();
+</script>
+</body>
+</html>

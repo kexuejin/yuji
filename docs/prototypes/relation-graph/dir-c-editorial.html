@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向 C · 史书批注「图文双向高亮」（分层脉络 + 交互富文本）</title>
+<style>
+  :root {
+    --paper: #EDE3CF;
+    --surface: #F5EEDC;
+    --surface-low: #FBF5E7;
+    --surface-var: #E5D9C0;
+    --ink: #2A2622;
+    --ink-soft: #6B6155;
+    --ink-muted: #8A7E6C;
+    --ink-faint: #B5A88F;
+    --cinnabar: #A83B24;
+    --jade: #4A7C59;
+    --gold: #B08D3F;
+    --water: #5B7F96;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "LXGW WenKai", "PingFang SC", "Noto Serif SC", system-ui, sans-serif;
+    background: #DDD2BC;
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .toolbar {
+    width: 100%; max-width: 760px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    background: var(--surface); border: 1px solid var(--ink-faint); border-radius: 8px; padding: 8px 12px;
+  }
+  .toolbar-title { font-size: 13px; font-weight: 700; color: var(--cinnabar); }
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    border: 1px solid var(--ink-faint); background: var(--surface-low); color: var(--ink-soft);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: all .15s;
+  }
+  .pill.active { background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); }
+
+  .device {
+    width: 390px; max-width: 100%;
+    background: var(--paper);
+    border: 2px solid var(--ink-faint);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(42,38,34,.16);
+    padding: 12px;
+    transition: width .25s ease;
+  }
+  .device.tablet { width: 760px; }
+
+  .jacket-card {
+    background: var(--surface);
+    border: 1.5px solid var(--ink-faint);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px rgba(181,168,143,.45);
+  }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .sec-title { font-size: 15px; font-weight: 700; color: var(--cinnabar); }
+  .sec-sub { font-size: 11px; color: var(--ink-muted); }
+
+  .split-layout {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .device.tablet .split-layout {
+    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 12px; align-items: stretch;
+  }
+
+  /* 上/左：分层结构脉络图 */
+  .tier-stage {
+    position: relative;
+    height: 270px;
+    background: var(--surface-low);
+    border: 1px solid rgba(181,168,143,.7);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .device.tablet .tier-stage { height: 320px; }
+  .tier-band-label {
+    position: absolute; left: 8px; font-size: 10px; color: var(--ink-muted);
+    letter-spacing: 1px; pointer-events: none;
+  }
+  .tier-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .edge-line { fill: none; transition: opacity .18s, stroke-width .15s; }
+  .edge-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+
+  .edge-tag {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 10px; padding: 1px 6px; border-radius: 4px;
+    background: var(--surface); border: 1px solid var(--ink-faint); color: var(--ink-soft);
+    cursor: pointer; z-index: 2; white-space: nowrap; transition: all .15s;
+  }
+  .edge-tag.lit { background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); font-weight: 700; z-index: 4; }
+  .edge-tag.dim { opacity: .25; }
+
+  .t-node {
+    position: absolute; transform: translate(-50%, -50%);
+    padding: 5px 9px; border-radius: 6px;
+    background: var(--surface); border: 1.5px solid var(--ink-faint);
+    text-align: center; cursor: pointer; z-index: 3; transition: all .15s;
+    box-shadow: 0 2px 6px rgba(42,38,34,.08);
+  }
+  .t-node.center { border-color: var(--cinnabar); border-width: 2px; background: #FFF8EC; }
+  .t-node.lit {
+    border-color: var(--cinnabar);
+    box-shadow: 0 0 0 3px rgba(168,59,36,.24), 0 4px 12px rgba(42,38,34,.14);
+    transform: translate(-50%, -50%) scale(1.05);
+    z-index: 5;
+  }
+  .t-node.dim { opacity: .28; }
+  .t-node .n-name { font-size: 12px; font-weight: 700; color: var(--ink); }
+  .t-node .n-role { font-size: 9px; color: var(--ink-muted); }
+
+  /* 下/右：交互式史书批注富文本 */
+  .prose-pane {
+    background: var(--surface-low);
+    border: 1px solid rgba(181,168,143,.7);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  }
+  .prose-kicker {
+    font-size: 11px; color: var(--ink-muted); display: flex; justify-content: space-between;
+    border-bottom: 1px dashed rgba(181,168,143,.6); padding-bottom: 6px;
+  }
+  .prose-body {
+    font-size: 14px; line-height: 1.9; color: var(--ink);
+  }
+  .tok-person {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-weight: 700; color: var(--cinnabar);
+    background: rgba(168,59,36,.07); border-bottom: 1.5px solid rgba(168,59,36,.45);
+    padding: 0 4px; border-radius: 4px; cursor: pointer; transition: all .15s;
+  }
+  .tok-person:hover, .tok-person.lit {
+    background: var(--cinnabar); color: #fff; border-bottom-color: var(--cinnabar);
+  }
+  .tok-event {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-weight: 700; color: var(--jade);
+    background: rgba(74,124,89,.09); border: 1px dashed rgba(74,124,89,.55);
+    padding: 0 5px; border-radius: 4px; cursor: pointer; transition: all .15s;
+  }
+  .tok-event:hover, .tok-event.lit {
+    background: var(--jade); color: #fff; border-style: solid;
+  }
+
+  .inspector {
+    background: var(--surface-var);
+    border-radius: 6px; padding: 9px 10px;
+    border-left: 3px solid var(--cinnabar);
+  }
+  .inspector-title { font-size: 12px; font-weight: 700; color: var(--cinnabar); margin-bottom: 3px; }
+  .inspector-body { font-size: 12px; line-height: 1.55; color: var(--ink); }
+  .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
+  .action-btn {
+    font-size: 11px; padding: 4px 9px; border-radius: 5px;
+    border: 1px solid var(--cinnabar); background: var(--surface-low); color: var(--cinnabar);
+    cursor: pointer; font-family: inherit; font-weight: 600;
+  }
+  .action-btn.event-btn { border-color: var(--jade); color: var(--jade); }
+
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(42,38,34,.42);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99;
+  }
+  .modal-mask.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 420px; background: var(--surface);
+    border: 1.5px solid var(--ink-faint); border-radius: 10px; padding: 14px 16px;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .modal-title { font-size: 16px; font-weight: 700; color: var(--cinnabar); }
+  .modal-close { border: none; background: transparent; font-size: 18px; color: var(--ink-soft); cursor: pointer; }
+  .modal-meta { font-size: 12px; color: var(--ink-muted); margin-bottom: 8px; }
+  .modal-body { font-size: 13px; line-height: 1.65; color: var(--ink); margin-bottom: 10px; }
+  .stop-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stop-chip { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--surface-var); color: var(--ink-soft); }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span class="toolbar-title">方向 C · 史书批注「图文双向高亮」（分层脉络图 × 可交互富文本）</span>
+    <div class="btn-group" id="circleTabs"></div>
+    <div class="btn-group">
+      <button class="pill active" data-vp="phone">手机 390px</button>
+      <button class="pill" data-vp="tablet">平板 760px</button>
+    </div>
+  </div>
+
+  <div class="device" id="device">
+    <div class="jacket-card">
+      <div class="sec-head">
+        <div class="sec-title">人物脉络与史实批注 <span class="sec-sub" id="dynastySub"></span></div>
+        <span class="sec-sub">悬停/点击文中词条，图上同步亮起</span>
+      </div>
+      <div class="split-layout">
+        <div class="tier-stage" id="tierStage">
+          <svg class="tier-svg" id="tierSvg"></svg>
+        </div>
+        <div class="prose-pane">
+          <div>
+            <div class="prose-kicker">
+              <span>史略串讲 · 可点词条</span>
+              <span style="color:var(--jade)">红=人物 · 青=事件</span>
+            </div>
+            <div class="prose-body" id="proseBody"></div>
+          </div>
+          <div class="inspector" id="inspector"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="modalMask">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-close" id="modalClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-meta" id="modalMeta"></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="stop-list" id="modalStops"></div>
+    </div>
+  </div>
+
+<script src="shared-data.js"></script>
+<script>
+(function () {
+  const { TYPE_META, CIRCLES, fmtYear } = window.YUJI_PROTO;
+  let circleId = "weiqing";
+  let litPerson = "weiqing";
+  let litRelId = "rel_wq_hwd";
+  let litEventId = null;
+
+  const tierStage = document.getElementById("tierStage");
+  const tierSvg = document.getElementById("tierSvg");
+  const proseBody = document.getElementById("proseBody");
+  const inspector = document.getElementById("inspector");
+  const circleTabs = document.getElementById("circleTabs");
+  const device = document.getElementById("device");
+
+  function renderCircleTabs() {
+    circleTabs.innerHTML = "";
+    Object.values(CIRCLES).forEach(c => {
+      const b = document.createElement("button");
+      b.className = "pill" + (c.id === circleId ? " active" : "");
+      b.textContent = c.tabLabel;
+      b.onclick = () => {
+        circleId = c.id;
+        litPerson = c.center;
+        litRelId = c.relations[0]?.id || null;
+        litEventId = null;
+        renderAll();
+      };
+      circleTabs.appendChild(b);
+    });
+  }
+
+  function layoutByTier(circle) {
+    const W = tierStage.clientWidth || 350;
+    const H = tierStage.clientHeight || 270;
+    const tiers = [[], [], []];
+    Object.values(circle.persons).forEach(p => tiers[p.tier ?? 1].push(p));
+    const ySlots = [H * 0.19, H * 0.50, H * 0.82];
+    const pos = {};
+    tiers.forEach((group, ti) => {
+      const n = group.length;
+      group.forEach((p, idx) => {
+        const x = ((idx + 1) / (n + 1)) * (W - 44) + 22;
+        pos[p.key] = { x, y: ySlots[ti] };
+      });
+    });
+    return { pos, W, H, ySlots };
+  }
+
+  function renderTierGraph() {
+    const circle = CIRCLES[circleId];
+    document.getElementById("dynastySub").textContent = circle.dynasty;
+    const { pos, W, H, ySlots } = layoutByTier(circle);
+    tierSvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    tierSvg.innerHTML = "";
+    tierStage.querySelectorAll(".t-node, .edge-tag, .tier-band-label").forEach(el => el.remove());
+
+    ["上位 / 政局", "核心 / 同列", "承接 / 关联"].forEach((txt, i) => {
+      const lbl = document.createElement("div");
+      lbl.className = "tier-band-label";
+      lbl.style.top = `${ySlots[i] - 32}px`;
+      lbl.textContent = txt;
+      tierStage.appendChild(lbl);
+    });
+
+    const activeRel = circle.relations.find(r => r.id === litRelId);
+    const activeNodes = new Set();
+    if (litPerson) activeNodes.add(litPerson);
+    if (activeRel) { activeNodes.add(activeRel.from); activeNodes.add(activeRel.to); }
+    circle.relations.forEach(r => {
+      if (litPerson && (r.from === litPerson || r.to === litPerson)) {
+        activeNodes.add(r.from); activeNodes.add(r.to);
+      }
+    });
+
+    circle.relations.forEach((r, idx) => {
+      const p1 = pos[r.from], p2 = pos[r.to];
+      const meta = TYPE_META[r.type];
+      const sameRow = Math.abs(p1.y - p2.y) < 12;
+      const cx = (p1.x + p2.x) / 2 + (sameRow ? 0 : (idx % 2 === 0 ? 18 : -18));
+      const cy = (p1.y + p2.y) / 2 + (sameRow ? (idx % 2 === 0 ? -36 : 36) : 0);
+      const d = `M ${p1.x} ${p1.y} Q ${cx} ${cy} ${p2.x} ${p2.y}`;
+
+      const isLit = (litRelId === r.id) || (litPerson && (r.from === litPerson || r.to === litPerson));
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "edge-line");
+      path.setAttribute("stroke", meta.color);
+      path.setAttribute("stroke-width", litRelId === r.id ? "3" : (isLit ? "2.1" : "1.4"));
+      path.setAttribute("opacity", isLit ? "0.95" : "0.20");
+      if (meta.dash) path.setAttribute("stroke-dasharray", meta.dash);
+      tierSvg.appendChild(path);
+
+      const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      hit.setAttribute("d", d);
+      hit.setAttribute("class", "edge-hit");
+      hit.onclick = () => selectRelation(r);
+      tierSvg.appendChild(hit);
+
+      const mx = 0.25 * p1.x + 0.5 * cx + 0.25 * p2.x;
+      const my = 0.25 * p1.y + 0.5 * cy + 0.25 * p2.y;
+      const tag = document.createElement("button");
+      tag.type = "button";
+      tag.className = "edge-tag" + (litRelId === r.id ? " lit" : "") + (!isLit ? " dim" : "");
+      tag.style.left = `${mx}px`;
+      tag.style.top = `${my}px`;
+      tag.textContent = r.label;
+      tag.onclick = () => selectRelation(r);
+      tierStage.appendChild(tag);
+    });
+
+    Object.values(circle.persons).forEach(p => {
+      const pt = pos[p.key];
+      const el = document.createElement("button");
+      el.type = "button";
+      const isLit = litPerson === p.key;
+      const isDim = activeNodes.size > 0 && !activeNodes.has(p.key);
+      el.className = "t-node" + (p.key === circle.center ? " center" : "") + (isLit ? " lit" : "") + (isDim ? " dim" : "");
+      el.style.left = `${pt.x}px`;
+      el.style.top = `${pt.y}px`;
+      el.innerHTML = `<div class="n-name">${p.name}</div><div class="n-role">${p.role}</div>`;
+      el.onclick = () => {
+        if (litPerson === p.key) openPersonModal(p.key);
+        else {
+          litPerson = p.key;
+          litEventId = null;
+          const rel = circle.relations.find(r => r.from === p.key || r.to === p.key);
+          litRelId = rel ? rel.id : null;
+          renderAll();
+        }
+      };
+      tierStage.appendChild(el);
+    });
+  }
+
+  function selectRelation(r) {
+    litRelId = r.id;
+    litPerson = r.from;
+    litEventId = r.anchorEventId || null;
+    renderAll();
+  }
+
+  function renderProse() {
+    const circle = CIRCLES[circleId];
+    proseBody.innerHTML = "";
+    circle.narrative.forEach(seg => {
+      if (seg.type === "text") {
+        proseBody.appendChild(document.createTextNode(seg.text));
+      } else if (seg.type === "person") {
+        const p = circle.persons[seg.key];
+        const span = document.createElement("span");
+        span.className = "tok-person" + (litPerson === seg.key ? " lit" : "");
+        span.textContent = p.name;
+        span.onmouseenter = () => {
+          litPerson = seg.key;
+          litEventId = null;
+          renderTierGraph();
+          syncProseHighlights();
+          renderInspector();
+        };
+        span.onclick = () => {
+          litPerson = seg.key;
+          litEventId = null;
+          const rel = circle.relations.find(r => r.from === seg.key || r.to === seg.key);
+          if (rel) litRelId = rel.id;
+          renderAll();
+          openPersonModal(seg.key);
+        };
+        span.dataset.person = seg.key;
+        proseBody.appendChild(span);
+      } else if (seg.type === "event") {
+        const ev = circle.events[seg.id];
+        const span = document.createElement("span");
+        span.className = "tok-event" + (litEventId === seg.id ? " lit" : "");
+        span.textContent = ev.title;
+        span.dataset.event = seg.id;
+        span.onmouseenter = () => {
+          litEventId = seg.id;
+          if (seg.relId) {
+            litRelId = seg.relId;
+            const rel = circle.relations.find(r => r.id === seg.relId);
+            if (rel) litPerson = rel.from;
+          }
+          renderTierGraph();
+          syncProseHighlights();
+          renderInspector();
+        };
+        span.onclick = () => {
+          litEventId = seg.id;
+          if (seg.relId) litRelId = seg.relId;
+          renderAll();
+          openEventModal(seg.id);
+        };
+        proseBody.appendChild(span);
+      }
+    });
+  }
+
+  function syncProseHighlights() {
+    proseBody.querySelectorAll(".tok-person").forEach(el => {
+      el.classList.toggle("lit", el.dataset.person === litPerson);
+    });
+    proseBody.querySelectorAll(".tok-event").forEach(el => {
+      el.classList.toggle("lit", el.dataset.event === litEventId);
+    });
+  }
+
+  function renderInspector() {
+    const circle = CIRCLES[circleId];
+    if (litEventId && circle.events[litEventId]) {
+      const ev = circle.events[litEventId];
+      inspector.innerHTML = `
+        <div class="inspector-title">事件锚点 · ${ev.title}（${fmtYear(ev.year)}）</div>
+        <div class="inspector-body">${ev.summary}</div>
+        <div class="action-row">
+          <button class="action-btn event-btn" id="insEventBtn">查看事件与地图坐标 →</button>
+        </div>
+      `;
+      document.getElementById("insEventBtn").onclick = () => openEventModal(ev.id);
+      return;
+    }
+    const rel = circle.relations.find(r => r.id === litRelId)
+      || circle.relations.find(r => r.from === litPerson || r.to === litPerson)
+      || circle.relations[0];
+    if (!rel) return;
+    const p1 = circle.persons[rel.from], p2 = circle.persons[rel.to];
+    const m = TYPE_META[rel.type];
+    inspector.innerHTML = `
+      <div class="inspector-title">${p1.name} ↔ ${p2.name} · ${rel.label}（${m.label}）</div>
+      <div class="inspector-body">${rel.note}</div>
+      <div class="action-row">
+        <button class="action-btn" id="insPersonBtn">${circle.persons[litPerson || rel.from].name} 档案 →</button>
+        ${rel.anchorEventId ? `<button class="action-btn event-btn" id="insAnchorBtn">对应事件：${circle.events[rel.anchorEventId].title} →</button>` : ""}
+      </div>
+    `;
+    document.getElementById("insPersonBtn").onclick = () => openPersonModal(litPerson || rel.from);
+    const ab = document.getElementById("insAnchorBtn");
+    if (ab) ab.onclick = () => openEventModal(rel.anchorEventId);
+  }
+
+  function openPersonModal(key) {
+    const p = CIRCLES[circleId].persons[key];
+    document.getElementById("modalTitle").textContent = `${p.name}（${p.courtesy}）`;
+    document.getElementById("modalMeta").textContent = `${p.role} · ${fmtYear(p.span[0])} — ${fmtYear(p.span[1])}`;
+    document.getElementById("modalBody").textContent = p.bio;
+    document.getElementById("modalStops").innerHTML = p.stops.map(s => `<span class="stop-chip">${s}</span>`).join("");
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function openEventModal(id) {
+    const ev = CIRCLES[circleId].events[id];
+    document.getElementById("modalTitle").textContent = ev.title;
+    document.getElementById("modalMeta").textContent = `${fmtYear(ev.year)} · ${ev.place}（${ev.coord}）`;
+    document.getElementById("modalBody").textContent = ev.summary;
+    document.getElementById("modalStops").innerHTML = `<span class="stop-chip">史源：${ev.source}</span><span class="stop-chip">点击将跳年并定位地图</span>`;
+    document.getElementById("modalMask").classList.add("open");
+  }
+
+  function renderAll() {
+    renderCircleTabs();
+    renderTierGraph();
+    renderProse();
+    renderInspector();
+  }
+
+  document.getElementById("modalClose").onclick = () => document.getElementById("modalMask").classList.remove("open");
+  document.getElementById("modalMask").onclick = e => { if (e.target.id === "modalMask") e.target.classList.remove("open"); };
+  document.querySelectorAll("[data-vp]").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll("[data-vp]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      device.classList.toggle("tablet", btn.dataset.vp === "tablet");
+      setTimeout(renderTierGraph, 270);
+    };
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

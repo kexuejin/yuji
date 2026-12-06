@@ -2,6 +2,7 @@ package app.yuji.atlas.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -24,9 +25,11 @@ import app.yuji.atlas.generated.resources.lxgw_subset
  */
 @Composable
 fun atlasTypography(): Typography {
-    val wenkai = FontFamily(Font(Res.font.lxgw_subset, weight = FontWeight.Normal))
-    val base = Typography()
-    return base.copy(
+    val wenkaiFont = Font(Res.font.lxgw_subset, weight = FontWeight.Normal)
+    return remember(wenkaiFont) {
+        val wenkai = FontFamily(wenkaiFont)
+        val base = Typography()
+        base.copy(
         // 大字号文楷：字距略放开（1.5-2sp），避免大标题「黏」成一排
         displayLarge = base.displayLarge.copy(
             fontFamily = wenkai, fontSize = 40.sp, lineHeight = 52.sp, letterSpacing = 2.sp,
@@ -74,7 +77,8 @@ fun atlasTypography(): Typography {
         labelSmall = base.labelSmall.copy(
             fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.1.sp,
         ),
-    )
+        )
+    }
 }
 
 /**

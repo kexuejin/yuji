@@ -76,9 +76,9 @@ Issues and pull requests are welcome. For data corrections, the year, place and 
 - [x] 0.1.0: map, timeline and the five pages
 - [x] 0.2.0: data packs, language packs, AI Q&A, quality gates and automated releases
 - [x] 0.3.0: release pipeline moved into CI
-- [ ] Pack management UI and in-app updates (signature check, atomic swap)
-- [ ] A "Tang, detailed" pack: hand-drawn regions that do not depend on non-redistributable data
-- [ ] Tablet, foldable and accessibility refinements
+- [x] Pack management UI and in-app updates (SHA-256 verification, atomic swap)
+- [x] A "Tang, detailed" pack (`tang-dao`): hand-drawn Ten Circuits regions that do not depend on non-redistributable data
+- [x] Tablet, foldable and accessibility refinements (foldable workbench width, 48dp touch targets and WCAG contrast checks)
 
 ## Credits
 

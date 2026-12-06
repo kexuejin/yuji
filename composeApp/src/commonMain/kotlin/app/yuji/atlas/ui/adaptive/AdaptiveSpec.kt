@@ -24,12 +24,43 @@ object AdaptiveSpec {
     /** 导航轨道宽度。 */
     val RailWidth = 80.dp
 
+    /** 右侧探索工作台宽度（Expanded 平板：保证 1024dp 屏与左折叠条+侧轨并存时主地图 ≥ 55%）。 */
+    val ExplorePaneWidth = 348.dp
+
+    /** 折叠屏/中宽窗口的探索工作台宽度——600dp 屏上若用 360dp 会把主地图压到不足三成。 */
+    val ExplorePaneWidthMedium = 268.dp
+
     /**
      * 列表宽度随窗口宽度走：320dp 在 1024dp 屏上占近四成，在 600dp 折叠屏上更是过半。
      * 配合 AppState.listPaneCollapsed（可整列收起），让地图始终保有主视野。
      */
     fun listPaneWidth(size: WindowSizeClass): androidx.compose.ui.unit.Dp =
         if (size.widthSizeClass == WindowWidthSizeClass.Medium) ListPaneWidthMedium else ListPaneWidth
+
+    fun explorePaneWidth(width: WindowWidthSizeClass): androidx.compose.ui.unit.Dp =
+        if (width == WindowWidthSizeClass.Medium) ExplorePaneWidthMedium else ExplorePaneWidth
+
+    fun explorePaneWidth(size: WindowSizeClass): androidx.compose.ui.unit.Dp =
+        explorePaneWidth(size.widthSizeClass)
+
+    /**
+     * 给定窗口总宽度与左右栏开关状态，计算中央主地图的剩余视口占比（0f..1f）。
+     * 保证折叠屏（600dp）开探索栏时地图占比 ≥ 40%，平板（1024dp）≥ 55%。
+     */
+    fun mapRemainingRatio(
+        totalWidthDp: Float,
+        widthClass: WindowWidthSizeClass,
+        listCollapsed: Boolean,
+        exploreOpen: Boolean,
+    ): Float {
+        if (totalWidthDp <= 0f) return 0f
+        val listW = if (listCollapsed) 0f else {
+            if (widthClass == WindowWidthSizeClass.Medium) ListPaneWidthMedium.value else ListPaneWidth.value
+        }
+        val exploreW = if (exploreOpen) explorePaneWidth(widthClass).value else 0f
+        val remaining = (totalWidthDp - RailWidth.value - listW - exploreW).coerceAtLeast(0f)
+        return remaining / totalWidthDp
+    }
 
     /**
      * 单栏（手机式）判据：宽度不够**或**高度不够。

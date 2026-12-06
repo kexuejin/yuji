@@ -24,6 +24,6 @@
 
 | 项 | 现状 | 计划 |
 |---|---|---|
-| 时间轴 `⋮` 按钮尺寸 32dp | 小于 48dp 建议值，但有 `contentDescription` | 视觉定稿时放大或加 `minimumInteractiveComponentSize()` |
-| 对比度 | 未做自动化对比度测量 | 引入 token 对比度单测（`AtlasColors` 前景/背景） |
-| 整页读屏顺序 | 只有冒烟测试 | 真机 TalkBack 手工清单（上表）逐页签确认 |
+| 时间轴 `⋮` 按钮触控区 | 已在 `MapScrubber` 改为 `minimumInteractiveComponentSize()`（≥ 48dp）并保留 `contentDescription` | 已完成，随发版做真机 TalkBack 复核 |
+| 对比度 | 已补齐 `ThemeContrastTest`（基于 `Color.luminance()` 校验浅/深色 WCAG AA 对比度） | 已接入 `:composeApp:jvmTest` 自动化门禁 |
+| 整页读屏顺序 | 只有冒烟测试与滑轨 `stateDescription` | 真机 TalkBack 手工清单（上表）逐页签确认 |

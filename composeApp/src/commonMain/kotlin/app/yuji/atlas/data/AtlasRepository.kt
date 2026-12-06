@@ -1,18 +1,25 @@
 package app.yuji.atlas.data
 
 import app.yuji.atlas.core.AssetSource
+import app.yuji.atlas.core.pack.Dimension
 import app.yuji.atlas.core.pack.DynastyKeys
-import app.yuji.atlas.core.pack.PackSchema
+import app.yuji.atlas.core.pack.MergeMode
 import app.yuji.atlas.core.pack.PackEvents
-import app.yuji.atlas.core.pack.PackPersons
+import app.yuji.atlas.core.pack.PackGeometrySlice
+import app.yuji.atlas.core.pack.PackManifest
 import app.yuji.atlas.core.pack.PackOverlay
+import app.yuji.atlas.core.pack.PackPersons
+import app.yuji.atlas.core.pack.PackResolver
+import app.yuji.atlas.core.pack.PackSchema
 import app.yuji.atlas.core.LambdaAssetSource
+import app.yuji.atlas.core.gzipDecompress
 import app.yuji.atlas.generated.resources.Res
+import app.yuji.atlas.map.RegionLayer
 import app.yuji.atlas.model.*
-import com.rafambn.kflate.KFlate
-import com.rafambn.kflate.decompression.Gzip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -92,48 +99,62 @@ class AtlasRepository(
                     ),
                 )
             }
-            // 1) 知识层（0.3MB）——先读到局部变量，不提前提交
-            val loreBytes = KFlate.decompress(
-                readAsset("files/atlas/lore.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
-            val loadedLore = json.decodeFromString<Lore>(loreBytes.decodeToString())
+            // 并发读取并解压所有启动资产，缩短冷启关键路径
+            val payload = coroutineScope {
+                val loreJob = async {
+                    val loreBytes = gzipDecompress(
+                        readAsset("files/atlas/lore.json.gz"), maxOutputSize = 8 * 1024 * 1024,
+                    )
+                    json.decodeFromString<Lore>(loreBytes.decodeToString())
+                }
+                val indexJob = async {
+                    val idxBytes = gzipDecompress(
+                        readAsset("files/atlas/snapshots/index.json.gz"), maxOutputSize = 4 * 1024 * 1024,
+                    )
+                    json.decodeFromString<List<Snapshot>>(idxBytes.decodeToString())
+                }
+                val sourcesJob = async {
+                    runCatching {
+                        json.decodeFromString<EventSourceFile>(
+                            readAsset("files/atlas/event_sources.json").decodeToString(),
+                        ).sources
+                    }.getOrDefault(emptyMap())
+                }
+                val briefsJob = async {
+                    runCatching {
+                        json.decodeFromString<app.yuji.atlas.model.DynastyBriefs>(
+                            readAsset("files/atlas/dynasty_briefs.json").decodeToString(),
+                        ).briefs.values.toList()
+                    }.getOrDefault(emptyList())
+                }
+                val hantJob = async {
+                    runCatching {
+                        readAsset("files/atlas/hant_s2t.json").decodeToString()
+                    }.getOrDefault("")
+                }
+                val englishJob = async {
+                    runCatching {
+                        readAsset("files/atlas/strings_en.json").decodeToString()
+                    }.getOrDefault("")
+                }
+                StartupPayload(
+                    lore = loreJob.await(),
+                    index = indexJob.await(),
+                    sources = sourcesJob.await(),
+                    briefs = briefsJob.await(),
+                    hant = hantJob.await(),
+                    english = englishJob.await(),
+                )
+            }
 
-            // 2) 快照索引（17KB，features 为空）
-            val idxBytes = KFlate.decompress(
-                readAsset("files/atlas/snapshots/index.json.gz"), Gzip(maxOutputSize = 4 * 1024 * 1024))
-            val loadedIndex = json.decodeFromString<List<Snapshot>>(idxBytes.decodeToString())
-
-            // 3) 史源索引（47KB，可缺省：缺了只是不显示出处，不影响其余功能）
-            val loadedSources = runCatching {
-                json.decodeFromString<EventSourceFile>(
-                    readAsset("files/atlas/event_sources.json").decodeToString(),
-                ).sources
-            }.getOrDefault(emptyMap())
-
-            // 4) 朝代简介（7KB，同样可缺省）
-            val loadedBriefs = runCatching {
-                json.decodeFromString<app.yuji.atlas.model.DynastyBriefs>(
-                    readAsset("files/atlas/dynasty_briefs.json").decodeToString(),
-                ).briefs.values.toList()
-            }.getOrDefault(emptyList())
-
-            // 5) 简繁对照表（27KB，可缺省：缺了就只显示简体，不会崩）
-            val loadedHant = runCatching {
-                readAsset("files/atlas/hant_s2t.json").decodeToString()
-            }.getOrDefault("")
-
-            // 6) 英文词表（可缺省：缺了就没有 English 这一档，不会崩）
-            val loadedEnglish = runCatching {
-                readAsset("files/atlas/strings_en.json").decodeToString()
-            }.getOrDefault("")
-
-            // 两样都成功后统一提交；buildIndex 也只在成功路径调用
-            buildIndex(loadedLore)
-            lore = loadedLore
-            index = loadedIndex
-            eventSources = loadedSources
-            dynastyBriefs = loadedBriefs
-            hantTable = loadedHant
-            englishTable = loadedEnglish
+            // 全部成功后统一提交；buildIndex 也只在成功路径调用
+            buildIndex(payload.lore)
+            lore = payload.lore
+            index = payload.index
+            eventSources = payload.sources
+            dynastyBriefs = payload.briefs
+            hantTable = payload.hant
+            englishTable = payload.english
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e  // 协程取消必须向上传播，不能被当成装载失败吞掉
@@ -161,16 +182,24 @@ class AtlasRepository(
         dynastyBriefs = emptyList()
         packEvents = emptyList()
         packPersons = emptyList()
+        packGeometries = emptyList()
     }
 
-    /** 按需加载单个快照的几何（地图按年份调用，带缓存）。 */
+    /** 检查某片快照是否已在内存缓存中（用于 UI 跳过闪烁的加载指示）。 */
+    fun isSnapshotCached(name: String): Boolean = snapshotCache[name] != null
+
+    /** 按需加载单个快照的几何（地图按年份调用，带缓存，并在后台线程预解码扁平环坐标）。 */
     suspend fun loadSnapshot(name: String): Result<Snapshot> = withContext(Dispatchers.Default) {
         runCatching {
             val meta = index.first { it.name == name }
             val features = snapshotCache.getOrPut(name) {
-                val bytes = KFlate.decompress(
-                    readAsset("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
-                json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
+                val bytes = gzipDecompress(
+                    readAsset("files/atlas/snapshots/$name.json.gz"), maxOutputSize = 8 * 1024 * 1024,
+                )
+                val baseFeatures = json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
+                applyGeometryPack(meta, baseFeatures).also { resolved ->
+                    resolved.forEach { it.geometry?.predecode() }
+                }
             }
             meta.copy(features = features)
         }
@@ -185,22 +214,28 @@ class AtlasRepository(
     suspend fun snapshotFeaturesUncached(name: String): Result<List<GeoFeature>> =
         withContext(Dispatchers.Default) {
             runCatching {
-                val bytes = KFlate.decompress(
-                    readAsset("files/atlas/snapshots/$name.json.gz"), Gzip(maxOutputSize = 8 * 1024 * 1024))
-                json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
+                val bytes = gzipDecompress(
+                    readAsset("files/atlas/snapshots/$name.json.gz"), maxOutputSize = 8 * 1024 * 1024,
+                )
+                json.decodeFromString<List<GeoFeature>>(bytes.decodeToString()).also { list ->
+                    list.forEach { it.geometry?.predecode() }
+                }
             }
         }
 
     /** 增强图层缓存（复用有界 LRU 思路，防止反复拖动年份时重复解压）。 */
     private val layerCache = LruCache<String, List<GeoFeature>>(8)
 
-    /** 批次2：按需加载单个增强图层（features 数组），带缓存。缺失年份字段保持 null=永存。 */
+    /** 批次2：按需加载单个增强图层（features 数组），带缓存，并在后台预解码扁平环坐标。 */
     suspend fun loadLayer(name: String): Result<List<GeoFeature>> = withContext(Dispatchers.Default) {
         runCatching {
             layerCache.getOrPut(name) {
-                val bytes = KFlate.decompress(
-                    readAsset("files/atlas/layers/$name.json.gz"), Gzip(maxOutputSize = 12 * 1024 * 1024))
-                json.decodeFromString<List<GeoFeature>>(bytes.decodeToString())
+                val bytes = gzipDecompress(
+                    readAsset("files/atlas/layers/$name.json.gz"), maxOutputSize = 12 * 1024 * 1024,
+                )
+                json.decodeFromString<List<GeoFeature>>(bytes.decodeToString()).also { list ->
+                    list.forEach { it.geometry?.predecode() }
+                }
             }
         }
     }
@@ -326,9 +361,80 @@ class AtlasRepository(
     /** 已装载的扩展包人物（PERSONS 维度；空表示没装包）。 */
     private var packPersons: List<PackPersons> = emptyList()
 
+    /** 已装载的扩展包政区几何（GEOMETRY 维度；空表示没装包）。 */
+    private var packGeometries: List<Pair<PackManifest, List<PackGeometrySlice>>> = emptyList()
+
     /** 装/换扩展包：由 AppState 在数据就绪后调用；传空列表即卸载。 */
     fun installPackEvents(entries: List<PackEvents>) {
         packEvents = entries
+    }
+
+    /**
+     * 装/换扩展包政区几何，按优先级降序存放。
+     * 仅按受影响的年份区间精准淘汰快照缓存，避免冷启 loadPacks() 误清首屏缓存触发二次解压与重绘。
+     */
+    fun installPackGeometries(entries: List<Pair<PackManifest, List<PackGeometrySlice>>>) {
+        val prev = packGeometries
+        val next = entries.sortedByDescending { it.first.priority }
+        if (prev == next) return
+        packGeometries = next
+        val affectedManifests = (prev + next).map { it.first }
+        if (affectedManifests.isEmpty()) return
+        for (meta in index) {
+            val sFrom = meta.fromYear ?: meta.toYear ?: continue
+            val sTo = meta.toYear ?: sFrom
+            val overlaps = affectedManifests.any { m ->
+                val pFrom = m.scope.from ?: Int.MIN_VALUE
+                val pTo = m.scope.to ?: Int.MAX_VALUE
+                sFrom <= pTo && pFrom <= sTo
+            }
+            if (overlaps) snapshotCache.remove(meta.name)
+        }
+    }
+
+    fun clearSnapshotCache() {
+        snapshotCache.clear()
+    }
+
+    private fun dynastyKeyForSnapshot(meta: Snapshot): String {
+        val byName = DynastyKeys.of(meta.name)
+        if (byName.isNotEmpty()) return byName
+        val from = meta.fromYear ?: meta.toYear ?: return ""
+        val to = meta.toYear ?: from
+        return lore?.events?.firstOrNull { it.year in from..to }?.dynastyKey ?: ""
+    }
+
+    private fun applyGeometryPack(meta: Snapshot, baseFeatures: List<GeoFeature>): List<GeoFeature> {
+        if (packGeometries.isEmpty()) return baseFeatures
+        val dynastyKey = dynastyKeyForSnapshot(meta)
+        val snapFrom = meta.fromYear ?: meta.toYear ?: return baseFeatures
+        val snapTo = meta.toYear ?: snapFrom
+        val queryYear = packGeometries.firstNotNullOfOrNull { (manifest, _) ->
+            val dynOk = manifest.scope.dynasties.isEmpty() ||
+                manifest.scope.dynasties.any { DynastyKeys.matches(it, dynastyKey) }
+            if (!dynOk) return@firstNotNullOfOrNull null
+            val pFrom = manifest.scope.from ?: snapFrom
+            val pTo = manifest.scope.to ?: snapTo
+            val lo = maxOf(snapFrom, pFrom)
+            val hi = minOf(snapTo, pTo)
+            if (lo <= hi) (lo + hi) / 2 else null
+        } ?: ((snapFrom + snapTo) / 2)
+
+        val decision = PackResolver.select(
+            packGeometries.map { it.first },
+            dynastyKey,
+            queryYear,
+            Dimension.GEOMETRY,
+        )
+        val apply = decision as? PackResolver.Decision.Apply ?: return baseFeatures
+        if (apply.mode != MergeMode.REPLACE) return baseFeatures
+        val winner = apply.winners.firstOrNull() ?: return baseFeatures
+        val slices = packGeometries.firstOrNull { it.first.id == winner.id }?.second ?: return baseFeatures
+        val matchingSlice = slices.firstOrNull { queryYear in it.yearFrom..it.yearTo } ?: return baseFeatures
+        val regionFeatures = matchingSlice.features.filter { it.properties.layer == RegionLayer.LAYER }
+        if (regionFeatures.isEmpty()) return baseFeatures
+        val nonRegion = baseFeatures.filter { it.properties.layer != RegionLayer.LAYER }
+        return nonRegion + regionFeatures
     }
 
     /**
@@ -472,13 +578,24 @@ class AtlasRepository(
         )
     }
 
+    /** 全库事件（base + 已装扩展包，按 id 去重；未装载时返回空列表）。 */
+    fun allEvents(): List<LandmarkEvent> {
+        val base = lore?.events ?: return emptyList()
+        if (packEvents.isEmpty()) return base
+        val extra = packEvents.flatMap { it.events }
+        return if (extra.isEmpty()) base else (base + extra).distinctBy { it.id }
+    }
+
+    /** 按事件 ID 查找真实事件（覆盖 base 与扩展包）。 */
+    fun findEventById(id: String): LandmarkEvent? = allEvents().firstOrNull { it.id == id }
+
     /** 双人并看：按人物标签取事件——无正式行迹的人物（杜甫/高适等）靠它合成轨道。 */
     fun eventsForPerson(personKey: String): List<LandmarkEvent> =
-        requireLore().events.filter { personKey in it.persons }
+        allEvents().filter { personKey in it.persons }
 
     /** 双人并看：同时标注两人的事件；同年多事件（744 洛阳/睢阳）不能被去重成一条。 */
     fun sharedEvents(a: String, b: String): List<LandmarkEvent> =
-        requireLore().events.filter { a in it.persons && b in it.persons }
+        allEvents().filter { a in it.persons && b in it.persons }
 
     /** 双人并看：有事件标签的人物候选（含只有史料、无行迹的人）。 */
     fun personsWithEvents(): Set<String> = requireLore().events.flatMap { it.persons }.toSet()
@@ -611,5 +728,14 @@ class AtlasRepository(
         placeNames = PlaceNames.build(l, l.cities.map { it.modern })
     }
 }
+
+private data class StartupPayload(
+    val lore: Lore,
+    val index: List<Snapshot>,
+    val sources: Map<String, List<MilestoneSource>>,
+    val briefs: List<app.yuji.atlas.model.DynastyBriefInfo>,
+    val hant: String,
+    val english: String,
+)
 
 data class EraInfo(val year: Int, val era: String, val emperorZh: String)

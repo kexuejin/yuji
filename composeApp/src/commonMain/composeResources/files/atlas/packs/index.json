@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "packs": [
     {
+      "id": "tang-dao",
+      "path": "tang-dao"
+    },
+    {
       "id": "tang-shi",
       "path": "tang-shi"
     },

@@ -125,6 +125,7 @@ RELATIONS = [
         "type": "MENTOR",
         "labelZh": "忘年诗友",
         "labelEn": "Poetic Admirers",
+        "anchorEventId": "own_ts_huanghelou_730",
         "noteZh": "李白敬仰年长十二岁的孟浩然「红颜弃轩冕，白首卧松云」，二人襄阳、江夏唱和成就盛唐山水名篇。",
     },
     {
@@ -136,6 +137,7 @@ RELATIONS = [
         "type": "MENTOR",
         "labelZh": "金龟换酒",
         "labelEn": "Patron & Poet",
+        "anchorEventId": "own_ts_changan_hezhizhang_742",
         "noteZh": "贺知章称李白为「谪仙人」，并向唐玄宗举荐，是李白一生唯一一次进入长安权力中枢的引路人。",
     },
     {
@@ -147,6 +149,7 @@ RELATIONS = [
         "type": "MENTOR",
         "labelZh": "七绝双璧",
         "labelEn": "Quatrain Peers",
+        "anchorEventId": "own_ts_longbiao_748",
         "noteZh": "王昌龄有「诗家夫子」之称，与李白并列唐代七绝高峰；二人以《闻王昌龄左迁龙标遥有此寄》名垂诗史。",
     },
     {
@@ -158,6 +161,9 @@ RELATIONS = [
         "type": "MENTOR",
         "labelZh": "梁宋故交",
         "labelEn": "Lifelong Friends",
+        "fromYear": 744,
+        "toYear": 765,
+        "anchorEventId": "own_ts_chengdu_caotang_760",
         "noteZh": "二人自 744 年梁宋同游结交，安史之乱后高适任蜀州、彭州刺史，多次接济落魄入蜀的杜甫。",
     },
     {
@@ -187,9 +193,11 @@ RELATIONS = [
         "fromKey": "gaoshi",
         "fromZh": "高适",
         "toKey": "own_tang_pe_cencan",
+        "toZh": "岑参",
         "type": "ALLY",
         "labelZh": "高岑并称",
         "labelEn": "Frontier Poetry Pair",
+        "anchorEventId": "own_ts_beiting_754",
         "noteZh": "高适与岑参同为盛唐边塞诗派代表：高适苍凉沉雄、岑参奇丽瑰伟，二人均曾亲历河西与西北军幕。",
     },
     {
@@ -201,7 +209,25 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "供奉翰林",
         "labelEn": "Emperor / Court Poet",
+        "fromYear": 742,
+        "toYear": 744,
+        "anchorEventId": "own_ts_changan_hezhizhang_742",
         "noteZh": "天宝初年玄宗召李白供奉翰林、谱写《清平调》，但仅视其为文学侍从；三年后赐金放还，留下盛唐气象与文人失意的双面镜像。",
+    },
+]
+
+THEMES = [
+    {
+        "id": "own_tang_theme_liangsong",
+        "titleZh": "盛唐诗路·梁宋至蜀道",
+        "titleEn": "High Tang Poetry Network",
+        "subtitleZh": "李白、杜甫、高适梁宋同游与安史乱后入蜀交游的诗史交汇。",
+        "dynastyKey": "tang",
+        "yearFrom": 742,
+        "yearTo": 765,
+        "personKeys": ["libai", "dufu", "gaoshi", "wangwei", "own_tang_pe_cencan"],
+        "eventIds": ["own_ts_changan_hezhizhang_742", "own_ts_chengdu_caotang_760", "own_ts_beiting_754"],
+        "cityModerns": ["西安", "洛阳", "成都"],
     },
 ]
 
@@ -401,39 +427,51 @@ def generate(packs_root: Path) -> dict[str, bytes]:
 
     outputs: dict[str, bytes] = {}
     files = []
-    for stem, data in (
-        ("events", EVENTS),
-        ("relations", RELATIONS),
-        ("resources", RESOURCES),
-        ("world_sync", WORLD_SYNC),
-        ("persons", PERSONS),
-        ("arcs", ARCS),
+    for stem, dim_name, data in (
+        ("events", "EVENTS", EVENTS),
+        ("relations", "RELATIONS", RELATIONS),
+        ("resources", "RESOURCES", RESOURCES),
+        ("world_sync", "WORLD_SYNC", WORLD_SYNC),
+        ("persons", "PERSONS", PERSONS),
+        ("arcs", "ARCS", ARCS),
+        ("themes", "THEMES", THEMES),
     ):
-        blob = _gz_bytes(data)
+        blob, raw_len = _gz_pair(data)
         path = pack_dir / f"{stem}.json.gz"
         path.write_bytes(blob)
         outputs[f"{PACK_ID}/{path.name}"] = blob
         files.append({
             "path": path.name,
+            "dimension": dim_name,
             "sha256": hashlib.sha256(blob).hexdigest(),
             "bytes": len(blob),
+            "uncompressedBytes": raw_len,
         })
 
     manifest = {
+        "protocolVersion": 1,
         "id": PACK_ID,
         "version": 1,
+        "versionName": "1.0.0",
+        "title": "盛唐诗路专题包",
+        "summary": "以长安、洛阳、凉州与蜀道为主轴，补足盛唐诗人行旅、交游关系与时代兴衰。",
+        "description": "围绕李白、杜甫、高适、王维、岑参等盛唐诗人，收录梁宋同游、边塞入幕与安史乱后入蜀诗路事件、诗友关系网、兴衰弧及《长安三万里》等跨媒介资源。",
+        "author": "禹迹社区",
+        "updatedAt": "2026-12-06",
         "kind": "CONTENT",
         "scope": {
             "dynasties": ["tang"],
             "from": 618,
             "to": 907,
-            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS", "ARCS"],
+            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS", "ARCS", "THEMES"],
+            "optionalDimensions": ["THEMES"],
         },
+        "source": "own",
         "license": "GPL-3.0",
         "priority": 25,
         "merge": "OVERLAY",
         "reviewedBy": "yuji-author",
-        "requiresBaseSchema": 4,
+        "requiresBaseSchema": 5,
         "guideHints": GUIDE_HINTS,
         "files": files,
     }
@@ -462,9 +500,13 @@ def generate(packs_root: Path) -> dict[str, bytes]:
     return outputs
 
 
-def _gz_bytes(data: object) -> bytes:
+def _gz_pair(data: object) -> tuple[bytes, int]:
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return gzip.compress(raw, mtime=0)
+    return gzip.compress(raw, mtime=0), len(raw)
+
+
+def _gz_bytes(data: object) -> bytes:
+    return _gz_pair(data)[0]
 
 
 def main() -> int:

@@ -27,15 +27,13 @@ DIM_MAP = [
     ("world_sync", "WORLD_SYNC"),
     # v0.4.0 PERSONS：declare-before-use 的包内人物画像（与事件/关系同包发布）。
     ("persons", "PERSONS"),
+    # v1 THEMES：多视角专题入口。
+    ("themes", "THEMES"),
 ]
 
 
 def base_schema(packs_root: Path) -> int:
-    """从 base manifest 读 schemaVersion，让包声明与运行期保持一致（v0.4.0 = 4）。
-
-    packs/ 位于 composeResources/files/atlas/packs，base manifest 在上一级。
-    读不到就直接失败：静默写出错误 schema 会让新包被旧 App 整包拒绝。
-    """
+    """从 base manifest 读 schemaVersion，让包声明与运行期保持一致（v1 / schema 5）。"""
     manifest_path = packs_root.parent / "manifest.json"
     try:
         return int(json.loads(manifest_path.read_text(encoding="utf-8"))["schemaVersion"])
@@ -43,14 +41,16 @@ def base_schema(packs_root: Path) -> int:
         raise SystemExit(f"❌ 读不到 base manifest schemaVersion：{manifest_path}（{exc}）")
 
 
-def write_gz(path: Path, data: object) -> dict:
+def write_gz(path: Path, data: object, dimension: str) -> dict:
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     gz = gzip.compress(raw, mtime=0)
     path.write_bytes(gz)
     return {
         "path": path.name,
+        "dimension": dimension,
         "sha256": hashlib.sha256(gz).hexdigest(),
         "bytes": len(gz),
+        "uncompressedBytes": len(raw),
     }
 
 
@@ -78,21 +78,32 @@ def build_one(
     for key, dim_name in DIM_MAP:
         items = data.get(key) or []
         if items:
-            files.append(write_gz(pack_dir / f"{key}.json.gz", items))
+            files.append(write_gz(pack_dir / f"{key}.json.gz", items, dim_name))
             dims.append(dim_name)
     if not files:
         return False, f"{pack_id}: 草稿内容为空"
 
+    opt_dims = [d for d in ("THEMES",) if d in dims]
     manifest = {
+        "protocolVersion": 1,
         "id": pack_id,
         "version": int(envelope.get("version", 1)),
-        "kind": "CONTENT",
+        **({"versionName": envelope["versionName"]} if envelope.get("versionName") else {}),
+        "title": envelope.get("title", "") or pack_id,
+        "summary": envelope.get("summary", "") or f"{pack_id} 扩展包",
+        **({"description": envelope["description"]} if envelope.get("description") else {}),
+        **({"author": envelope["author"]} if envelope.get("author") else {}),
+        **({"updatedAt": envelope["updatedAt"]} if envelope.get("updatedAt") else {}),
+        **({"homepage": envelope["homepage"]} if envelope.get("homepage") else {}),
+        "kind": envelope.get("kind", "CONTENT"),
         "scope": {
             "dynasties": [envelope["dynastyKey"]],
             "from": int(envelope["from"]),
             "to": int(envelope["to"]),
             "dimensions": dims,
+            **({"optionalDimensions": opt_dims} if opt_dims else {}),
         },
+        "source": envelope.get("source", "own"),
         "license": envelope.get("license", "GPL-3.0"),
         "priority": int(envelope.get("priority", 20)),
         "merge": envelope.get("merge", "OVERLAY"),
@@ -105,6 +116,39 @@ def build_one(
         encoding="utf-8",
     )
     return True, f"✓ {pack_id}（{len(files)} 维度，{sum(f['bytes'] for f in files)} 字节）"
+
+
+def emit_catalog(packs_root: Path, out_path: Path, base_url: str) -> dict:
+    """扫描 packs/index.json 中的包并产出远端安装目录 packs-catalog.json（匹配 PackInstaller.PackCatalog）。"""
+    index = json.loads((packs_root / "index.json").read_text(encoding="utf-8"))
+    root_url = base_url.rstrip("/")
+    entries = []
+    for item in index.get("packs") or []:
+        pid = item["id"]
+        rel = item["path"]
+        man_path = packs_root / rel / "manifest.json"
+        man_bytes = man_path.read_bytes()
+        man = json.loads(man_bytes.decode("utf-8"))
+        entries.append({
+            "id": pid,
+            "version": int(man["version"]),
+            "versionName": man.get("versionName", ""),
+            "kind": man["kind"],
+            "title": man.get("title") or pid,
+            "summary": man.get("summary") or "",
+            "description": man.get("description") or "",
+            "author": man.get("author") or "",
+            "updatedAt": man.get("updatedAt") or "",
+            "homepage": man.get("homepage") or "",
+            "license": man.get("license", "GPL-3.0"),
+            "manifestUrl": f"{root_url}/{rel}/manifest.json",
+            "baseUrl": f"{root_url}/{rel}",
+            "manifestSha256": hashlib.sha256(man_bytes).hexdigest(),
+        })
+    catalog = {"schemaVersion": 1, "packs": entries}
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return catalog
 
 
 def update_index(packs_root: Path, pack_ids: list[str]) -> None:
@@ -124,11 +168,18 @@ def self_test() -> int:
         root = Path(tmp)
         draft_file = root / "draft.json"
         out_packs = root / "packs"
-        # 与真实布局一致：packs 的上一级放 base manifest（base_schema() 从这里读）
-        (root / "manifest.json").write_text(json.dumps({"schemaVersion": 4}), encoding="utf-8")
+        (root / "manifest.json").write_text(json.dumps({"schemaVersion": 5}), encoding="utf-8")
         draft = {
+            "protocolVersion": 1,
             "id": "tang-detail",
             "version": 1,
+            "versionName": "1.0.0",
+            "title": "唐代详包",
+            "summary": "安史之乱与诗路专题",
+            "description": "唐代详包完整说明。",
+            "author": "禹迹社区",
+            "updatedAt": "2026-12-06",
+            "source": "own",
             "dynastyKey": "tang",
             "from": 618,
             "to": 907,
@@ -138,6 +189,7 @@ def self_test() -> int:
                 "relations": [],
                 "resources": [],
                 "world_sync": [],
+                "themes": [{"id": "own_tang_theme_1", "titleZh": "安史之乱脉络", "eventIds": ["own_tang_anshi"]}],
             },
         }
         draft_file.write_text(json.dumps(draft), encoding="utf-8")
@@ -149,7 +201,11 @@ def self_test() -> int:
         ok, msg = build_one(draft_file, out_packs)
         assert ok, f"reviewed draft should pass, got: {msg}"
         update_index(out_packs, ["tang-detail"])
+        catalog_path = out_packs / "packs-catalog.json"
+        cat = emit_catalog(out_packs, catalog_path, "https://example.com/packs")
+        assert len(cat["packs"]) == 1 and cat["packs"][0]["manifestSha256"], "catalog emit failed"
         assert (out_packs / "tang-detail/events.json.gz").is_file()
+        assert (out_packs / "tang-detail/themes.json.gz").is_file()
         assert (out_packs / "tang-detail/manifest.json").is_file()
         assert (out_packs / "index.json").is_file()
     print("build_packs self-test PASS")
@@ -159,28 +215,35 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="批量打包已审校的朝代扩展包草稿")
     ap.add_argument("--self-test", action="store_true", help="运行离线自测")
+    ap.add_argument("--drafts-root", type=Path, default=DRAFTS_ROOT, help="草稿根目录")
+    ap.add_argument("--packs-root", type=Path, default=PACKS_ROOT, help="扩展包输出根目录")
+    ap.add_argument("--emit-catalog", type=Path, help="同时生成远端目录 packs-catalog.json")
+    ap.add_argument("--base-url", default="https://github.com/kexuejin/yuji/releases/latest/download/packs",
+                    help="生成 packs-catalog.json 时的基地址前缀")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
 
-    drafts = sorted(DRAFTS_ROOT.glob("*/draft.json"))
-    if not drafts:
-        print(f"未在 {DRAFTS_ROOT} 找到任何草稿，请先运行 generate_pack_draft.py")
-        return 0
-
-    lore_indexes = build_lore_indexes(load_lore())
+    drafts = sorted(args.drafts_root.glob("*/draft.json"))
     built: list[str] = []
     failed = 0
-    for df in drafts:
-        ok, msg = build_one(df, PACKS_ROOT, lore_indexes)
-        print(msg)
-        if ok:
-            built.append(json.loads(df.read_text(encoding="utf-8"))["id"])
-        else:
-            failed += 1
-    if built:
-        update_index(PACKS_ROOT, built)
-        print(f"已更新 {PACKS_ROOT / 'index.json'}（新增/更新 {len(built)} 个包）")
+    if not drafts:
+        print(f"未在 {args.drafts_root} 找到新草稿")
+    else:
+        lore_indexes = build_lore_indexes(load_lore())
+        for df in drafts:
+            ok, msg = build_one(df, args.packs_root, lore_indexes)
+            print(msg)
+            if ok:
+                built.append(json.loads(df.read_text(encoding="utf-8"))["id"])
+            else:
+                failed += 1
+        if built:
+            update_index(args.packs_root, built)
+            print(f"已更新 {args.packs_root / 'index.json'}（新增/更新 {len(built)} 个包）")
+    if args.emit_catalog:
+        cat = emit_catalog(args.packs_root, args.emit_catalog, args.base_url)
+        print(f"✓ 已生成远端目录 {args.emit_catalog}（共 {len(cat['packs'])} 个包）")
     return 1 if failed else 0
 
 

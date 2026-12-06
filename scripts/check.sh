@@ -17,6 +17,9 @@ python3 tools/build-data/verify_packs.py --self-test
 python3 tools/build-data/verify_packs.py
 python3 tools/build-data/build_packs.py --self-test
 python3 tools/build-data/build_xihan_pack.py --check
+python3 tools/build-data/build_tang_shi_pack.py --check
+python3 tools/build-data/build_tang_dao_pack.py --check
+python3 tools/build-data/test_pack_pipeline.py
 
 echo "== android build =="
 ./gradlew :androidApp:assembleDebug --console=plain

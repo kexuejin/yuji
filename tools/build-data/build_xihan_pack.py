@@ -149,6 +149,7 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "大将军",
         "labelEn": "Emperor / Grand General",
+        "anchorEventId": "own_xh_henan_127bce",
         "noteZh": "卫青从平阳府骑奴成长为汉军统帅，七战七捷收复河套，是汉武帝对匈战略的核心执行者。",
     },
     {
@@ -160,6 +161,7 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "太史令",
         "labelEn": "Emperor / Grand Historian",
+        "anchorEventId": "xihan:-91b",
         "noteZh": "司马迁因替李陵辩护获罪受宫刑，忍辱完成《史记》，为后世留下最鲜活的西汉人物群像。",
     },
     {
@@ -171,6 +173,7 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "冠军侯",
         "labelEn": "Emperor / Champion Marquess",
+        "anchorEventId": "own_xh_hexi_121bce",
         "noteZh": "霍去病十八岁从军、二十二岁封狼居胥，汉武帝为他专设冠军侯，是西汉骑兵长途奔袭的极致代表。",
     },
     {
@@ -182,6 +185,9 @@ RELATIONS = [
         "type": "KIN",
         "labelZh": "舅甥同袍",
         "labelEn": "Uncle / Nephew in Arms",
+        "fromYear": -123,
+        "toYear": -117,
+        "anchorEventId": "own_xh_mobei_119bce",
         "noteZh": "卫青是霍去病舅父，二人同出平阳府、同掌汉军主力，漠北之战分道出塞，合围单于与左贤王。",
     },
     {
@@ -193,8 +199,10 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "凿空使臣",
         "labelEn": "Emperor / Envoy to the West",
+        "anchorEventId": "own_xh_zhangqian_138bce",
         "noteZh": "张骞两度出使西域，虽未达成联合大月氏夹击匈奴的初衷，却为汉朝带回中亚诸国情报并打通丝路。",
-    },    {
+    },
+    {
         "id": "pack_xh_jd_zyf",
         "fromKey": "own_xihan_pe_jingdi",
         "fromZh": "汉景帝",
@@ -203,6 +211,9 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "平乱统帅",
         "labelEn": "Emperor / Commander",
+        "fromYear": -157,
+        "toYear": -143,
+        "anchorEventId": "own_xh_qiguo_154bce",
         "noteZh": "七国之乱时景帝起用周亚夫为太尉；周亚夫坚壁昌邑、断叛军粮道，三月平定吴楚。",
     },
     {
@@ -247,6 +258,7 @@ RELATIONS = [
         "type": "MONARCH",
         "labelZh": "飞将军",
         "labelEn": "Emperor / General",
+        "anchorEventId": "own_xh_mayi_133bce",
         "noteZh": "李广历仕三朝却终身未侯；漠北之战任前将军，因失道误期自刎，武帝朝边将命运的写照。",
     },
     {
@@ -258,7 +270,41 @@ RELATIONS = [
         "type": "KIN",
         "labelZh": "尚主",
         "labelEn": "Marriage",
+        "anchorEventId": "own_xh_henan_127bce",
         "noteZh": "卫青原为平阳侯府骑奴，后以大将军功尚平阳公主，是西汉寒微崛起与皇室联姻的合流。",
+    },
+]
+
+THEMES = [
+    {
+        "id": "own_xihan_theme_hexi",
+        "titleZh": "经略河西走廊",
+        "titleEn": "Opening the Hexi Corridor",
+        "subtitleZh": "张骞凿空、卫霍北击与河西四郡设立，打通东西陆路大动脉。",
+        "dynastyKey": "xihan",
+        "yearFrom": -138,
+        "yearTo": -111,
+        "personKeys": ["hanwudi", "zhangqian", "weiqing", "huoqubing"],
+        "eventIds": ["own_xh_zhangqian_138bce", "own_xh_hexi_121bce", "own_xh_mobei_119bce"],
+        "cityModerns": ["西安", "武威", "张掖", "酒泉", "敦煌"],
+    },
+    {
+        "id": "own_xihan_theme_court",
+        "titleZh": "七国平定与盛汉朝堂",
+        "titleEn": "Seven Kingdoms & Han Court",
+        "subtitleZh": "从汉景帝平定七国到武帝独尊儒术、司马迁著《史记》的文武气象。",
+        "dynastyKey": "xihan",
+        "yearFrom": -154,
+        "yearTo": -91,
+        "personKeys": [
+            "own_xihan_pe_jingdi",
+            "own_xihan_pe_zhouyafu",
+            "hanwudi",
+            "simaqian",
+            "own_xihan_pe_dongzhongshu",
+        ],
+        "eventIds": ["own_xh_qiguo_154bce", "xihan:-91b"],
+        "cityModerns": ["西安"],
     },
 ]
 
@@ -401,38 +447,50 @@ def generate(packs_root: Path) -> dict[str, bytes]:
 
     outputs: dict[str, bytes] = {}
     files = []
-    for stem, data in (
-        ("events", EVENTS),
-        ("relations", RELATIONS),
-        ("resources", RESOURCES),
-        ("world_sync", WORLD_SYNC),
-        ("persons", PERSONS),
+    for stem, dim_name, data in (
+        ("events", "EVENTS", EVENTS),
+        ("relations", "RELATIONS", RELATIONS),
+        ("resources", "RESOURCES", RESOURCES),
+        ("world_sync", "WORLD_SYNC", WORLD_SYNC),
+        ("persons", "PERSONS", PERSONS),
+        ("themes", "THEMES", THEMES),
     ):
-        blob = _gz_bytes(data)
+        blob, raw_len = _gz_pair(data)
         path = pack_dir / f"{stem}.json.gz"
         path.write_bytes(blob)
         outputs[f"{PACK_ID}/{path.name}"] = blob
         files.append({
             "path": path.name,
+            "dimension": dim_name,
             "sha256": hashlib.sha256(blob).hexdigest(),
             "bytes": len(blob),
+            "uncompressedBytes": raw_len,
         })
 
     manifest = {
+        "protocolVersion": 1,
         "id": PACK_ID,
         "version": 1,
+        "versionName": "1.0.0",
+        "title": "西汉·武帝雄图详包",
+        "summary": "涵盖平定七国、张骞凿空、卫霍北伐与汉武朝廷核心人物关系网络。",
+        "description": "以《史记》《汉书》为据，补充汉景帝至汉武帝时期的关键人物画像、北伐与出使事件、君臣/亲属关系网、河西走廊专题脉络与延伸典故。",
+        "author": "禹迹社区",
+        "updatedAt": "2026-12-06",
         "kind": "CONTENT",
         "scope": {
             "dynasties": ["xihan"],
             "from": -202,
             "to": 8,
-            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS"],
+            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS", "THEMES"],
+            "optionalDimensions": ["THEMES"],
         },
+        "source": "own",
         "license": "GPL-3.0",
         "priority": 20,
         "merge": "OVERLAY",
         "reviewedBy": "yuji-author",
-        "requiresBaseSchema": 4,
+        "requiresBaseSchema": 5,
         "files": files,
     }
     manifest_text = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
@@ -460,9 +518,13 @@ def generate(packs_root: Path) -> dict[str, bytes]:
     return outputs
 
 
-def _gz_bytes(data: object) -> bytes:
+def _gz_pair(data: object) -> tuple[bytes, int]:
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return gzip.compress(raw, mtime=0)
+    return gzip.compress(raw, mtime=0), len(raw)
+
+
+def _gz_bytes(data: object) -> bytes:
+    return _gz_pair(data)[0]
 
 
 def main() -> int:

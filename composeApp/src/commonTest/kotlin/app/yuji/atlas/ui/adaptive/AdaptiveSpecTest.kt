@@ -63,4 +63,26 @@ class AdaptiveSpecTest {
         // 1280×700 的横屏平板：高度 700dp ≥ 480dp，竖向还够排三栏
         assertFalse(AdaptiveSpec.isSinglePane(wide, mid))
     }
+
+    @Test
+    fun `折叠屏与平板打开探索栏时主地图占比达标`() {
+        // 折叠屏展开 600dp（Medium）：探索栏收窄到 268dp，且与左列表互斥折叠（listCollapsed=true，无窄条占位）
+        assertTrue(AdaptiveSpec.explorePaneWidth(medium) < AdaptiveSpec.explorePaneWidth(wide))
+        val foldableRatio = AdaptiveSpec.mapRemainingRatio(
+            totalWidthDp = 600f,
+            widthClass = medium,
+            listCollapsed = true,
+            exploreOpen = true,
+        )
+        assertTrue(foldableRatio >= 0.40f, "折叠屏 600dp 占比应 ≥ 40%: $foldableRatio")
+
+        // 1024dp 平板打开探索栏（左列表互斥折叠）：主地图应占 ≥ 55%
+        val tabletRatio = AdaptiveSpec.mapRemainingRatio(
+            totalWidthDp = 1024f,
+            widthClass = wide,
+            listCollapsed = true,
+            exploreOpen = true,
+        )
+        assertTrue(tabletRatio >= 0.55f, "平板 1024dp 主地图占比应 ≥ 55%: $tabletRatio")
+    }
 }

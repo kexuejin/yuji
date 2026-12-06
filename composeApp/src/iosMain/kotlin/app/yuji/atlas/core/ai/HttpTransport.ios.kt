@@ -2,6 +2,8 @@ package app.yuji.atlas.core.ai
 
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSData
 import platform.Foundation.NSHTTPURLResponse
@@ -16,6 +18,7 @@ import platform.Foundation.dataUsingEncoding
 import platform.Foundation.setHTTPBody
 import platform.Foundation.setHTTPMethod
 import platform.Foundation.setValue
+import platform.posix.memcpy
 import kotlin.coroutines.resume
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
@@ -25,6 +28,47 @@ private class IosHttpTransport : HttpTransport {
         headers: Map<String, String>,
         timeoutMs: Long,
     ): HttpResponse = execute("GET", url, headers, body = null, timeoutMs = timeoutMs)
+
+    override suspend fun getBytes(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMs: Long,
+    ): BinaryHttpResponse = suspendCancellableCoroutine { cont ->
+        val nsUrl = NSURL.URLWithString(url)
+        if (nsUrl == null) {
+            cont.resume(BinaryHttpResponse(0, error = "无效的 URL：$url"))
+            return@suspendCancellableCoroutine
+        }
+        val req = NSMutableURLRequest.requestWithURL(nsUrl).apply {
+            setHTTPMethod("GET")
+            setTimeoutInterval((timeoutMs / 1000.0).coerceAtLeast(1.0))
+            setValue("application/octet-stream, application/json, */*", forHTTPHeaderField = "Accept")
+            headers.forEach { (k, v) -> setValue(v, forHTTPHeaderField = k) }
+        }
+        val task = NSURLSession.sharedSession.dataTaskWithRequest(req) { data: NSData?, resp, err ->
+            if (!cont.isActive) return@dataTaskWithRequest
+            if (err != null) {
+                cont.resume(BinaryHttpResponse(0, error = err.localizedDescription))
+                return@dataTaskWithRequest
+            }
+            val code = (resp as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+            if (code !in 200..299) {
+                cont.resume(BinaryHttpResponse(code, error = "HTTP $code"))
+                return@dataTaskWithRequest
+            }
+            val size = data?.length?.toInt() ?: 0
+            val out = if (data != null && size > 0) {
+                ByteArray(size).apply {
+                    usePinned { pinned -> memcpy(pinned.addressOf(0), data.bytes, data.length) }
+                }
+            } else {
+                ByteArray(0)
+            }
+            cont.resume(BinaryHttpResponse(code, bytes = out))
+        }
+        cont.invokeOnCancellation { task.cancel() }
+        task.resume()
+    }
 
     override suspend fun postJson(
         url: String,

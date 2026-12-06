@@ -13,11 +13,15 @@ class PackStoreTest {
         kind: String = "CONTENT",
         merge: String = "OVERLAY",
         priority: Int = 20,
-    ): String = """
+        reviewedBy: String? = null,
+    ): String {
+        val rev = if (reviewedBy != null) ""","reviewedBy":"$reviewedBy"""" else ""
+        return """
         {"id":"$id","version":1,"kind":"$kind",
          "scope":{"dynasties":["tang"],"from":618,"to":907,"dimensions":["EVENTS"]},
-         "license":"GPL-3.0","priority":$priority,"merge":"$merge","files":[]}
+         "license":"GPL-3.0","priority":$priority,"merge":"$merge"$rev,"files":[]}
     """.trimIndent()
+    }
 
     private fun store(
         packs: Map<String, String>,
@@ -58,7 +62,7 @@ class PackStoreTest {
     fun `高优先级包被选中`() = runTest {
         val result = store(
             mapOf(
-                "tang-detail" to manifest(),
+                "tang-detail" to manifest(merge = "OVERRIDE", reviewedBy = "alice"),
                 "tang-errata" to manifest(id = "tang-errata", merge = "OVERLAY", priority = 10),
             ),
             index = """{"schemaVersion":1,"packs":[
@@ -81,12 +85,21 @@ class PackStoreTest {
     }
 
     @Test
-    fun `未知字段必须被拒而不是静默忽略`() = runTest {
-        val bad = """{"id":"tang-detail","version":1,"kind":"CONTENT",
-             "scope":{"dynasties":["tang"],"from":618,"to":907,"dimensions":["EVENTS"]},
-             "license":"GPL-3.0","priority":20,"merge":"OVERLAY","mystery":1}"""
-        val result = store(mapOf("tang-detail" to bad)).load()
-        assertTrue(result.packs.isEmpty())
-        assertEquals(1, result.rejected.size)
+    fun `新增可选字段向前兼容且未知必选维度必须被拒`() = runTest {
+        val additive = """{"protocolVersion":1,"id":"tang-detail","version":1,"kind":"CONTENT",
+             "scope":{"dynasties":["tang"],"from":618,"to":907,"dimensions":["EVENTS","FUTURE_OPT"],
+             "optionalDimensions":["FUTURE_OPT"]},
+             "license":"GPL-3.0","priority":20,"merge":"OVERLAY","futureField":1}"""
+        val ok = store(mapOf("tang-detail" to additive)).load()
+        assertEquals(1, ok.packs.size, "小版本新增字段及 optionalDimensions 内的未知维度应平滑降级")
+        assertTrue(ok.rejected.isEmpty())
+
+        val requiredUnknown = """{"protocolVersion":1,"id":"tang-detail","version":1,"kind":"CONTENT",
+             "scope":{"dynasties":["tang"],"from":618,"to":907,"dimensions":["EVENTS","FUTURE_REQ"]},
+             "license":"GPL-3.0","priority":20,"merge":"OVERLAY"}"""
+        val rej = store(mapOf("tang-detail" to requiredUnknown)).load()
+        assertTrue(rej.packs.isEmpty())
+        assertEquals(1, rej.rejected.size)
+        assertTrue(rej.rejected.single().reasons.any { "未识别的必选维度" in it })
     }
 }

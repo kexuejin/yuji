@@ -26,7 +26,7 @@ class XihanPackTest {
         val load = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         assertTrue(load.rejected.isEmpty(), "示范包不应被拒：${load.rejected}")
         val pack = load.packs.single { it.id == "xihan-wudi" }
-        assertEquals(4, pack.requiresBaseSchema, "包必须声明当前 base schema（v0.4 = 4）")
+        assertEquals(5, pack.requiresBaseSchema, "包必须声明当前 base schema（Pack Protocol v1 = 5）")
 
         val persons = PackContent(repo.assets).persons(pack)
         assertEquals(5, persons.size, "示范包声明 5 位 base 人物表里没有的西汉人物")

@@ -2,20 +2,27 @@ package app.yuji.atlas.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.async
+import app.yuji.atlas.core.pack.InstallResult
 import app.yuji.atlas.core.pack.PackContent
 import app.yuji.atlas.core.pack.PackEvents
+import app.yuji.atlas.core.pack.PackInstaller
 import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackLoadResult
 import app.yuji.atlas.core.pack.PackPersons
+import app.yuji.atlas.core.pack.PackStorage
 import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.core.pack.PackRejection
+import app.yuji.atlas.core.pack.RemotePackEntry
 import app.yuji.atlas.core.pack.TranslationLoad
 import app.yuji.atlas.core.pack.TranslationPackReader
+import app.yuji.atlas.core.pack.platformPackStorage
 import app.yuji.atlas.ui.text.LocaleResolver
 import app.yuji.atlas.ui.text.TranslationOverlay
 import app.yuji.atlas.ui.text.systemLocaleTag
@@ -50,47 +57,93 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     var packs: PackLoadResult? by mutableStateOf(null)
         private set
 
-    suspend fun loadPacks() {
-        val result = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
-        packs = result
-        val enabledPacks = result.packs.filter { it.id !in disabledPackIds }
-        val content = PackContent(repo.assets)
-        val contentPacks = enabledPacks.filter { it.kind == PackKind.CONTENT }
-        val entries = contentPacks
-            .map { pack -> PackEvents(pack, runCatching { content.events(pack) }.getOrDefault(emptyList())) }
-        repo.installPackEvents(entries)
-        // v0.4：PERSONS 维度——包声明的人物并进 personIndex，卸包/禁用后由空列表整体回退。
-        val personEntries = contentPacks.map { pack ->
-            PackPersons(pack, runCatching { content.persons(pack) }.getOrDefault(emptyList()))
-        }
-        repo.installPackPersons(personEntries)
-        val overlays = contentPacks.map { pack ->
-            val hintScopes = pack.scope.dynasties.ifEmpty { listOf("*") }
-            val hintsMap = if (pack.guideHints.isEmpty()) emptyMap() else hintScopes.associateWith { pack.guideHints }
-            app.yuji.atlas.data.NarrativeOverlay(
-                relations = runCatching { content.relations(pack) }.getOrDefault(emptyList()),
-                resources = runCatching { content.resources(pack) }.getOrDefault(emptyList()),
-                worldSync = runCatching { content.worldSync(pack) }.getOrDefault(emptyList()),
-                arcs = runCatching { content.arcs(pack) }.getOrDefault(emptyList()),
-                guideHints = hintsMap,
-                mergeMode = pack.merge,
-                priority = pack.priority,
-            )
-        }
-        app.yuji.atlas.data.NarrativeIndex.installPackOverlays(overlays)
+    /** 每次装包/换包/启停后递增，触发首屏与平板地图在同一年份下自动重绘。 */
+    var packRevision: Int by mutableIntStateOf(0)
+        private set
 
-        // 语言包：同一份资产链、同一套清单校验；装载失败要变成可见的拒绝原因。
-        val reader = TranslationPackReader(repo.assets)
-        val translations = mutableMapOf<String, String>()
-        val translationRejects = mutableListOf<PackRejection>()
-        for (pack in enabledPacks.filter { it.kind == PackKind.TRANSLATION }) {
-            when (val load = reader.load(pack)) {
-                is TranslationLoad.Ok -> translations.putAll(load.entries)
-                is TranslationLoad.Rejected -> translationRejects += PackRejection(pack.id, listOf(load.reason))
+    suspend fun loadPacks() {
+        val disabledSnapshot = disabledPackIds
+        // 全部磁盘 IO、Gzip 解压与 JSON 反序列化移至后台线程并发执行，避免阻塞首帧主线程
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val result = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
+            val enabledPacks = result.packs.filter { it.id !in disabledSnapshot }
+            val content = PackContent(repo.assets)
+            val contentPacks = enabledPacks.filter { it.kind == PackKind.CONTENT }
+            val geoCandidates = enabledPacks.filter { it.kind == PackKind.GEOMETRY }
+            val transCandidates = enabledPacks.filter { it.kind == PackKind.TRANSLATION }
+
+            kotlinx.coroutines.coroutineScope {
+                val contentJobs = contentPacks.map { pack ->
+                    async {
+                        val eventsJob = async { runCatching { content.events(pack) }.getOrDefault(emptyList()) }
+                        val personsJob = async { runCatching { content.persons(pack) }.getOrDefault(emptyList()) }
+                        val relationsJob = async { runCatching { content.relations(pack) }.getOrDefault(emptyList()) }
+                        val resourcesJob = async { runCatching { content.resources(pack) }.getOrDefault(emptyList()) }
+                        val worldSyncJob = async { runCatching { content.worldSync(pack) }.getOrDefault(emptyList()) }
+                        val arcsJob = async { runCatching { content.arcs(pack) }.getOrDefault(emptyList()) }
+                        val themesJob = async { runCatching { content.themes(pack) }.getOrDefault(emptyList()) }
+
+                        val hintScopes = pack.scope.dynasties.ifEmpty { listOf("*") }
+                        val hintsMap = if (pack.guideHints.isEmpty()) emptyMap() else hintScopes.associateWith { pack.guideHints }
+                        Triple(
+                            PackEvents(pack, eventsJob.await()),
+                            PackPersons(pack, personsJob.await()),
+                            app.yuji.atlas.data.NarrativeOverlay(
+                                relations = relationsJob.await(),
+                                resources = resourcesJob.await(),
+                                worldSync = worldSyncJob.await(),
+                                arcs = arcsJob.await(),
+                                themes = themesJob.await(),
+                                guideHints = hintsMap,
+                                mergeMode = pack.merge,
+                                priority = pack.priority,
+                            ),
+                        )
+                    }
+                }
+                val geoJobs = geoCandidates.map { pack ->
+                    async {
+                        val slices = runCatching { content.geometry(pack) }.getOrDefault(emptyList())
+                        if (slices.isEmpty()) null else pack to slices
+                    }
+                }
+                val transJob = async {
+                    val reader = TranslationPackReader(repo.assets)
+                    val translations = mutableMapOf<String, String>()
+                    val rejects = mutableListOf<PackRejection>()
+                    for (pack in transCandidates) {
+                        when (val load = reader.load(pack)) {
+                            is TranslationLoad.Ok -> translations.putAll(load.entries)
+                            is TranslationLoad.Rejected -> rejects += PackRejection(pack.id, listOf(load.reason))
+                        }
+                    }
+                    translations to rejects
+                }
+                val contentTriples = contentJobs.map { it.await() }
+                val geometryPacks = geoJobs.mapNotNull { it.await() }
+                val (translations, translationRejects) = transJob.await()
+                PackLoadBundle(
+                    result = if (translationRejects.isNotEmpty()) {
+                        result.copy(rejected = result.rejected + translationRejects)
+                    } else {
+                        result
+                    },
+                    events = contentTriples.map { it.first },
+                    persons = contentTriples.map { it.second },
+                    overlays = contentTriples.map { it.third },
+                    geometries = geometryPacks,
+                    translations = translations,
+                )
             }
         }
-        TranslationOverlay.install(translations)
-        if (translationRejects.isNotEmpty()) packs = result.copy(rejected = result.rejected + translationRejects)
+
+        packs = loaded.result
+        repo.installPackEvents(loaded.events)
+        repo.installPackPersons(loaded.persons)
+        app.yuji.atlas.data.NarrativeIndex.installPackOverlays(loaded.overlays)
+        repo.installPackGeometries(loaded.geometries)
+        TranslationOverlay.install(loaded.translations)
+        packRevision++
     }
 
     /** 语言包实际覆盖的界面条目数（设置页展示用）。 */
@@ -260,6 +313,92 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         app.yuji.atlas.data.Preferences.putString("packs.disabled", disabledPackIds.sorted().joinToString(","))
     }
 
+    var packCatalogUrl: String by mutableStateOf(
+        app.yuji.atlas.data.Preferences.getString(PACK_CATALOG_URL_KEY)
+            ?.takeIf { it.isNotBlank() }
+            ?: PackInstaller.DEFAULT_CATALOG_URL,
+    )
+        private set
+
+    var remoteCatalog: List<RemotePackEntry> by mutableStateOf(emptyList())
+        private set
+
+    var packOpMessage: String? by mutableStateOf(null)
+        private set
+
+    var packOpBusy: Boolean by mutableStateOf(false)
+        private set
+
+    private val packStorage: PackStorage by lazy { platformPackStorage() }
+    private val packInstaller: PackInstaller by lazy {
+        PackInstaller(app.yuji.atlas.core.ai.platformHttpTransport(), packStorage)
+    }
+
+    fun updatePackCatalogUrl(url: String) {
+        val cleaned = url.trim().ifEmpty { PackInstaller.DEFAULT_CATALOG_URL }
+        packCatalogUrl = cleaned
+        app.yuji.atlas.data.Preferences.putString(PACK_CATALOG_URL_KEY, cleaned)
+    }
+
+    suspend fun checkPackUpdates(catalogUrl: String = packCatalogUrl) {
+        updatePackCatalogUrl(catalogUrl)
+        packOpBusy = true
+        packOpMessage = text("正在检查在线包源…")
+        try {
+            packInstaller.fetchCatalog(packCatalogUrl).fold(
+                onSuccess = { cat ->
+                    remoteCatalog = cat.packs
+                    packOpMessage = if (cat.packs.isEmpty()) {
+                        text("在线包源暂无可用扩展包")
+                    } else {
+                        "${text("已获取在线包清单")}：${cat.packs.size}"
+                    }
+                },
+                onFailure = { err ->
+                    packOpMessage = "${text("检查更新失败")}：${err.message ?: text("网络异常")}"
+                },
+            )
+        } finally {
+            packOpBusy = false
+        }
+    }
+
+    suspend fun installRemotePack(entry: RemotePackEntry) {
+        packOpBusy = true
+        try {
+            when (val res = packInstaller.install(entry, AtlasRepository.BASE_SCHEMA_VERSION) { packOpMessage = it }) {
+                is InstallResult.Installed -> {
+                    loadPacks()
+                    repo.clearSnapshotCache()
+                    packOpMessage = "${text("已安装并校验")}：${res.manifest.id} v${res.manifest.version}"
+                }
+                is InstallResult.Failed -> {
+                    packOpMessage = "${text("安装失败")}：${res.reason}"
+                }
+            }
+        } finally {
+            packOpBusy = false
+        }
+    }
+
+    suspend fun uninstallExternalPack(packId: String) {
+        packOpBusy = true
+        try {
+            packStorage.removeInstalled(packId).fold(
+                onSuccess = {
+                    loadPacks()
+                    repo.clearSnapshotCache()
+                    packOpMessage = "${text("已卸载外部更新")}：$packId"
+                },
+                onFailure = { err ->
+                    packOpMessage = "${text("卸载失败")}：${err.message ?: packId}"
+                },
+            )
+        } finally {
+            packOpBusy = false
+        }
+    }
+
     // 交互 S4：深链多站点时的诚实提示（只显示首站，不谎称恢复整条行迹）
     var deepLinkNotice: String? by mutableStateOf(null)
 
@@ -310,6 +449,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
 
     private companion object {
         const val LOCALE_KEY = "ui.locale"
+        const val PACK_CATALOG_URL_KEY = "packs.catalog.url"
         const val AI_PROFILE_KEY = "ai.profile.v1"
         const val AI_PROFILES_KEY = "ai.profiles.v1"
         const val AI_ACTIVE_PROFILE_KEY = "ai.profile.active"
@@ -737,16 +877,23 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     var hydro: List<GeoFeature> by mutableStateOf(emptyList())
     var corridors: List<GeoFeature> by mutableStateOf(emptyList())
 
-    /** 批次3：加载增强图层（幂等；失败留空，地图退化为只有疆域也不崩）。 */
+    /** 批次3：并发加载增强图层（幂等；失败留空，地图退化为只有疆域也不崩）。 */
     suspend fun loadExtraLayers() {
-        if (hydro.isEmpty()) {
-            val rivers = repo.loadLayer("rivers").getOrNull().orEmpty()
-            val lakes = repo.loadLayer("lakes").getOrNull().orEmpty()
-            hydro = rivers + lakes
+        val needHydro = hydro.isEmpty()
+        val needCorridors = corridors.isEmpty()
+        if (!needHydro && !needCorridors) return
+        val (loadedHydro, loadedCorridors) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.coroutineScope {
+                val riversJob = if (needHydro) async { repo.loadLayer("rivers").getOrNull().orEmpty() } else null
+                val lakesJob = if (needHydro) async { repo.loadLayer("lakes").getOrNull().orEmpty() } else null
+                val corridorsJob = if (needCorridors) async { repo.loadLayer("corridors").getOrNull().orEmpty() } else null
+                val nextHydro = if (needHydro) (riversJob?.await().orEmpty() + lakesJob?.await().orEmpty()) else null
+                val nextCorridors = if (needCorridors) corridorsJob?.await().orEmpty() else null
+                nextHydro to nextCorridors
+            }
         }
-        if (corridors.isEmpty()) {
-            corridors = repo.loadLayer("corridors").getOrNull().orEmpty()
-        }
+        if (loadedHydro != null) hydro = loadedHydro
+        if (loadedCorridors != null) corridors = loadedCorridors
     }
 
     // UX H0-b：引导是否已展示提升到 AppState，切页签（MapScreen 退出组合）后不重弹
@@ -1067,6 +1214,15 @@ internal fun resolvePlaceTarget(repo: AtlasRepository, place: String): String {
         else -> place
     }
 }
+
+private data class PackLoadBundle(
+    val result: PackLoadResult,
+    val events: List<PackEvents>,
+    val persons: List<PackPersons>,
+    val overlays: List<app.yuji.atlas.data.NarrativeOverlay>,
+    val geometries: List<Pair<app.yuji.atlas.core.pack.PackManifest, List<app.yuji.atlas.core.pack.PackGeometrySlice>>>,
+    val translations: Map<String, String>,
+)
 
 @Composable
 fun rememberAppState(repo: AtlasRepository, speaker: Speaker = NoSpeaker): AppState {

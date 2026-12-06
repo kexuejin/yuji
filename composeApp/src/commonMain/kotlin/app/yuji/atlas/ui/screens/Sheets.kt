@@ -286,6 +286,12 @@ fun CitySheet(state: AppState, modern: String, expanded: Boolean = false) {
                     events.forEach { ev -> CityEventRow(state, ev) }
                 }
             }
+            app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+                state = state,
+                initialFocus = app.yuji.atlas.engine.GraphFocus.Place(modern),
+                onPersonOpen = { state.openPerson(it) },
+                onEventOpen = { openGraphEvent(state, it) },
+            )
         }
     } else {
         // 手机抽屉：整页可滚。真机加进历代归属后，原来的固定 Column 把「三国」那一行
@@ -297,6 +303,14 @@ fun CitySheet(state: AppState, modern: String, expanded: Boolean = false) {
             if (events.isNotEmpty()) {
                 item { CityEventsHeader() }
                 items(events, key = { it.id }) { ev -> CityEventRow(state, ev) }
+            }
+            item {
+                app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+                    state = state,
+                    initialFocus = app.yuji.atlas.engine.GraphFocus.Place(modern),
+                    onPersonOpen = { state.openPerson(it) },
+                    onEventOpen = { openGraphEvent(state, it) },
+                )
             }
         }
     }
@@ -699,17 +713,13 @@ fun PersonSheet(
                 if (profile.descZh.isNotBlank()) {
                     Text(state.text(profile.descZh), style = bookProseStyle(MaterialTheme.typography.bodyMedium))
                 }
-                // M8（WP-24）：微型人物关系图与延伸书影音（离线/无 Key 全可用）
-                val rels = remember(profile.key) { app.yuji.atlas.data.NarrativeIndex.relationsForPerson(profile.key, profile.zh) }
-                if (rels.isNotEmpty()) {
-                    app.yuji.atlas.ui.components.RelationGraphCard(
-                        state = state,
-                        centerKey = profile.key,
-                        centerZh = profile.zh,
-                        relations = rels,
-                        onPersonClick = { targetKey -> state.openPerson(targetKey) },
-                    )
-                }
+                // M8（WP-24）→ v2.1 多视角关系图谱与延伸书影音（离线/无 Key 全可用；显式+共现融合）
+                app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+                    state = state,
+                    initialFocus = app.yuji.atlas.engine.GraphFocus.Person(profile.key),
+                    onPersonOpen = { targetKey -> state.openPerson(targetKey) },
+                    onEventOpen = { openGraphEvent(state, it) },
+                )
                 val media = remember(profile.key, profile.dynastyKey) {
                     app.yuji.atlas.data.NarrativeIndex.resourcesFor(dynastyKey = profile.dynastyKey, personKey = profile.key)
                 }
@@ -821,19 +831,15 @@ fun PersonSheet(
             }
         }
 
-        // M8（WP-24）+ M7：有正式行迹的人物同样展示微型关系图、延伸书影音与 AI 导游入口
+        // M8（WP-24）→ v2.1 + M7：有正式行迹的人物同样展示多视角关系图谱、延伸书影音与 AI 导游入口
         val personProfile = remember(key) { state.repo.findPerson(key) }
         val personZh = personProfile?.zh ?: journey.shortZh.ifBlank { journey.titleZh }
-        val journeyRels = remember(key, personZh) { app.yuji.atlas.data.NarrativeIndex.relationsForPerson(key, personZh) }
-        if (journeyRels.isNotEmpty()) {
-            app.yuji.atlas.ui.components.RelationGraphCard(
-                state = state,
-                centerKey = key,
-                centerZh = personZh,
-                relations = journeyRels,
-                onPersonClick = { targetKey -> state.openPerson(targetKey) },
-            )
-        }
+        app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+            state = state,
+            initialFocus = app.yuji.atlas.engine.GraphFocus.Person(key),
+            onPersonOpen = { targetKey -> state.openPerson(targetKey) },
+            onEventOpen = { openGraphEvent(state, it) },
+        )
         val journeyMedia = remember(key, journey.dynastyKey) {
             app.yuji.atlas.data.NarrativeIndex.resourcesFor(dynastyKey = journey.dynastyKey, personKey = key)
         }
@@ -1052,13 +1058,27 @@ private fun MultiJourneyBody(
         // 图例横排：折带吃掉 517dp 后 body 只剩约 300dp，竖排 4 行图例（80dp）把
         // 「▶ 并看 / 上一站 / 下一站」挤出了首屏——并看的主操作不该要滑一下才看得到。
         // 人数多时横向可滚，不换行（换行等于把省下的高度又还回去）。
+        var showMultiGraph by remember { mutableStateOf(false) }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tracks.forEachIndexed { i, t -> MultiLegendDot(palette[i % palette.size], t.nameZh) }
             MultiLegendDot(app.yuji.atlas.ui.theme.AtlasColors.Gold, "同途交汇")
+            FilterChip(
+                selected = showMultiGraph,
+                onClick = { showMultiGraph = !showMultiGraph },
+                label = { Text(state.text("关系网"), style = MaterialTheme.typography.labelSmall) },
+            )
+        }
+        if (showMultiGraph) {
+            app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+                state = state,
+                initialFocus = app.yuji.atlas.engine.GraphFocus.Persons(state.multiPersons),
+                onPersonOpen = { state.openPerson(it) },
+                onEventOpen = { openGraphEvent(state, it) },
+            )
         }
 
         // 与单人播放器完全独立的一处定时器；openSheet 会停播，两个抽屉不会同时推进年份。
@@ -1338,11 +1358,22 @@ private fun StoryStopRow(
     )
 }
 
+private fun openGraphEvent(state: AppState, evId: String) {
+    state.repo.findEventById(evId)?.let { ev ->
+        state.timeline.seek(ev.year)
+        state.openSheet(Sheet.Event(ev.id))
+    }
+}
+
 /** 事件详情抽屉。 */
 @Composable
 fun EventSheet(state: AppState, id: String) {
-    val ev = state.repo.bundleForMeta().lore.events.firstOrNull { it.id == id }
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    val ev = state.repo.findEventById(id)
+        ?: state.repo.bundleForMeta().lore.events.firstOrNull { it.id == id }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (ev == null) Text(state.text("事件不存在"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         else {
             // 批次 H12：原来直接印 "${ev.year}"，公元前的事件会显示成「-225」。
@@ -1402,6 +1433,12 @@ fun EventSheet(state: AppState, id: String) {
                     )
                 }) { Text(state.text("讲活这段")) }
             }
+            app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
+                state = state,
+                initialFocus = app.yuji.atlas.engine.GraphFocus.Event(ev.id),
+                onPersonOpen = { state.openPerson(it) },
+                onEventOpen = { openGraphEvent(state, it) },
+            )
         }
     }
 }

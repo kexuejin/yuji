@@ -10,10 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.data.NarrativeIndex
+import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.Selection
+import app.yuji.atlas.ui.Sheet
+import app.yuji.atlas.ui.components.InteractiveRelationGraphCard
 import app.yuji.atlas.ui.components.MediaResourcesCard
-import app.yuji.atlas.ui.components.RelationGraphCard
 import app.yuji.atlas.ui.components.RiseFallArcCard
 import app.yuji.atlas.ui.components.WorldSyncCapsule
 import app.yuji.atlas.ui.text.Text
@@ -151,43 +153,74 @@ private fun StoryWorkbenchTab(state: AppState, year: Int) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RelationsWorkbenchTab(state: AppState) {
     val rev = NarrativeIndex.revision
     val selectedPerson = (state.selection as? Selection.Person)?.key
-    var demoCenter by remember(selectedPerson) { mutableStateOf(selectedPerson ?: "weiqing") }
-    val circles = listOf("weiqing" to "西汉 · 卫青", "libai" to "盛唐 · 李白", "liubei" to "三国 · 刘备")
-    val centerZh = state.repo.findPerson(demoCenter)?.zh
-        ?: circles.firstOrNull { it.first == demoCenter }?.second?.substringAfter("· ")
-        ?: demoCenter
-    val rels = remember(demoCenter, centerZh, rev) { NarrativeIndex.relationsForPerson(demoCenter, centerZh) }
-    val media = remember(demoCenter, rev) { NarrativeIndex.resourcesFor(personKey = demoCenter) }
+    val curYear = state.timeline.year()
+    val snap = remember(curYear) { state.repo.snapshotCovering(curYear) }
+    val curDynastyKey = remember(snap?.caption, curYear) { inferDynastyKey(snap?.caption.orEmpty(), curYear) }
+    var activeFocus by remember(selectedPerson) {
+        mutableStateOf<GraphFocus>(GraphFocus.Person(selectedPerson ?: "weiqing"))
+    }
+    val selectedPersonKey = (activeFocus as? GraphFocus.Person)?.key
+    val loadedThemes = remember(rev) { NarrativeIndex.themes() }
+    val media = remember(selectedPersonKey, rev) {
+        selectedPersonKey?.let { NarrativeIndex.resourcesFor(personKey = it) }.orEmpty()
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            circles.forEach { (k, label) ->
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val basePresets = listOf(
+                Triple("weiqing", GraphFocus.Person("weiqing"), state.text("西汉 · 卫青")),
+                Triple("libai", GraphFocus.Person("libai"), state.text("盛唐 · 李白")),
+                Triple("liubei", GraphFocus.Person("liubei"), state.text("三国 · 刘备")),
+                Triple("place:changan", GraphFocus.Place("长安"), "${state.text("城池")} · 长安"),
+                Triple("era:now", GraphFocus.Era(curDynastyKey, curYear), state.text("当前时代")),
+            )
+            val themePresets = loadedThemes.mapNotNull { t ->
+                val focus = when {
+                    t.personKeys.size >= 2 -> GraphFocus.Persons(t.personKeys, t.titleZh)
+                    t.eventIds.isNotEmpty() -> GraphFocus.Event(t.eventIds.first())
+                    t.cityModerns.isNotEmpty() -> GraphFocus.Place(t.cityModerns.first())
+                    else -> null
+                } ?: return@mapNotNull null
+                Triple("theme:${t.id}", focus, t.titleZh)
+            }
+            (basePresets + themePresets).forEach { (_, focus, label) ->
+                val isSelected = when {
+                    focus is GraphFocus.Era && activeFocus is GraphFocus.Era -> true
+                    else -> activeFocus == focus
+                }
                 FilterChip(
-                    selected = demoCenter == k,
-                    onClick = { demoCenter = k },
+                    selected = isSelected,
+                    onClick = { activeFocus = focus },
                     label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                 )
             }
         }
-        if (rels.isNotEmpty()) {
-            RelationGraphCard(
-                state = state,
-                centerKey = demoCenter,
-                centerZh = centerZh,
-                relations = rels,
-                onPersonClick = { key ->
-                    demoCenter = key
-                    state.openPerson(key)
-                },
-            )
-        }
+        InteractiveRelationGraphCard(
+            state = state,
+            initialFocus = activeFocus,
+            onPersonOpen = { key ->
+                activeFocus = GraphFocus.Person(key)
+                state.openPerson(key)
+            },
+            onEventOpen = { evId ->
+                state.repo.findEventById(evId)?.let { ev ->
+                    state.timeline.seek(ev.year)
+                    state.openSheet(Sheet.Event(ev.id))
+                }
+            },
+        )
         if (media.isNotEmpty()) {
             MediaResourcesCard(state = state, resources = media)
         }

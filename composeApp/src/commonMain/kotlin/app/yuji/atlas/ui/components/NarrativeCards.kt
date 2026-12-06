@@ -1,24 +1,21 @@
 package app.yuji.atlas.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.core.ai.FollowUpIntent
 import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.data.NarrativeIndex
+import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.model.*
 import app.yuji.atlas.ui.AppState
+import app.yuji.atlas.ui.Sheet
 import app.yuji.atlas.ui.text.Text
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * M8（WP-24）：朝代兴衰四阶段卡片（离线可用）。
@@ -73,9 +70,8 @@ fun RiseFallArcCard(
 }
 
 /**
- * M8（WP-24）：微型人物关系图（1–2 跳，节点上限 8，离线可用，无硬编码色值）。
+ * M8（WP-24）→ v2.1 多视角交互式关系图谱入口（兼容旧签名，委托给 [InteractiveRelationGraphCard]）。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RelationGraphCard(
     state: AppState,
@@ -85,93 +81,18 @@ fun RelationGraphCard(
     onPersonClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (relations.isEmpty()) return
-    val nodes = remember(relations, centerKey) {
-        val map = linkedMapOf<String, String>()
-        map[centerKey] = centerZh
-        relations.forEach { r ->
-            if (r.fromKey !in map) map[r.fromKey] = r.fromZh
-            if (r.toKey !in map) map[r.toKey] = r.toZh
-        }
-        map.entries.take(8).map { it.key to it.value }
-    }
-    var focusedKey by remember(centerKey) { mutableStateOf(centerKey) }
-    val activeEdge = relations.firstOrNull {
-        (it.fromKey.equals(focusedKey, ignoreCase = true) || it.toKey.equals(focusedKey, ignoreCase = true))
-    } ?: relations.first()
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest
-
-    JacketFrame(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            JacketSectionTitle(state.text("人物关系网"), state.text("点击切换焦点"), horizontalPadding = 2.dp)
-
-            // 轻量星型连线预览（纯主题 token 绘线）
-            Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val rx = size.width * 0.36f
-                val ry = size.height * 0.36f
-                val outer = nodes.filterNot { it.first.equals(focusedKey, ignoreCase = true) }
-                outer.forEachIndexed { idx, _ ->
-                    val angle = (2.0 * PI * idx / outer.size.coerceAtLeast(1)) - PI / 2.0
-                    val nx = cx + (rx * cos(angle)).toFloat()
-                    val ny = cy + (ry * sin(angle)).toFloat()
-                    drawLine(outlineColor, Offset(cx, cy), Offset(nx, ny), strokeWidth = 2f)
-                    drawCircle(surfaceColor, radius = 14f, center = Offset(nx, ny))
-                    drawCircle(primaryColor, radius = 14f, center = Offset(nx, ny), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
-                }
-                drawCircle(primaryColor, radius = 20f, center = Offset(cx, cy))
+    InteractiveRelationGraphCard(
+        state = state,
+        initialFocus = GraphFocus.Person(centerKey),
+        onPersonOpen = onPersonClick,
+        onEventOpen = { evId ->
+            state.repo.findEventById(evId)?.let { ev ->
+                state.timeline.seek(ev.year)
+                state.openSheet(Sheet.Event(ev.id))
             }
-
-            // 节点芯片（保证 360dp 窄屏文字不重叠，且支持无障碍读屏）
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                nodes.forEach { (key, name) ->
-                    val isFocused = key.equals(focusedKey, ignoreCase = true)
-                    FilterChip(
-                        selected = isFocused,
-                        onClick = {
-                            if (isFocused && !key.equals(centerKey, ignoreCase = true)) {
-                                onPersonClick(key)
-                            } else {
-                                focusedKey = key
-                            }
-                        },
-                        label = { Text(name, style = MaterialTheme.typography.labelSmall) },
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "${activeEdge.fromZh} ↔ ${activeEdge.toZh} · ${activeEdge.labelZh}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (activeEdge.noteZh.isNotBlank()) {
-                        Text(
-                            state.text(activeEdge.noteZh),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        }
-    }
+        },
+        modifier = modifier,
+    )
 }
 
 /**

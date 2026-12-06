@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>禹迹 · 人物关系卡三方向原型对比</title>
+<style>
+  :root {
+    --paper: #EDE3CF;
+    --surface: #F5EEDC;
+    --surface-low: #FBF5E7;
+    --ink: #2A2622;
+    --ink-soft: #6B6155;
+    --ink-faint: #B5A88F;
+    --cinnabar: #A83B24;
+    --jade: #4A7C59;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "LXGW WenKai", "PingFang SC", "Noto Serif SC", system-ui, sans-serif;
+    background: var(--paper); color: var(--ink);
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1.5px solid var(--ink-faint);
+    padding: 12px 18px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  .brand { font-size: 16px; font-weight: 700; color: var(--cinnabar); }
+  .sub { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid var(--ink-faint); background: var(--surface-low); color: var(--ink-soft);
+    border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit;
+    font-weight: 600; transition: all .15s;
+  }
+  .tab.active { background: var(--cinnabar); color: #fff; border-color: var(--cinnabar); }
+
+  .summary-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    padding: 10px 18px; background: rgba(245,238,220,.7); border-bottom: 1px solid rgba(181,168,143,.6);
+  }
+  @media (max-width: 900px) { .summary-bar { grid-template-columns: 1fr; } }
+  .card-info {
+    background: var(--surface-low); border: 1px solid var(--ink-faint); border-radius: 7px;
+    padding: 8px 10px; cursor: pointer; transition: border-color .15s;
+  }
+  .card-info.active { border-color: var(--cinnabar); box-shadow: 0 0 0 2px rgba(168,59,36,.15); }
+  .card-info h3 { font-size: 13px; color: var(--cinnabar); margin-bottom: 3px; }
+  .card-info p { font-size: 11px; color: var(--ink-soft); line-height: 1.45; }
+
+  main { flex: 1; display: flex; padding: 12px 16px; gap: 12px; min-height: 760px; }
+  iframe {
+    width: 100%; height: 100%; min-height: 740px;
+    border: 1.5px solid var(--ink-faint); border-radius: 10px; background: #DDD2BC;
+  }
+  .grid-3 {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%;
+  }
+  @media (max-width: 1240px) { .grid-3 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">禹迹 · 人物关系卡三方向高保真原型</div>
+      <div class="sub">均使用真实数据（西汉·卫青 / 盛唐·李白 / 三国·刘备），支持点人、点线、点富文本事件与手机/平板切换</div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-mode="v2">融合优化版 v2（推荐）</button>
+      <button class="tab" data-mode="a">方向 A · 真实拓扑连线网</button>
+      <button class="tab" data-mode="b">方向 B · 时空交汇轨</button>
+      <button class="tab" data-mode="c">方向 C · 史书批注双向高亮</button>
+      <button class="tab" data-mode="all">A/B/C 并排对比</button>
+    </div>
+  </header>
+
+  <section class="summary-bar">
+    <div class="card-info active" data-pick="v2">
+      <h3>融合优化版 v2（关系网 / 交汇轨 + 富文本）</h3>
+      <p><strong>升级点：</strong>「关系网 | 交汇轨」一键切换双维度；聚焦降噪（高亮 1 跳、隐藏远端杂乱胶囊）；连线直接挂「◆ 年份事件」角标；底部常驻当前批注与全圈史略双向高亮。</p>
+    </div>
+    <div class="card-info" data-pick="b">
+      <h3>方向 B · 时空交汇轨（已融入 v2）</h3>
+      <p><strong>特点：</strong>横轴为历史年份，人物轨迹在重大事件站汇合与分岔，直接把「时间+关系+事件」焊死。</p>
+    </div>
+    <div class="card-info" data-pick="c">
+      <h3>方向 C · 史书批注双向高亮（已融入 v2）</h3>
+      <p><strong>特点：</strong>可交互史书富文本悬停/点击人名与事件，与上方图谱连线实时双向联动。</p>
+    </div>
+  </section>
+
+  <main id="stage"></main>
+
+<script>
+(function () {
+  const stage = document.getElementById("stage");
+  const files = {
+    v2: "unified-v2.html",
+    a: "dir-a-topology.html",
+    b: "dir-b-storyline.html",
+    c: "dir-c-editorial.html",
+  };
+  let mode = "v2";
+
+  function render() {
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.mode === mode));
+    document.querySelectorAll(".card-info").forEach(c => c.classList.toggle("active", c.dataset.pick === mode));
+    stage.innerHTML = "";
+    if (mode === "all") {
+      const grid = document.createElement("div");
+      grid.className = "grid-3";
+      ["a", "b", "c"].forEach(k => {
+        const f = document.createElement("iframe");
+        f.src = files[k];
+        f.title = `方向 ${k.toUpperCase()}`;
+        grid.appendChild(f);
+      });
+      stage.appendChild(grid);
+    } else {
+      const f = document.createElement("iframe");
+      f.src = files[mode];
+      f.title = `方向 ${mode.toUpperCase()}`;
+      stage.appendChild(f);
+    }
+  }
+
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.onclick = () => { mode = btn.dataset.mode; render(); };
+  });
+  document.querySelectorAll(".card-info").forEach(card => {
+    card.onclick = () => { mode = card.dataset.pick; render(); };
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

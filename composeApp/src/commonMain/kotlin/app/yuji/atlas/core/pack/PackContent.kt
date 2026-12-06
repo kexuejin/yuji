@@ -1,17 +1,26 @@
 package app.yuji.atlas.core.pack
 
 import app.yuji.atlas.core.AssetSource
+import app.yuji.atlas.core.gzipDecompress
+import app.yuji.atlas.model.GeoFeature
 import app.yuji.atlas.model.LandmarkEvent
 import app.yuji.atlas.model.MediaResource
 import app.yuji.atlas.model.PackArcEntry
+import app.yuji.atlas.model.PackTheme
 import app.yuji.atlas.model.PersonProfile
 import app.yuji.atlas.model.PersonRelation
 import app.yuji.atlas.model.WorldSyncEvent
-import com.rafambn.kflate.KFlate
-import com.rafambn.kflate.decompression.Gzip
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+
+@Serializable
+data class PackGeometrySlice(
+    val yearFrom: Int,
+    val yearTo: Int,
+    val features: List<GeoFeature>,
+)
 
 /**
  * 扩展包内容读取（v0.3.0 支持 EVENTS / RELATIONS / RESOURCES / WORLD_SYNC；v0.4.0 增 PERSONS）。
@@ -46,18 +55,41 @@ class PackContent(
     suspend fun arcs(pack: PackManifest): List<PackArcEntry> =
         readList(pack, "arcs", ListSerializer(PackArcEntry.serializer()))
 
+    /** 包内声明的多视角专题脉络（THEMES 维度）；没有该维度时为空列表。 */
+    suspend fun themes(pack: PackManifest): List<PackTheme> =
+        readList(pack, "themes", ListSerializer(PackTheme.serializer()))
+
+    /** 包内声明的政区几何替换切片（GEOMETRY 维度）；没有该维度时为空列表。 */
+    suspend fun geometry(pack: PackManifest): List<PackGeometrySlice> =
+        readList(pack, "geometry", ListSerializer(PackGeometrySlice.serializer()))
+
     private suspend fun <T> readList(
         pack: PackManifest,
         stem: String,
         serializer: DeserializationStrategy<List<T>>,
     ): List<T> {
-        val gzPath = "${PackStore.PACKS_DIR}/${pack.id}/$stem.json.gz"
+        val gzName = "$stem.json.gz"
+        val plainName = "$stem.json"
+        // 清单已声明文件列表时直接按清单剪枝，避免对不存在的维度做无意义的资产探测
+        if (pack.files.isNotEmpty()) {
+            val hasGz = pack.files.any { it.path == gzName }
+            val hasPlain = pack.files.any { it.path == plainName }
+            if (!hasGz && !hasPlain) return emptyList()
+            if (hasGz) {
+                val gzBytes = assets.read("${PackStore.PACKS_DIR}/${pack.id}/$gzName") ?: return emptyList()
+                val text = gzipDecompress(gzBytes, maxOutputSize = 8 * 1024 * 1024).decodeToString()
+                return json.decodeFromString(serializer, text)
+            }
+            val plainBytes = assets.read("${PackStore.PACKS_DIR}/${pack.id}/$plainName") ?: return emptyList()
+            return json.decodeFromString(serializer, plainBytes.decodeToString())
+        }
+        val gzPath = "${PackStore.PACKS_DIR}/${pack.id}/$gzName"
         val gzBytes = assets.read(gzPath)
         if (gzBytes != null) {
-            val text = KFlate.decompress(gzBytes, Gzip(maxOutputSize = 8 * 1024 * 1024)).decodeToString()
+            val text = gzipDecompress(gzBytes, maxOutputSize = 8 * 1024 * 1024).decodeToString()
             return json.decodeFromString(serializer, text)
         }
-        val plainPath = "${PackStore.PACKS_DIR}/${pack.id}/$stem.json"
+        val plainPath = "${PackStore.PACKS_DIR}/${pack.id}/$plainName"
         val plainBytes = assets.read(plainPath) ?: return emptyList()
         return json.decodeFromString(serializer, plainBytes.decodeToString())
     }

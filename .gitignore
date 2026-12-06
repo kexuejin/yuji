@@ -15,6 +15,9 @@ composeApp/src/commonMain/composeResources/files/atlas/*.log
 data/raw/
 data/baseline/
 
+# 扩展包草稿由 AI 离线起草 + 人审，不入库（打包产物在 composeResources/files/atlas/packs/）
+data/drafts/
+
 # IDE
 .idea/
 *.iml

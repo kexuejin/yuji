@@ -49,6 +49,14 @@ data class PackArcEntry(
     )
 }
 
+/** 关系或史料的证据体裁：正史信史 / 公开结构化知识库 / 诗词文学演义。 */
+@Serializable
+enum class EvidenceKind(val labelZh: String) {
+    HISTORY("史传"),
+    STRUCTURED_KB("知识库"),
+    LITERATURE("诗文典故"),
+}
+
 /** 人物关系类型：亲属 / 君臣 / 师友 / 同盟 / 对手。 */
 @Serializable
 enum class RelationType(val labelZh: String) {
@@ -71,6 +79,30 @@ data class PersonRelation(
     val labelEn: String = "",
     val noteZh: String = "",
     val anchorEventId: String? = null,
+    val fromYear: Int? = null,
+    val toYear: Int? = null,
+    val directed: Boolean = false,
+    val evidenceKind: EvidenceKind = EvidenceKind.HISTORY,
+    val externalId: String? = null,
+    val sourceIds: List<String> = emptyList(),
+)
+
+/**
+ * 扩展包 `THEMES` 维度：跨人物/事件/城池专题串联入口（themes.json.gz），
+ * 可直接在多视角关系图谱工作台作为专题视图一键展开。
+ */
+@Serializable
+data class PackTheme(
+    val id: String,
+    val titleZh: String,
+    val titleEn: String = "",
+    val subtitleZh: String = "",
+    val dynastyKey: String = "",
+    val yearFrom: Int? = null,
+    val yearTo: Int? = null,
+    val personKeys: List<String> = emptyList(),
+    val eventIds: List<String> = emptyList(),
+    val cityModerns: List<String> = emptyList(),
 )
 
 /** 跨媒介延伸资源类型：书籍 / 纪录片 / 历史剧 / 动画 / 诗词 / 成语。 */

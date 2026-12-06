@@ -25,7 +25,7 @@ from datetime import date
 FORBIDDEN_LAYERS = {"prefecture", "prefectures", "commandery", "chgis"}
 MIN_SNAPSHOTS = 200
 # base 数据 schema：与 composeApp 的 PackSchema.BASE_VERSION 必须一致。
-BASE_SCHEMA_VERSION = 4
+BASE_SCHEMA_VERSION = 5
 
 MIN_PERSONS = 100
 MIN_EVENTS = 700

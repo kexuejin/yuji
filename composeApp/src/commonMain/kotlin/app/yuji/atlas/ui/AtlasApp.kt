@@ -36,7 +36,15 @@ fun AtlasApp(
         LaunchedEffect(retryCount) {
             loadState = LoadState.Loading
             loadState = repo.load().fold(
-                onSuccess = { LoadState.Ready },
+                onSuccess = {
+                    // 简繁对照表与英文词表放在后台线程解析完再进入 Ready，
+                    // 既保证首帧之前就绪（冷启繁體/英文不错乱），又不阻塞主线程首帧。
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        app.yuji.atlas.ui.text.HanConverter.load(repo.hantTableJson())
+                        app.yuji.atlas.ui.text.Strings.load(repo.englishStringsJson())
+                    }
+                    LoadState.Ready
+                },
                 onFailure = { LoadState.Error(it.message ?: "未知错误") },
             )
         }
@@ -47,12 +55,6 @@ fun AtlasApp(
                 retryCount++
             }
             is LoadState.Ready -> {
-                // 简繁对照表必须**在首帧之前**同步装载。
-                // 之前写成 LaunchedEffect：表在 effect 里装好了，但 HanConverter 是普通 object，
-                // 它的 state 变化不触发重组——首帧已经用简体画完，之后永远不刷新，
-                // 于是「冷启读回了 zh-Hant、界面却还是简体」。
-                remember(retryCount) { app.yuji.atlas.ui.text.HanConverter.load(repo.hantTableJson()) }
-                remember(retryCount) { app.yuji.atlas.ui.text.Strings.load(repo.englishStringsJson()) }
                 val state = rememberAppState(repo, speaker)
                 // M2b：数据就绪后再读扩展包（同一资产链：外部目录优先、内置兜底）
                 LaunchedEffect(state) { state.loadPacks() }

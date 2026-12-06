@@ -1,11 +1,17 @@
 package app.yuji.atlas.core.pack
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
 /**
  * 包选择与冲突判定的纯逻辑（无 IO、无 UI），这样规则可以被单测与构建门禁共用。
  *
  * 关键不变量：
  * 1. 同一 (朝代, 年份, 维度) 至多一个 REPLACE/OVERRIDE 生效；
- * 2. OVERLAY 可以多个同时生效（各自补自己的实体），但同 id 冲突由上层按实体判；
+ * 2. OVERLAY 可以多优先级同时生效（按 `(priority 升序, id 升序)` 叠加）；
  * 3. 任何校验失败都返回明确原因，不允许"装上了但没生效"。
  */
 object PackResolver {
@@ -15,12 +21,45 @@ object PackResolver {
         data class Reject(val reason: String) : Decision
     }
 
+    /**
+     * 解析原始清单 JSON，并校验：
+     * 1. 反序列化（`ignoreUnknownKeys = true` 支持未来增量字段）；
+     * 2. 检查原始 `scope.dimensions` 字符串：未知维度若不在 `scope.optionalDimensions` 内直接拒绝；
+     * 3. 调用 [validate] 校验结构、协议版本、体积与文件名安全规则。
+     */
+    internal fun decodeAndValidate(
+        rawJson: String,
+        json: Json,
+        baseSchema: Int = PackSchema.BASE_VERSION,
+    ): Pair<PackManifest?, List<String>> {
+        val root = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull()
+            ?: return null to listOf("清单解析失败：不是合法 JSON 对象")
+        val manifest = runCatching { json.decodeFromString<PackManifest>(rawJson) }.getOrNull()
+            ?: return null to listOf("清单解析失败：关键字段缺失或类型错误")
+
+        val errors = validate(manifest, baseSchema).toMutableList()
+        val rawDims = runCatching {
+            root["scope"]?.jsonObject?.get("dimensions")?.jsonArray
+                ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+        }.getOrNull().orEmpty()
+        val optSet = manifest.scope.optionalDimensions.map { it.trim().uppercase() }.toSet()
+        val knownDims = Dimension.entries.filter { it != Dimension.UNKNOWN }.map { it.name }.toSet()
+        for (dim in rawDims) {
+            val upper = dim.uppercase()
+            if (upper !in knownDims && upper !in optSet) {
+                errors += "包声明了未识别的必选维度 $dim（不在 optionalDimensions 中），当前应用无法安全装载"
+            }
+        }
+        return manifest to errors
+    }
+
     /** 清单自身的合法性（构建期同样调用这份规则）。 */
     fun validate(manifest: PackManifest, baseSchema: Int = PackSchema.BASE_VERSION): List<String> {
         val errors = mutableListOf<String>()
+        if (manifest.protocolVersion !in 1..PackSchema.PROTOCOL_VERSION) {
+            errors += "不支持的扩展包协议版本：${manifest.protocolVersion}（当前支持 ≤ ${PackSchema.PROTOCOL_VERSION}）"
+        }
         if (manifest.id.isBlank()) errors += "id 不能为空"
-        // 包里声明的 base schema 比当前应用更新 → 数据可能缺字段，明确拒绝而不是「装了没效果」；
-        // 反向（旧包声明的 schema 更旧）必须放行，否则每次升 base 都要重发全部内容包。
         if (manifest.requiresBaseSchema > baseSchema) {
             errors += "包需要 base schema ${manifest.requiresBaseSchema}，当前为 $baseSchema；请先更新数据包"
         }
@@ -38,7 +77,36 @@ object PackResolver {
         if (manifest.kind == PackKind.TRANSLATION && manifest.scope.dimensions.isEmpty()) {
             errors += "TRANSLATION 包必须声明 dimensions"
         }
+        for (file in manifest.files) {
+            if (file.path.isBlank() || file.path.contains('/') || file.path.contains('\\') || file.path.contains("..")) {
+                errors += "非法文件路径（仅允许单段文件名）：${file.path}"
+            }
+            val rawBytes = file.uncompressedBytes
+            if (rawBytes != null && (rawBytes < 0L || rawBytes > PackSchema.MAX_UNCOMPRESSED_FILE_BYTES)) {
+                errors += "${file.path} 解压后体积 $rawBytes 超出上限（最大 ${PackSchema.MAX_UNCOMPRESSED_FILE_BYTES} 字节）"
+            }
+        }
         return errors
+    }
+
+    /** 检查包间依赖是否满足；返回 `packId -> 缺失依赖原因列表`。 */
+    fun validateDependencies(packs: List<PackManifest>): Map<String, List<String>> {
+        val byId = packs.associateBy { it.id }
+        val failures = linkedMapOf<String, List<String>>()
+        for (pack in packs) {
+            if (pack.dependencies.isEmpty()) continue
+            val missing = pack.dependencies.mapNotNull { dep ->
+                val found = byId[dep.id]
+                when {
+                    found == null -> "缺少前置依赖包 ${dep.id}（要求 version ≥ ${dep.minVersion}）"
+                    found.version < dep.minVersion ->
+                        "前置依赖包 ${dep.id} 版本过低（当前 ${found.version}，要求 ≥ ${dep.minVersion}）"
+                    else -> null
+                }
+            }
+            if (missing.isNotEmpty()) failures[pack.id] = missing
+        }
+        return failures
     }
 
     /**
@@ -66,6 +134,13 @@ object PackResolver {
         }
         if (structural != null) return Decision.Reject(structural)
 
+        if (eligible.none { it.merge != MergeMode.OVERLAY }) {
+            return Decision.Apply(
+                eligible.sortedWith(compareBy({ it.priority }, { it.id })),
+                MergeMode.OVERLAY,
+            )
+        }
+
         val topPriority = eligible.maxOf { it.priority }
         val top = eligible.filter { it.priority == topPriority }
         val strict = top.filter { it.merge != MergeMode.OVERLAY }
@@ -75,8 +150,10 @@ object PackResolver {
                 "同优先级($topPriority)的覆盖包冲突：${strict.joinToString { it.id }}，请显式设置 priority"
             )
             strict.size == 1 -> Decision.Apply(listOf(strict.single()), strict.single().merge)
-            top.size == 1 -> Decision.Apply(top, top.single().merge)
-            else -> Decision.Apply(top, MergeMode.OVERLAY)
+            else -> Decision.Apply(
+                eligible.sortedWith(compareBy({ it.priority }, { it.id })),
+                MergeMode.OVERLAY,
+            )
         }
     }
 

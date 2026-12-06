@@ -10,9 +10,10 @@ package app.yuji.atlas.core.pack
  */
 object PackSchema {
     /**
-     * v0.4.0：PERSONS 维度落地（包可声明式新增人物画像，declare-before-use）。
-     * 升版是为了让旧 App 明确拒绝新包（旧 App 解码未知维度会解析失败），
-     * 而不是静默忽略后留下死链。旧包（requiresBaseSchema ≤ 4）继续放行。
+     * v1 / Schema 5：Pack Protocol v1（`protocolVersion = 1`、时态/溯源 RELATIONS、THEMES 维度、
+     * `optionalDimensions` 优雅降级、包间 `dependencies`、`files[].dimension` 与 8 MiB 解压上限）。
      */
-    const val BASE_VERSION = 4
+    const val BASE_VERSION = 5
+    const val PROTOCOL_VERSION = 1
+    const val MAX_UNCOMPRESSED_FILE_BYTES = 8L * 1024L * 1024L
 }

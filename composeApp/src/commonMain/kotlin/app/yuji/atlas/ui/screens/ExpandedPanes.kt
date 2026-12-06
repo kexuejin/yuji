@@ -162,7 +162,7 @@ private fun MapDetailWithOverlay(state: AppState) {
     // 分片读失败就白纸，年份数字照跳，用户既不知道出了什么事也没出路。
     val loadError = remember { mutableStateOf<String?>(null) }
     val retryTrigger = remember { mutableIntStateOf(0) }
-    LaunchedEffect(year, retryTrigger.intValue) {
+    LaunchedEffect(year, retryTrigger.intValue, state.packRevision) {
         val meta = state.timeline.currentSnapshot()
         if (meta == null) {
             loaded.value = null
@@ -176,7 +176,7 @@ private fun MapDetailWithOverlay(state: AppState) {
     // 批次3：增强图层只加载一次（repo 内有界 LRU 缓存）
     LaunchedEffect(Unit) { state.loadExtraLayers() }
     val snapshot = loaded.value
-    val markers = remember(year) { app.yuji.atlas.map.buildMarkers(state.repo, year) }
+    val markers = remember(year, state.packRevision) { app.yuji.atlas.map.buildMarkers(state.repo, year) }
     // 交互 M2（平板侧漏配）：手机端高亮由抽屉派生，平板没有抽屉、状态在 state.selection 里。
     // 不传 selectedId 的话左栏点城市/关隘，右栏地图没有任何选中圈——"左选右览"的对应关系断掉。
     val selectedId = when (val sel = state.selection) {
