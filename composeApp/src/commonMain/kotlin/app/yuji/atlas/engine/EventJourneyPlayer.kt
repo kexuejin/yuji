@@ -25,6 +25,11 @@ class EventJourneyPlayer(private val repo: AtlasRepository) {
 
     fun togglePlaying() { isPlaying = !isPlaying }
     fun stopPlaying() { isPlaying = false }
+    fun clear() {
+        story = null
+        index = 0
+        isPlaying = false
+    }
 
     fun load(key: String): Boolean {
         val s = repo.story(key) ?: return false

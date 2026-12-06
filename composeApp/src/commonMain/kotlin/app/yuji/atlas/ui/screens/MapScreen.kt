@@ -797,7 +797,8 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             }
         }
 
-        // 底部一体化时空底座：同期世界史胶囊 + 朝代大势条 + 真实比例朝代编年尺
+        // 底部一体化时空底座：沙盘推演激活时切换为 SandboxDock，否则展示同期世界史 + 朝代大势 + 编年尺
+        val sandboxActive = state.eventJourney.story() != null || state.journey.current() != null
         if (!state.bareMap) Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -805,21 +806,25 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (!isLandscape) {
-                WorldSyncCapsule(
+            if (sandboxActive) {
+                app.yuji.atlas.ui.components.SandboxDock(state = state)
+            } else {
+                if (!isLandscape) {
+                    WorldSyncCapsule(
+                        state = state,
+                        year = year,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    )
+                    app.yuji.atlas.ui.components.DynastyBriefBar(
+                        state,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    )
+                }
+                MapScrubber(
                     state = state,
-                    year = year,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                )
-                app.yuji.atlas.ui.components.DynastyBriefBar(
-                    state,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    showDynastyRail = isLandscape,
                 )
             }
-            MapScrubber(
-                state = state,
-                showDynastyRail = isLandscape,
-            )
         }
 
         // 批次 H20：净图模式的退出按钮。常驻右上角——藏起来的控件没法再点一次「恢复」。

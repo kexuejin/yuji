@@ -146,13 +146,19 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedShell(state: AppState, size: androidx.compose.material3.windowsizeclass.WindowSizeClass) {
-    val isBare = state.bareMap && state.screen == AtlasScreen.Chronicle
+    val isMapScreen = state.screen == AtlasScreen.Chronicle || state.screen == AtlasScreen.Persons
+    val isBare = state.bareMap && isMapScreen
     Row(Modifier.fillMaxSize()) {
         if (!isBare) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
             navItems().forEach { item ->
                 NavigationRailItem(
                     selected = state.screen == item.screen,
-                    onClick = { navigateTo(state, item.screen) },
+                    onClick = {
+                        navigateTo(state, item.screen)
+                        if (item.screen == AtlasScreen.Persons) {
+                            state.toggleExplorePane(true)
+                        }
+                    },
                     colors = NavigationRailItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,

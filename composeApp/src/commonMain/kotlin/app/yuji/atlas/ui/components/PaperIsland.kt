@@ -1,13 +1,23 @@
 package app.yuji.atlas.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -16,11 +26,13 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Music2
 import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.SkipBack
 import com.composables.icons.lucide.SkipForward
 import com.composables.icons.lucide.X
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.LocalAudioState
 import app.yuji.atlas.ui.text.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -112,12 +124,16 @@ fun GuqinMiniBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
-                Lucide.Music2,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            if (isPlaying) {
+                GuqinWaveBars(modifier = Modifier.size(width = 18.dp, height = 16.dp))
+            } else {
+                Icon(
+                    Lucide.Music2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = current?.zh ?: state.text("古琴雅乐"),
@@ -187,6 +203,205 @@ fun GuqinMiniBar(
                     contentDescription = state.text("收起"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 播放中三竖条波形指示（仅在 playing=true 时组合，静止态零重绘）。 */
+@Composable
+private fun GuqinWaveBars(modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "guqinWave")
+    val h1 by inf.animateFloat(
+        initialValue = 0.28f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b1",
+    )
+    val h2 by inf.animateFloat(
+        initialValue = 0.95f, targetValue = 0.30f,
+        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b2",
+    )
+    val h3 by inf.animateFloat(
+        initialValue = 0.40f, targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse),
+        label = "b3",
+    )
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        listOf(h1, h2, h3).forEach { frac ->
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .fillMaxHeight(frac)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(color),
+            )
+        }
+    }
+}
+
+/**
+ * 行迹沙盘底部专属推演条（对齐原型 sandbox-dock）：
+ * 当人物行迹或事件推演激活时替代常规时间轴，提供上一站 / 播放 / 下一站 / 退出沙盘。
+ */
+@Composable
+fun SandboxDock(
+    state: AppState,
+    modifier: Modifier = Modifier,
+) {
+    val eventStory = state.eventJourney.story()
+    val personJourney = if (eventStory == null) state.journey.current() else null
+    if (eventStory == null && personJourney == null) return
+
+    val isEvent = eventStory != null
+    val isPlaying = if (isEvent) state.eventJourney.isPlaying else state.journey.isPlaying
+    val idx = if (isEvent) state.eventJourney.index() else state.journey.index()
+    val total = if (isEvent) state.eventJourney.size() else state.journey.size()
+    val hasPrev = if (isEvent) state.eventJourney.hasPrev() else state.journey.hasPrev()
+    val hasNext = if (isEvent) state.eventJourney.hasNext() else state.journey.hasNext()
+
+    // 自动播放推进并联动年份
+    LaunchedEffect(isEvent, isPlaying, idx) {
+        if (!isPlaying) return@LaunchedEffect
+        delay(2200)
+        if (isEvent) {
+            if (state.eventJourney.autoAdvance()) {
+                state.eventJourney.currentStop()?.let { state.timeline.seek(it.year) }
+            }
+        } else {
+            if (state.journey.autoAdvance()) {
+                state.journey.currentStop()?.let { state.timeline.seek(it.year) }
+            }
+        }
+    }
+
+    val title = if (isEvent) {
+        eventStory.zh
+    } else {
+        personJourney?.titleZh?.ifBlank { personJourney.shortZh }.orEmpty()
+    }
+    val stopTitle = if (isEvent) {
+        val st = state.eventJourney.currentStop()
+        listOfNotNull(
+            st?.year?.let { state.yearText(it) },
+            st?.ancientZh?.ifBlank { st.modernZh }?.takeIf { it.isNotBlank() },
+            st?.actZh?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    } else {
+        val st = state.journey.currentStop()
+        listOfNotNull(
+            st?.year?.let { state.yearText(it) },
+            st?.ancientZh?.ifBlank { st.modernZh }?.takeIf { it.isNotBlank() },
+            st?.titleZh?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
+
+    PaperIsland(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        borderHighlighted = true,
+        elevation = 6.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = state.text(title.ifBlank { "行迹沙盘" }),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (total > 0) {
+                        Text(
+                            text = "${idx + 1}/$total",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        if (isEvent) state.eventJourney.clear() else state.journey.clear()
+                        state.resetTimelineRange()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(state.text("退出沙盘"), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        if (isEvent) {
+                            state.eventJourney.prev()?.let { state.timeline.seek(it.year) }
+                        } else {
+                            state.journey.prev()?.let { state.timeline.seek(it.year) }
+                        }
+                    },
+                    enabled = hasPrev,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Lucide.SkipBack, contentDescription = state.text("上一站"), modifier = Modifier.size(16.dp))
+                }
+                FilledIconButton(
+                    onClick = {
+                        if (isEvent) state.eventJourney.togglePlaying() else state.journey.togglePlaying()
+                    },
+                    modifier = Modifier.size(36.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    Icon(
+                        if (isPlaying) Lucide.Pause else Lucide.Play,
+                        contentDescription = state.text(if (isPlaying) "暂停" else "播放"),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (isEvent) {
+                            state.eventJourney.next()?.let { state.timeline.seek(it.year) }
+                        } else {
+                            state.journey.next()?.let { state.timeline.seek(it.year) }
+                        }
+                    },
+                    enabled = hasNext,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(Lucide.SkipForward, contentDescription = state.text("下一站"), modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    text = stopTitle.ifBlank { state.text("点击播放逐步推演行迹") },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

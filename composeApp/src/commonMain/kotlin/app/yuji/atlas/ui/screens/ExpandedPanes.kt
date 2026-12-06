@@ -103,7 +103,12 @@ fun DetailPane(
         return
     }
     when (val sel = state.selection) {
-        Selection.None -> if (state.screen == AtlasScreen.Settings) SettingsScreen(state) else EmptyDetailHint(state.screen)
+        Selection.None -> when (state.screen) {
+            AtlasScreen.Settings -> SettingsScreen(state)
+            // v0.4 平板「探索」态：主画布保持全屏实时舆图，配合右侧浮动探索工作台联动
+            AtlasScreen.Persons -> MapDetailWithOverlay(state, explorePaneWidth = explorePaneWidth)
+            else -> EmptyDetailHint(state.screen)
+        }
         is Selection.City -> CityDetailPanel(state, sel.modern)
         is Selection.Person -> PersonDetailPanel(state, sel.key)
         is Selection.EventStory -> EventJourneySheet(state, sel.key, expanded = true)
@@ -400,7 +405,8 @@ private fun MapDetailWithOverlay(
             }
         }
 
-        // v0.4 平板底部时空底座：同期世界史胶囊 + 真实比例朝代编年尺（与手机共用同一套缩放与国祚快选）
+        // v0.4 平板底部时空底座：沙盘推演激活时切为 SandboxDock，否则展示同期世界史 + 编年尺
+        val sandboxActive = state.eventJourney.story() != null || state.journey.current() != null
         if (!state.bareMap) Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -409,15 +415,19 @@ private fun MapDetailWithOverlay(
                 .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            app.yuji.atlas.ui.components.WorldSyncCapsule(
-                state = state,
-                year = year,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            )
-            MapScrubber(
-                state = state,
-                showDynastyRail = true,
-            )
+            if (sandboxActive) {
+                app.yuji.atlas.ui.components.SandboxDock(state = state)
+            } else {
+                app.yuji.atlas.ui.components.WorldSyncCapsule(
+                    state = state,
+                    year = year,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                )
+                MapScrubber(
+                    state = state,
+                    showDynastyRail = true,
+                )
+            }
         }
 
         // 交互 M4：加载失败不再白纸——给原因 + 重试。不放「换一年」按钮，平板年份滑杆就在下方。

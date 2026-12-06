@@ -20,6 +20,11 @@ class JourneyPlayer(private val repo: AtlasRepository) {
 
     fun togglePlaying() { isPlaying = !isPlaying }
     fun stopPlaying() { isPlaying = false }
+    fun clear() {
+        journey = null
+        index = 0
+        isPlaying = false
+    }
 
     fun load(key: String): Boolean {
         val j = repo.journeyForPerson(key) ?: return false

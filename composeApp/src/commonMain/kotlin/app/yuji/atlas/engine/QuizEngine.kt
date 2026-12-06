@@ -32,29 +32,74 @@ class QuizEngine(private val repo: AtlasRepository) {
     fun start(count: Int = 10, seed: Int = kotlin.random.Random.nextInt()) {
         val pool = repo.passes().filter { it.coord.size >= 2 }
             .ifEmpty { fallbackPool() }
-        questions = pool.shuffled(kotlin.random.Random(seed))
-            .take(count.coerceAtMost(pool.size)).map { pass ->
-                // 线索取「扼守形势 + 掌故」：两字段 20/20 关隘都有真实内容，且只描述山河形势，
-                // 不含今名。掌故较长时截断到句号/分号，避免题干刷屏盖住地图。
-                val lore = pass.chokepointZh.trim()
-                    .let { if (it.length > 68) it.substring(0, 68).substringBeforeLast("。").trim() + "……" else it }
-                val range = pass.rangeZh.trim()
-                val clue = buildString {
-                    if (range.isNotBlank()) append("【扼守】").append(range)
-                    if (lore.isNotBlank()) {
-                        if (isNotBlank()) append("\n")
-                        append("【线索】").append(lore)
-                    }
-                }
-                Question(
-                    prompt = "请在地图上标出「${pass.ancientZh}」\n$clue".trim(),
-                    reveal = "${pass.ancientZh} → ${pass.modernZh.ifBlank { "（今地待考）" }}",
-                    target = pass.coord,
-                )
-            }
+        startWithPool(pool.shuffled(kotlin.random.Random(seed)).take(count.coerceAtMost(pool.size)))
+    }
+
+    /** 每日一题：按给定 dayIndex 确定性抽取 1 道古关隘题，用于寻址首页「今日一题」。 */
+    fun dailyPreview(dayIndex: Int): Question? {
+        val pool = repo.passes().filter { it.coord.size >= 2 }
+        if (pool.isEmpty()) return null
+        val pick = pool[Math.floorModCompat(dayIndex, pool.size)]
+        return toQuestion(pick)
+    }
+
+    /** 以「今日一题」开一局 1 题体验局。 */
+    fun startDaily(dayIndex: Int) {
+        val pool = repo.passes().filter { it.coord.size >= 2 }
+        if (pool.isEmpty()) {
+            startWithPool(emptyList())
+            return
+        }
+        val pick = pool[Math.floorModCompat(dayIndex, pool.size)]
+        startWithPool(listOf(pick))
+    }
+
+    /** 汉唐关隘专题局：优先筛选涉及汉唐/关中/丝路/中原要冲的关隘，不足时补足全库。 */
+    fun startTangHan(count: Int = 10, seed: Int = kotlin.random.Random.nextInt()) {
+        val all = repo.passes().filter { it.coord.size >= 2 }
+        val keywords = listOf("汉", "唐", "关中", "长安", "洛阳", "丝路", "西域", "潼关", "函谷", "玉门", "阳关", "剑门", "武关", "散关", "萧关")
+        val themed = all.filter { p ->
+            val blob = "${p.ancientZh} ${p.rangeZh} ${p.chokepointZh}"
+            keywords.any { blob.contains(it) }
+        }
+        val rng = kotlin.random.Random(seed)
+        val picked = if (themed.size >= count) {
+            themed.shuffled(rng).take(count)
+        } else {
+            (themed.shuffled(rng) + (all - themed.toSet()).shuffled(rng)).take(count.coerceAtMost(all.size))
+        }
+        startWithPool(picked)
+    }
+
+    private fun startWithPool(picked: List<StrategicPass>) {
+        questions = picked.map(::toQuestion)
         idx = 0
         total = 0
         round++
+    }
+
+    private fun toQuestion(pass: StrategicPass): Question {
+        // 线索取「扼守形势 + 掌故」：两字段 20/20 关隘都有真实内容，且只描述山河形势，
+        // 不含今名。掌故较长时截断到句号/分号，避免题干刷屏盖住地图。
+        val lore = pass.chokepointZh.trim()
+            .let { if (it.length > 68) it.substring(0, 68).substringBeforeLast("。").trim() + "……" else it }
+        val range = pass.rangeZh.trim()
+        val clue = buildString {
+            if (range.isNotBlank()) append("【扼守】").append(range)
+            if (lore.isNotBlank()) {
+                if (isNotBlank()) append("\n")
+                append("【线索】").append(lore)
+            }
+        }
+        return Question(
+            prompt = "请在地图上标出「${pass.ancientZh}」\n$clue".trim(),
+            reveal = "${pass.ancientZh} → ${pass.modernZh.ifBlank { "（今地待考）" }}",
+            target = pass.coord,
+        )
+    }
+
+    private object Math {
+        fun floorModCompat(a: Int, b: Int): Int = ((a % b) + b) % b
     }
 
     private fun fallbackPool(): List<StrategicPass> = emptyList()
@@ -81,13 +126,17 @@ class QuizEngine(private val repo: AtlasRepository) {
 
     fun score(): Int = total
 
-    /** 封官文案：按 10 题满分 100 分。 */
-    fun rank(): String = when {
-        total >= 90 -> "太史令 · 舆图"
-        total >= 70 -> "司空 · 图籍"
-        total >= 50 -> "州郡从事"
-        total >= 30 -> "县丞 · 舆图"
-        else -> "书吏 · 见习"
+    /** 封官文案：按本局满分（题数 × 10）折算百分制。 */
+    fun rank(): String {
+        val maxScore = (questions.size * 10).coerceAtLeast(10)
+        val pct = total * 100 / maxScore
+        return when {
+            pct >= 90 -> "太史令 · 舆图"
+            pct >= 70 -> "司空 · 图籍"
+            pct >= 50 -> "州郡从事"
+            pct >= 30 -> "县丞 · 舆图"
+            else -> "书吏 · 见习"
+        }
     }
 
     fun isFinished(): Boolean = idx >= questions.size
