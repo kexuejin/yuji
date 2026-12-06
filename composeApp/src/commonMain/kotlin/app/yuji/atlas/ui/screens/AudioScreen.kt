@@ -39,24 +39,25 @@ fun AudioScreen(state: AppState) {
     val current = audio.current
     val error = audio.error
     val scope = rememberCoroutineScope()
-    var downloading by remember { mutableStateOf<String?>(null) }
+    val downloading = audio.downloading
     val playTrack: (GuqinTrack) -> Unit = { t ->
-        audio.current = t
-        audio.error = null
-        val name = AudioStore.fileName(t.mp3)
-        scope.launch {
-            downloading = name
-            val result = runCatching { AudioStore.ensure(name, t.ogg) }
-            downloading = null
-            result.onSuccess { uri ->
-                runCatching { live.player.play(uri) }
-                    .onFailure { audio.error = "播放失败：${it.message ?: "未知错误"}" }
-            }.onFailure { audio.error = "音频不可用：${it.message ?: "未知错误"}" }
-        }
+        scope.launch { audio.playTrack(t) }
     }
 
     Column(Modifier.fillMaxSize()) {
-        JacketTabHeader("古琴", "流水知音 · 五曲", "琴")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                JacketTabHeader("古琴", "流水知音 · 五曲", "琴")
+            }
+            if (!state.wideLayout) {
+                TextButton(
+                    onClick = { state.screen = AtlasScreen.Settings },
+                    modifier = Modifier.padding(end = 12.dp),
+                ) {
+                    Text(state.text("‹ 返回"), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         if (tracks.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(state.text("暂无曲目"), color = MaterialTheme.colorScheme.onSurfaceVariant)

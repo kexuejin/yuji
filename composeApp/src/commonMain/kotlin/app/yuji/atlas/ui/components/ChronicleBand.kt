@@ -32,6 +32,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.engine.TimelineEngine
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * 书衣年谱 · 编年带（签名物件）。
@@ -80,11 +82,11 @@ fun ChronicleBand(
     // 变成快照朝代，会触发 3 次呼吸 = 2.5 秒连续重绘（实测 70 帧/0.7s），正好和首屏窗口叠加。
     // 冷启动不算「换朝」：只对之后的真实跳变做呼吸；另外首 1 秒内的跳变是数据加载噪声，一并跳过。
     var pulseSeenName by remember { mutableStateOf<String?>(null) }
-    val bandStartNanos = remember { System.nanoTime() }
+    val bandStartMark = remember { TimeSource.Monotonic.markNow() }
     LaunchedEffect(current.name) {
         val firstEmission = pulseSeenName == null
         pulseSeenName = current.name
-        if (firstEmission || System.nanoTime() - bandStartNanos < 1_000_000_000L) return@LaunchedEffect
+        if (firstEmission || bandStartMark.elapsedNow() < 1.seconds) return@LaunchedEffect
         repeat(3) {
             pulseAnim.animateTo(0.62f, animationSpec = tween(420))
             pulseAnim.animateTo(1f, animationSpec = tween(420))

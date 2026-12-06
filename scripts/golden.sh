@@ -90,11 +90,11 @@ capture_all() {
   mkdir -p "$out"
   start_app || { echo "FAIL  应用启动失败"; return 1; }
   local rc=0
-  capture_one map 年谱    || rc=1
-  capture_one persons 人物 || rc=1
-  capture_one quiz 寻址   || rc=1
-  capture_one audio 古琴  || rc=1
-  capture_one settings 设置 || rc=1
+  capture_one map 舆图      || rc=1
+  capture_one persons 探索  || rc=1
+  capture_one quiz 寻址     || rc=1
+  capture_one settings 典藏 || rc=1
+  capture_one audio 曲目    || rc=1
   [ "$rc" -eq 0 ] || return 1
   cp "$TMP"/*.png "$out/"
   if [ "$out" = "$BASE" ]; then

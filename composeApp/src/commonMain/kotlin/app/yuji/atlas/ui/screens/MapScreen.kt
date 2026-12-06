@@ -47,11 +47,21 @@ import app.yuji.atlas.map.toSheet
 import app.yuji.atlas.map.MapLayers
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.Sheet
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.List
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Maximize2
+import com.composables.icons.lucide.Music2
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Sparkles
+import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.ui.yearLabel
 import app.yuji.atlas.ui.yearShortLabel
-import app.yuji.atlas.ui.components.ChronicleBand
 import app.yuji.atlas.ui.components.CopyLinkText
+import app.yuji.atlas.ui.components.PaperIsland
 import app.yuji.atlas.ui.components.ShareLink
+import app.yuji.atlas.ui.components.WorldSyncCapsule
 import app.yuji.atlas.ui.theme.AtlasColors
 
 /**
@@ -210,8 +220,8 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             },
             // 地标层关掉后，长按/单击不能再命中「看不见的地标」——否则卡片报一个屏上没有的城名
             showMarkers = state.mapLayers.markers,
-            // 横屏滑轨卡片多一行朝代横带（30dp），缩放轨要跟着让开，否则「全图」被卡片压住
-            controlsBottom = if (isLandscape) 136.dp else 104.dp,
+            // 竖屏底部底座叠加同期世界史 + 朝代大势 + 比例编年尺，缩放轨与比例尺需整体抬高避让
+            controlsBottom = if (isLandscape) 118.dp else 192.dp,
             // UX H3：单人行迹叠加；多人并看抽屉打开时改画 N 条分色轨道（两者互斥，避免叠两套线）
             journeyStops = if (state.sheet is Sheet.MultiJourney || eventStory != null) emptyList()
                 else state.journey.allStops(),
@@ -236,27 +246,7 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             onMapClick = { _, _ -> longPress = null },
         )
 
-        // 书衣年谱 · 编年带（签名物件）：左缘竖带，段高=在位年数，当前朝朱砂点亮。
-        // 点段跳年、带内拖动 scrub 年份；与年份卡/时间轴胶囊共享 state.timeline。
-        if (!isLandscape) {
-            ChronicleBand(
-                timeline = state.timeline,
-                yearRange = state.repo.yearRange(),
-                // 顶部留白必须让开年份卡：卡实际占到约 110dp，原先 top=60dp 时
-                // 「战国」这一当前段被卡片压掉一半——签名物件的**当前段**恰好看不见。
-                modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight()
-                    .padding(start = 4.dp, top = 116.dp, bottom = 84.dp)
-                    // 编年带是实心竖带，地图地名不能画到它底下（真机实测「阿剌干」压在带右缘，
-                    // 元字与「阿」叠在一起）。登记成障碍物让标签避让统一排掉。
-                    .onGloballyPositioned { chromeRects["band"] = it.boundsInRoot() },
-                compact = true,
-                width = 26.dp,
-                // 批次H11：竖带跟着时间视窗缩放，缩到某朝时整条带子就是那一朝
-                viewRange = state.timelineRange,
-                    translate = state::text,
-                onDynastyPick = { state.enterDynastySlot(it) },
-            )
-        }
+        // v0.4：移除左缘常驻竖带（比例尺度完整迁移至底部真实比例朝代编年尺），解放地图左缘与比例尺
 
         // 批次B3：长按结果小卡。位置跟随按压点，但不许出屏（右侧/底部会压边就翻到左侧/上方）。
         // 用「出现即淡入 + 轻微上浮」而不是弹窗——长按是探询动作，不该打断地图浏览。
@@ -496,15 +486,7 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             }
         }
 
-        // 批次 H19：缩进某一朝时，滑轨上方补一条「都城 + 一句大势」，点开政权档案。
-        // 放在这里而不是图例行：它是年份的注解，紧贴时间轴才读得顺；全域时不出现。
-        if (!isLandscape) {
-            app.yuji.atlas.ui.components.DynastyBriefBar(
-                state,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(start = 34.dp, end = 12.dp, bottom = 96.dp),
-            )
-        }
+        // DynastyBriefBar 与 WorldSyncCapsule 统一收拢进底部时空底座（紧贴 MapScrubber 上方）
 
         // 交互 M7：快照加载中的轻量指示（年份已变但底图还在加载时，避免用户以为卡顿）
         if (mapLoading.value && loadError.value == null) {
@@ -554,40 +536,132 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             }
         }
 
-        // 图例 + 搜地名 + 关隘/地标入口（UX H2/H7/H8）
-        // 真机发现：年份卡压住左上角，整块下移到年份卡下方（top=130dp），避免图例不可点
+        // v0.4 顶部一体化时空浮岛（年份/年号/大势 + 检索 + AI 导游），取代旧版大年份卡与三排散落入口
         var showLayerPanel by remember { mutableStateOf(false) }
+        var showCatalogPanel by remember { mutableStateOf(false) }
+        var showSearchPanel by remember { mutableStateOf(false) }
+        val era = state.timeline.currentEra()
+
         if (!state.bareMap) Column(
-            // 书衣年谱：左侧给编年带让出 34dp，避免图例/搜索框压在带上
-            Modifier.align(Alignment.TopStart).padding(start = if (isLandscape) 12.dp else 36.dp, top = 130.dp).widthIn(max = 260.dp)
-                .onGloballyPositioned { chromeRects["legend"] = it.boundsInRoot() },
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .onGloballyPositioned { chromeRects["yearCard"] = it.boundsInRoot() },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 真机：图例点与 4 个入口混在一行，260dp 里「城市」被竖排换行；
-            // 拆成语义不同的两行——第一行只解释符号，第二行才是入口，且都收成小字按钮。
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LegendDot(AtlasColors.Ink, state.text("城"))
-                LegendDot(AtlasColors.Gold, state.text("关"))
-                LegendDot(AtlasColors.Cinnabar, state.text("事"))
-                // 批次 D1：事件是主线内容，此前只能从人物页第二屏进入。图例行末尾放「事件」入口——
-                // 图例本来就在解释「事」这个符号，紧接着通往全部事件最自然，也不挤占下面四个列表入口。
-                MiniAction(state.text("事件")) { state.openEvents() }
+            PaperIsland(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                elevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).clickable { state.openSheet(Sheet.Timeline) },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = state.yearText(year),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                            if (era != null && (era.emperorZh.isNotBlank() || era.era.isNotBlank())) {
+                                val subtitle = when {
+                                    era.emperorZh.isBlank() -> state.text(era.era)
+                                    era.era.isBlank() || era.era == era.emperorZh -> state.text(era.emperorZh)
+                                    else -> "${state.text(era.emperorZh)} · ${state.text(era.era)}"
+                                }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        snapshot?.caption?.let {
+                            Text(
+                                text = state.text(it),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // 搜索按钮
+                    FilledTonalIconButton(
+                        onClick = {
+                            showSearchPanel = !showSearchPanel
+                            if (showSearchPanel) { showLayerPanel = false; showCatalogPanel = false }
+                        },
+                        modifier = Modifier.size(40.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (showSearchPanel) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            contentColor = if (showSearchPanel) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(Lucide.Search, contentDescription = state.text("搜索"), modifier = Modifier.size(18.dp))
+                    }
+
+                    // AI 历史导游按钮
+                    FilledIconButton(
+                        onClick = {
+                            state.openAiGuide(
+                                GuideContext(
+                                    year = year,
+                                    entityLabel = state.yearText(year),
+                                    locale = state.locale.tag,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.size(40.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Icon(Lucide.Sparkles, contentDescription = state.text("AI 导游"), modifier = Modifier.size(18.dp))
+                    }
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                // 批次4：原「专题」城市沿革列表并入年谱，从主视图入口打开
-                MiniAction(state.text("城市")) { state.openSheet(Sheet.Cities) }
-                MiniAction(state.text("关隘")) { state.openSheet(Sheet.Passes) }
-                MiniAction(state.text("地标")) { state.openSheet(Sheet.MarkerList) }
-                // 批次3：图层开关入口（晕渲/水系/廊道等叠加层可逐层关闭）
-                MiniAction(state.text("图层")) { showLayerPanel = !showLayerPanel }
-                // 批次 H20：净图模式（只留舆图）。与网页版全屏看图同一诉求：先把图看清。
-                MiniAction(state.text("净图")) { state.toggleBareMap() }
+
+            AnimatedVisibility(
+                visible = showSearchPanel,
+                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(140)),
+            ) {
+                SearchPanel(state)
             }
-            // 批次3：图层开关面板——每个叠加层一个 FilterChip，默认全开
+        }
+
+        // v0.4 右侧极简浮动工具列（图层 / 名录 / 古琴伴读 / 净图），彻底解放地图左侧视野
+        if (!state.bareMap) Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 92.dp, end = 12.dp)
+                .onGloballyPositioned { chromeRects["legend"] = it.boundsInRoot() },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // 图层开关气泡
             AnimatedVisibility(
                 visible = showLayerPanel,
-                enter = expandVertically(tween(200)) + fadeIn(tween(200)),
-                exit = shrinkVertically(tween(150)) + fadeOut(tween(150)),
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(120)),
             ) {
                 val L = state.mapLayers
                 fun toggle(which: String) {
@@ -597,110 +671,156 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                         "hydro" -> L.copy(hydro = !L.hydro)
                         "corridors" -> L.copy(corridors = !L.corridors)
                         "labels" -> L.copy(labels = !L.labels)
-                        // 走查补漏：MapLayers 里 territory/markers 早就在用（AtlasMapView:243/323），
-                        // 面板却没给开关——"已实现却关不掉"的交互缺口，这里补齐。
                         "territory" -> L.copy(territory = !L.territory)
                         "markers" -> L.copy(markers = !L.markers)
-                        // H17：州道政区界线（郡/州/道/路/府）
                         "regions" -> L.copy(regions = !L.regions)
                         else -> L
                     }
                 }
-                // 5 个 chip 挤在 260dp 里会折行；一次全开/全关省得逐个点（走查 P3-1）
                 fun setAll(on: Boolean) {
                     state.mapLayers = L.copy(
                         relief = on, territory = on, ghost = on,
                         hydro = on, corridors = on, markers = on, labels = on, regions = on,
                     )
                 }
-                // 三行 chip 必须显式包 Column：AnimatedVisibility 的内容是一个「多子项叠放」
-                // 的布局，直接并列三个 Row 会全部画在同一个原点——真机上只看得到最后一行
-                // （地标/全开/全关），地形·水系·廊道·残影·地名·疆域 六个开关压在底下点不到。
-                // 批次 H17 加「政区」时又踩了同一个坑的一半：替换掉「疆域」而不是并列，
-                // 结果疆域开关凭空消失——所以这里是三行十项，加层时只许「加」不许「换」。
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(selected = L.relief, onClick = { toggle("relief") }, label = { Text(state.text("地形")) })
-                        FilterChip(selected = L.hydro, onClick = { toggle("hydro") }, label = { Text(state.text("水系")) })
-                        FilterChip(selected = L.corridors, onClick = { toggle("corridors") }, label = { Text(state.text("廊道")) })
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(selected = L.ghost, onClick = { toggle("ghost") }, label = { Text(state.text("残影")) })
-                        FilterChip(selected = L.labels, onClick = { toggle("labels") }, label = { Text(state.text("地名")) })
-                        // H17：政区线是「这一年怎么划分」的那一层，和疆域并列而不是从属
-                        FilterChip(selected = L.regions, onClick = { toggle("regions") }, label = { Text(state.text("政区")) })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(selected = L.territory, onClick = { toggle("territory") }, label = { Text(state.text("疆域")) })
-                        FilterChip(selected = L.markers, onClick = { toggle("markers") }, label = { Text(state.text("地标")) })
-                        val allOn = L.relief && L.territory && L.ghost && L.hydro &&
-                            L.corridors && L.markers && L.labels && L.regions
-                        val allOff = !(L.relief || L.territory || L.ghost || L.hydro ||
-                            L.corridors || L.markers || L.labels || L.regions)
-                        TextButton(onClick = { setAll(true) }, enabled = !allOn) { Text(state.text("全开")) }
-                        TextButton(onClick = { setAll(false) }, enabled = !allOff) { Text(state.text("全关")) }
+                PaperIsland(shape = RoundedCornerShape(16.dp), elevation = 6.dp) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 248.dp).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(state.text("图层"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                LegendDot(AtlasColors.Ink, state.text("城"))
+                                LegendDot(AtlasColors.Gold, state.text("关"))
+                                LegendDot(AtlasColors.Cinnabar, state.text("事"))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilterChip(selected = L.relief, onClick = { toggle("relief") }, label = { Text(state.text("地形")) })
+                            FilterChip(selected = L.hydro, onClick = { toggle("hydro") }, label = { Text(state.text("水系")) })
+                            FilterChip(selected = L.corridors, onClick = { toggle("corridors") }, label = { Text(state.text("廊道")) })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilterChip(selected = L.ghost, onClick = { toggle("ghost") }, label = { Text(state.text("残影")) })
+                            FilterChip(selected = L.labels, onClick = { toggle("labels") }, label = { Text(state.text("地名")) })
+                            FilterChip(selected = L.regions, onClick = { toggle("regions") }, label = { Text(state.text("政区")) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilterChip(selected = L.territory, onClick = { toggle("territory") }, label = { Text(state.text("疆域")) })
+                            FilterChip(selected = L.markers, onClick = { toggle("markers") }, label = { Text(state.text("地标")) })
+                            val allOn = L.relief && L.territory && L.ghost && L.hydro &&
+                                L.corridors && L.markers && L.labels && L.regions
+                            val allOff = !(L.relief || L.territory || L.ghost || L.hydro ||
+                                L.corridors || L.markers || L.labels || L.regions)
+                            TextButton(onClick = { setAll(true) }, enabled = !allOn, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(state.text("全开")) }
+                            TextButton(onClick = { setAll(false) }, enabled = !allOff, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(state.text("全关")) }
+                        }
                     }
                 }
             }
-            // 批次 H14：整块搜索（胶囊 → 输入框 → 结果浮层 → 未找到）搬进
-            // `SearchPanel`，好让它能被同屏验一次（见该文件 kdoc）。这里只剩一行，
-            // 顺序不变——它下面紧跟年份卡，位置由外层 Column 的间距决定。
-            SearchPanel(state)
-        }
 
-        // 顶部：当前年份 + 帝王年号（实时）
-        val era = state.timeline.currentEra()
-        if (!state.bareMap) Card(
-            Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 12.dp)
-                .onGloballyPositioned { chromeRects["yearCard"] = it.boundsInRoot() },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
-            shape = MaterialTheme.shapes.medium,  // 宣纸卡片 8dp
-        ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                // 视觉精修第3节：朱砂细线 + 小印章点，年份作为第一视觉焦点
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape))
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.width(48.dp).height(1.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)))
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = state.yearText(state.timeline.year()),
-                    style = MaterialTheme.typography.displaySmall,  // 34sp 文楷（第一焦点）
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (era != null && (era.emperorZh.isNotBlank() || era.era.isNotBlank())) {
-                    // UX H0-c：早期周王无年号，数据里 era 与 emperorZh 同值——去重避免「周威烈王 · 周威烈王」
-                    val subtitle = when {
-                        era.emperorZh.isBlank() -> state.text(era.era)
-                        era.era.isBlank() || era.era == era.emperorZh -> state.text(era.emperorZh)
-                        else -> "${state.text(era.emperorZh)} · ${state.text(era.era)}"
+            // 名录快捷气泡（城市 / 关隘 / 地标 / 事件）
+            AnimatedVisibility(
+                visible = showCatalogPanel,
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(120)),
+            ) {
+                PaperIsland(shape = RoundedCornerShape(16.dp), elevation = 6.dp) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        MiniAction(state.text("城市")) { showCatalogPanel = false; state.openSheet(Sheet.Cities) }
+                        MiniAction(state.text("关隘")) { showCatalogPanel = false; state.openSheet(Sheet.Passes) }
+                        MiniAction(state.text("地标")) { showCatalogPanel = false; state.openSheet(Sheet.MarkerList) }
+                        MiniAction(state.text("事件")) { showCatalogPanel = false; state.openEvents() }
                     }
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                snapshot?.caption?.let {
-                    // maxLines=1 不给 overflow 时 Compose 默认 Clip——真机实测副标题被**硬切**在
-                    // 「驱逐吐蕃，收」这种半句上（右侧齐刷刷断掉，比省略号更像坏了）。必须显式 Ellipsis。
-                    Text(state.text(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+
+            // 竖排极简图标栈
+            PaperIsland(shape = RoundedCornerShape(14.dp), elevation = 4.dp) {
+                Column(
+                    modifier = Modifier.padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = { showLayerPanel = !showLayerPanel; if (showLayerPanel) showCatalogPanel = false },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Lucide.Layers,
+                            contentDescription = state.text("图层"),
+                            tint = if (showLayerPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { showCatalogPanel = !showCatalogPanel; if (showCatalogPanel) showLayerPanel = false },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Lucide.List,
+                            contentDescription = state.text("地标"),
+                            tint = if (showCatalogPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { state.toggleGuqinBar() },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Lucide.Music2,
+                            contentDescription = state.text("古琴"),
+                            tint = if (state.guqinBarVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { state.toggleBareMap() },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Lucide.Maximize2,
+                            contentDescription = state.text("净图"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
 
-        // 底部：首屏常驻年份滑轨（可拖、刻度=疆域变化年、松手吸附）。
-        // 原先是底部一个胶囊按钮，点开才在抽屉里调年份——
-        // 产品最核心的那个动作在手机上根本做不了，这一条是「交互不如网页」最直接的证据。
-        if (!state.bareMap) MapScrubber(
-            state = state,
-            modifier = Modifier.align(Alignment.BottomCenter)
+        // 底部一体化时空底座：同期世界史胶囊 + 朝代大势条 + 真实比例朝代编年尺
+        if (!state.bareMap) Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
-            // 竖屏的朝代入口在左缘书脊上；横屏没有书脊，改由滑轨上方的横带承担。
-            showDynastyRail = isLandscape,
-        )
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!isLandscape) {
+                WorldSyncCapsule(
+                    state = state,
+                    year = year,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                )
+                app.yuji.atlas.ui.components.DynastyBriefBar(
+                    state,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                )
+            }
+            MapScrubber(
+                state = state,
+                showDynastyRail = isLandscape,
+            )
+        }
 
         // 批次 H20：净图模式的退出按钮。常驻右上角——藏起来的控件没法再点一次「恢复」。
         if (state.bareMap) {
@@ -787,7 +907,7 @@ private fun fmtDeg(v: Double): String {
 /**
  * 搜索结果的就地浮层（批次 H12）。
  *
- * 左缘图例那一列本身是 `Column(verticalArrangement = spacedBy(4.dp))`，
+ * 顶部时空浮岛所在容器本身是 `Column(verticalArrangement = spacedBy(8.dp))`，
  * 浮层直接排在搜索框下面即可，不需要 Popup／Dialog——Popup 会开一个独立窗口，
  * 而 `golden-prepare-android.sh` 靠 `mCurrentFocus` 判前台，弹窗会让它误判（H11 踩过）。
  *

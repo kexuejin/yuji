@@ -1,0 +1,2649 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>禹迹 · Tracks of Yu — 深度优化交互原型稿 v2.0（手机 &amp; 平板）</title>
+<style>
+  :root {
+    /* 宣纸设色 · 浅色主题 */
+    --paper: #EFE7D6;
+    --paper-deep: #E5DAC3;
+    --surface: rgba(251, 247, 238, 0.88);
+    --surface-solid: #FAF5E9;
+    --surface-elevated: rgba(254, 251, 244, 0.96);
+    --ink: #241F1A;
+    --ink-soft: #5C5347;
+    --ink-muted: #8A7E6E;
+    --ink-faint: rgba(138, 126, 110, 0.22);
+    --cinnabar: #A83B24;
+    --cinnabar-hover: #91301C;
+    --cinnabar-soft: rgba(168, 59, 36, 0.10);
+    --cinnabar-border: rgba(168, 59, 36, 0.28);
+    --jade: #3F7350;
+    --jade-soft: rgba(63, 115, 80, 0.12);
+    --water: #4D748B;
+    --water-soft: rgba(77, 116, 139, 0.13);
+    --gold: #A68032;
+    --gold-soft: rgba(166, 128, 50, 0.14);
+    --shadow-xs: 0 1px 4px rgba(36, 31, 26, 0.06);
+    --shadow-sm: 0 4px 16px rgba(36, 31, 26, 0.09);
+    --shadow-md: 0 12px 32px rgba(36, 31, 26, 0.14);
+    --shadow-lg: 0 20px 56px rgba(36, 31, 26, 0.22);
+    --border: 1px solid rgba(92, 83, 71, 0.14);
+    --border-strong: 1px solid rgba(92, 83, 71, 0.24);
+    --font-serif: "LXGW WenKai", "Kaiti SC", "STKaiti", "Noto Serif SC", "Songti SC", Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    --map-land: #E8DFCB;
+    --map-land-hi: #EFE7D4;
+    --map-sea: #D4DFE2;
+    --map-grid: rgba(115, 102, 82, 0.11);
+    --map-relief: rgba(155, 136, 104, 0.16);
+  }
+
+  [data-theme="dark"] {
+    --paper: #1B1814;
+    --paper-deep: #14110E;
+    --surface: rgba(36, 31, 26, 0.88);
+    --surface-solid: #26211B;
+    --surface-elevated: rgba(45, 39, 33, 0.96);
+    --ink: #EDE4D3;
+    --ink-soft: #B8AD9B;
+    --ink-muted: #8A7E6E;
+    --ink-faint: rgba(237, 228, 211, 0.13);
+    --cinnabar: #DC6E55;
+    --cinnabar-hover: #E67D65;
+    --cinnabar-soft: rgba(220, 110, 85, 0.15);
+    --cinnabar-border: rgba(220, 110, 85, 0.36);
+    --jade: #6FA881;
+    --jade-soft: rgba(111, 168, 129, 0.16);
+    --water: #709CB5;
+    --water-soft: rgba(112, 156, 181, 0.16);
+    --gold: #D1AA5A;
+    --gold-soft: rgba(209, 170, 90, 0.16);
+    --shadow-xs: 0 1px 4px rgba(0, 0, 0, 0.25);
+    --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.34);
+    --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.46);
+    --shadow-lg: 0 22px 58px rgba(0, 0, 0, 0.62);
+    --border: 1px solid rgba(237, 228, 211, 0.10);
+    --border-strong: 1px solid rgba(237, 228, 211, 0.18);
+    --map-land: #28231D;
+    --map-land-hi: #302A23;
+    --map-sea: #1A2328;
+    --map-grid: rgba(237, 228, 211, 0.055);
+    --map-relief: rgba(180, 160, 130, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: var(--font-sans);
+    background: #12100E;
+    color: #EAE2D3;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  svg.ico-svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    display: block;
+    flex-shrink: 0;
+  }
+  svg.ico-svg.sm { width: 14px; height: 14px; }
+  svg.ico-svg.lg { width: 18px; height: 18px; }
+
+  /* 顶部原型控制台 */
+  .proto-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    background: rgba(20, 18, 15, 0.94);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(237, 228, 211, 0.09);
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .proto-brand { display: flex; align-items: center; gap: 10px; }
+  .seal {
+    width: 28px; height: 28px;
+    border: 1.5px solid var(--cinnabar);
+    border-radius: 6px;
+    color: var(--cinnabar);
+    font-family: var(--font-serif);
+    font-size: 15px; font-weight: 700;
+    display: grid; place-items: center;
+    background: var(--cinnabar-soft);
+    flex-shrink: 0;
+  }
+  .proto-bar .seal { border-color: #C84B31; color: #E07058; background: rgba(168, 59, 36, 0.14); }
+  .proto-title { font-family: var(--font-serif); font-size: 15.5px; font-weight: 600; color: #F5EFE2; }
+  .proto-sub { font-size: 11.5px; color: #9A8F80; margin-left: 6px; }
+  .proto-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .seg-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg-btn {
+    border: none; background: transparent; color: #B5AA9A;
+    font-size: 12px; padding: 5px 11px; border-radius: 7px;
+    cursor: pointer; transition: all 0.18s ease;
+    font-family: var(--font-sans);
+  }
+  .seg-btn:hover { color: #F5EFE2; }
+  .seg-btn.active { background: #A83B24; color: #FFF8F0; font-weight: 500; }
+  .pill-btn {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: #DFD6C7; font-size: 12px; padding: 6px 11px;
+    border-radius: 9px; cursor: pointer; transition: all 0.18s;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pill-btn:hover { background: rgba(255, 255, 255, 0.11); }
+
+  /* 操作引导提示条 */
+  .hint-strip {
+    background: rgba(168, 59, 36, 0.10);
+    border-bottom: 1px solid rgba(168, 59, 36, 0.18);
+    padding: 6px 22px;
+    font-size: 11.5px;
+    color: #D5C8B5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .hint-strip span b { color: #F2B09D; font-weight: 500; }
+
+  /* 舞台区 */
+  .stage {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 32px;
+    padding: 24px 20px 44px;
+    flex-wrap: wrap;
+  }
+  .device-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .device-wrap.hidden { display: none; }
+  .device-caption {
+    font-size: 12px; color: #9A8F80;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .device-caption strong { color: #E8DFCE; font-weight: 500; }
+
+  /* 设备外壳 */
+  .phone-frame {
+    width: 392px; height: 824px;
+    border-radius: 46px;
+    background: #0C0B0A;
+    padding: 11px;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+    position: relative;
+    transition: width 0.3s ease, height 0.3s ease;
+  }
+  .tablet-frame {
+    width: 1100px; height: 748px;
+    border-radius: 30px;
+    background: #0C0B0A;
+    padding: 12px;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+    position: relative;
+  }
+  @media (max-width: 1160px) {
+    .tablet-frame { width: 96vw; height: 680px; }
+  }
+
+  .app-viewport {
+    width: 100%; height: 100%;
+    border-radius: 35px;
+    background: var(--paper);
+    color: var(--ink);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: background 0.25s, color 0.25s;
+    user-select: none;
+  }
+  .tablet-frame .app-viewport { border-radius: 20px; flex-direction: row; }
+
+  /* 宣纸细腻纤维纹理 */
+  .app-viewport::before {
+    content: "";
+    position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background-image:
+      radial-gradient(rgba(120, 100, 75, 0.04) 1px, transparent 0),
+      radial-gradient(rgba(255, 250, 235, 0.055) 1px, transparent 0);
+    background-size: 22px 22px, 35px 35px;
+    background-position: 0 0, 11px 13px;
+  }
+
+  /* 手机状态栏 */
+  .status-bar {
+    height: 40px; padding: 10px 24px 0;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+    position: relative; z-index: 30; pointer-events: none;
+  }
+  .dynamic-island {
+    width: 96px; height: 24px; background: #0C0B0A; border-radius: 14px;
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+  }
+
+  /* 宣纸磨砂浮岛 */
+  .glass {
+    background: var(--surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* 地图画布 */
+  .map-canvas {
+    position: absolute; inset: 0; z-index: 2;
+    background: var(--map-sea);
+    overflow: hidden;
+    cursor: grab;
+  }
+  .map-canvas:active { cursor: grabbing; }
+  .map-canvas.quiz-cursor { cursor: crosshair; }
+  .map-svg {
+    width: 100%; height: 100%; display: block;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .polity-shape { transition: opacity 0.32s ease, fill 0.32s ease; cursor: pointer; }
+  .polity-shape:hover { filter: brightness(1.06); }
+  .city-pin { cursor: pointer; }
+  .city-pin:hover circle.pin-dot { stroke-width: 2.8; }
+  .city-label {
+    font-family: var(--font-serif); font-size: 10.5px; fill: var(--ink); font-weight: 600;
+    pointer-events: none; paint-order: stroke; stroke: var(--surface-solid); stroke-width: 3px; stroke-linejoin: round;
+  }
+  .pass-label {
+    font-family: var(--font-serif); font-size: 9px; fill: var(--gold); font-weight: 600;
+    pointer-events: none; paint-order: stroke; stroke: var(--surface-solid); stroke-width: 2.5px;
+  }
+  .polity-label {
+    font-family: var(--font-serif); font-size: 16px; font-weight: 700;
+    fill: var(--ink); opacity: 0.72; pointer-events: none; letter-spacing: 3px;
+  }
+
+  /* 地图内 Toast 提示 */
+  .mini-toast {
+    position: absolute;
+    top: 112px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    z-index: 60;
+    background: var(--ink); color: var(--surface-solid);
+    font-size: 11.5px; padding: 6px 14px; border-radius: 20px;
+    box-shadow: var(--shadow-md);
+    opacity: 0; pointer-events: none;
+    transition: all 0.22s ease;
+    white-space: nowrap;
+  }
+  .tablet-frame .mini-toast { top: 72px; }
+  .mini-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 净图模式隐藏 */
+  .bare-mode .m-top-bar,
+  .bare-mode .m-right-tools,
+  .bare-mode .m-bottom-dock,
+  .bare-mode .m-nav-bar,
+  .bare-mode .t-top-island,
+  .bare-mode .t-workbench,
+  .bare-mode .t-bottom-dock,
+  .bare-mode .scale-badge {
+    opacity: 0; pointer-events: none; transform: translateY(-6px);
+  }
+  .bare-exit-btn {
+    position: absolute; top: 50px; right: 14px; z-index: 45;
+    display: none; padding: 7px 14px; border-radius: 20px;
+    font-size: 12px; font-weight: 500; color: var(--ink); cursor: pointer;
+    align-items: center; gap: 6px;
+  }
+  .tablet-frame .bare-exit-btn { top: 18px; right: 18px; }
+  .bare-mode .bare-exit-btn { display: inline-flex; }
+
+  /* 地图左上/左下比例尺 */
+  .scale-badge {
+    position: absolute;
+    left: 14px; bottom: 206px; z-index: 12;
+    font-size: 10px; color: var(--ink-soft);
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .tablet-frame .scale-badge { left: 22px; bottom: 154px; }
+  .scale-line {
+    width: 44px; height: 5px;
+    border-left: 1.5px solid var(--ink-soft);
+    border-right: 1.5px solid var(--ink-soft);
+    border-bottom: 1.5px solid var(--ink-soft);
+  }
+
+  /* 点地溯源浮动微卡（Probe Card） */
+  .probe-card {
+    position: absolute;
+    left: 14px; right: 14px; top: 122px;
+    z-index: 29;
+    border-radius: 16px;
+    padding: 12px 13px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: var(--shadow-md);
+    animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tablet-frame .probe-card {
+    left: 20px; right: auto; top: 82px; width: 340px;
+  }
+  .probe-card.open { display: flex; }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .era-chip-row {
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+  }
+  .era-chip-row::-webkit-scrollbar { display: none; }
+  .era-chip {
+    border: var(--border); background: var(--paper);
+    border-radius: 9px; padding: 5px 9px; cursor: pointer;
+    flex-shrink: 0; text-align: left; transition: all 0.15s;
+  }
+  .era-chip:hover { border-color: var(--cinnabar-border); }
+  .era-chip.current { border-color: var(--cinnabar); background: var(--cinnabar-soft); }
+  .era-chip .ec-p { font-size: 11.5px; font-weight: 600; color: var(--ink); }
+  .era-chip.current .ec-p { color: var(--cinnabar); }
+  .era-chip .ec-y { font-size: 9.5px; color: var(--ink-muted); margin-top: 1px; }
+
+  /* 寻址进行中顶部题目浮条 */
+  .quiz-active-bar {
+    position: absolute;
+    top: 48px; left: 12px; right: 12px; z-index: 32;
+    border-radius: 18px; padding: 11px 14px;
+    display: none; flex-direction: column; gap: 6px;
+    box-shadow: var(--shadow-md);
+    border: 1px solid var(--cinnabar-border);
+  }
+  .tablet-frame .quiz-active-bar { top: 16px; left: 18px; right: 394px; }
+  .quiz-active-bar.open { display: flex; }
+
+  /* 手机地图顶栏 */
+  .m-top-bar {
+    position: absolute; top: 46px; left: 12px; right: 12px; z-index: 20;
+    display: flex; flex-direction: column; gap: 8px;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .year-island {
+    border-radius: 18px; padding: 9px 10px 9px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .year-main { display: flex; flex-direction: column; min-width: 0; cursor: pointer; }
+  .year-row { display: flex; align-items: baseline; gap: 7px; }
+  .year-num {
+    font-family: var(--font-serif); font-size: 21px; font-weight: 700;
+    color: var(--cinnabar); line-height: 1.1; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .year-era {
+    font-size: 11.5px; color: var(--ink-soft); font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .year-caption {
+    font-size: 11px; color: var(--ink-muted); margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 11px;
+    border: var(--border); background: var(--surface-elevated);
+    color: var(--ink-soft); display: grid; place-items: center;
+    cursor: pointer; transition: all 0.16s;
+  }
+  .icon-btn:hover { background: var(--cinnabar-soft); color: var(--cinnabar); border-color: var(--cinnabar-border); }
+  .icon-btn.accent {
+    background: var(--cinnabar); color: #FFF9F2; border-color: transparent;
+    box-shadow: 0 3px 10px rgba(168, 59, 36, 0.28);
+  }
+  .icon-btn.accent:hover { background: var(--cinnabar-hover); color: #FFF9F2; }
+
+  /* 手机右侧轻浮控件 */
+  .m-right-tools {
+    position: absolute; right: 12px; top: 130px; z-index: 18;
+    display: flex; flex-direction: column; gap: 8px;
+    transition: opacity 0.25s;
+  }
+  .tool-stack {
+    border-radius: 14px; padding: 4px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .tool-mini {
+    width: 34px; height: 34px; border: none; background: transparent;
+    color: var(--ink-soft); border-radius: 10px; cursor: pointer;
+    display: grid; place-items: center; transition: all 0.15s;
+    font-size: 13px;
+  }
+  .tool-mini:hover, .tool-mini.active { background: var(--cinnabar-soft); color: var(--cinnabar); }
+
+  /* 图层气泡 */
+  .layer-popover {
+    position: absolute; right: 50px; top: 0; width: 228px;
+    border-radius: 16px; padding: 12px;
+    display: none; flex-direction: column; gap: 9px;
+    box-shadow: var(--shadow-md);
+  }
+  .layer-popover.open { display: flex; }
+  .popover-title {
+    font-size: 11px; font-weight: 600; color: var(--ink-muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 11px; padding: 4px 9px; border-radius: 8px;
+    border: var(--border); background: transparent; color: var(--ink-soft);
+    cursor: pointer; transition: all 0.15s;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .chip:hover { border-color: var(--cinnabar-border); color: var(--ink); }
+  .chip.on {
+    background: var(--cinnabar-soft); color: var(--cinnabar);
+    border-color: var(--cinnabar-border); font-weight: 500;
+  }
+
+  /* 古琴悬浮微播条 */
+  .guqin-bar {
+    position: absolute; top: 112px; left: 12px; right: 56px; z-index: 26;
+    border-radius: 14px; padding: 8px 10px;
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    box-shadow: var(--shadow-md);
+  }
+  .tablet-frame .guqin-bar { top: auto; bottom: 156px; left: 20px; right: auto; width: 290px; }
+  .guqin-bar.open { display: flex; }
+  .wave-bars { display: flex; align-items: flex-end; gap: 2px; height: 13px; }
+  .wave-bars i {
+    display: block; width: 2.5px; background: var(--cinnabar); border-radius: 2px;
+    animation: eq 0.9s ease-in-out infinite alternate;
+  }
+  .wave-bars i:nth-child(2) { animation-delay: 0.22s; }
+  .wave-bars i:nth-child(3) { animation-delay: 0.45s; }
+  .wave-bars.paused i { animation: none; height: 4px !important; opacity: 0.5; }
+  @keyframes eq { from { height: 4px; } to { height: 13px; } }
+
+  /* 手机底部时空底座（世界史胶囊 + 时间轴 / 沙盘控制器） */
+  .m-bottom-dock {
+    position: absolute; left: 12px; right: 12px; bottom: 76px; z-index: 20;
+    display: flex; flex-direction: column; gap: 7px;
+    transition: opacity 0.25s;
+  }
+  .world-capsule {
+    border-radius: 12px; padding: 6px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    cursor: pointer; font-size: 11px; color: var(--ink-soft);
+    transition: border-color 0.15s;
+  }
+  .world-capsule:hover { border-color: var(--cinnabar-border); }
+  .world-tag {
+    font-size: 10px; font-weight: 600; color: var(--water);
+    background: var(--water-soft); padding: 2px 6px; border-radius: 5px; flex-shrink: 0;
+  }
+  .world-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .scrubber-card {
+    border-radius: 18px; padding: 9px 11px 10px;
+    display: flex; flex-direction: column; gap: 7px;
+    position: relative;
+  }
+  .scrubber-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .dyn-picker-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--cinnabar-border); background: var(--cinnabar-soft);
+    color: var(--cinnabar); border-radius: 8px; padding: 3px 8px;
+    font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+  }
+  .dyn-picker-btn:hover { filter: brightness(0.96); }
+  .dyn-picker-btn .dur { font-weight: 400; opacity: 0.85; font-size: 10px; }
+
+  .scrubber-row { display: flex; align-items: center; gap: 8px; }
+  .play-btn {
+    width: 28px; height: 28px; border-radius: 50%; border: none;
+    background: var(--cinnabar-soft); color: var(--cinnabar);
+    display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+  }
+
+  /* 真实比例朝代编年尺（Proportional Chronicle Ribbon） */
+  .ribbon-wrap {
+    flex: 1; position: relative; height: 30px;
+    display: flex; align-items: center; cursor: ew-resize;
+    touch-action: none;
+  }
+  .ribbon-track {
+    width: 100%; height: 24px; border-radius: 7px;
+    overflow: hidden; display: flex;
+    border: var(--border); background: var(--paper-deep);
+    position: relative;
+  }
+  .ribbon-seg {
+    height: 100%; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    border-right: 1px solid var(--surface-solid);
+    transition: background 0.2s, width 0.25s;
+    overflow: hidden;
+  }
+  .ribbon-seg:last-child { border-right: none; }
+  .ribbon-seg.alt { background: rgba(138, 126, 110, 0.11); }
+  .ribbon-seg.short-era { background: rgba(166, 128, 50, 0.22); }
+  .ribbon-seg.active {
+    background: var(--cinnabar-soft);
+    box-shadow: inset 0 2px 0 var(--cinnabar);
+  }
+  .ribbon-seg-lbl {
+    font-family: var(--font-serif); font-size: 10.5px; color: var(--ink-soft);
+    pointer-events: none; white-space: nowrap; font-weight: 500;
+  }
+  .ribbon-seg.active .ribbon-seg-lbl { color: var(--cinnabar); font-weight: 700; }
+
+  /* 游标红线与拖拽放大气泡 */
+  .ribbon-cursor {
+    position: absolute; top: 1px; bottom: 1px; width: 2.5px;
+    background: var(--cinnabar); border-radius: 2px;
+    pointer-events: none; z-index: 4;
+    box-shadow: 0 0 0 1.5px var(--surface-solid);
+  }
+  .ribbon-cursor::after {
+    content: ""; position: absolute; top: -3px; left: 50%; transform: translateX(-50%);
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--cinnabar); border: 1.5px solid var(--surface-solid);
+  }
+  .ribbon-bubble {
+    position: absolute; bottom: 34px; transform: translateX(-50%);
+    background: var(--ink); color: var(--surface-solid);
+    font-size: 10.5px; padding: 4px 9px; border-radius: 8px;
+    white-space: nowrap; pointer-events: none; z-index: 10;
+    box-shadow: var(--shadow-sm); opacity: 0; transition: opacity 0.15s;
+  }
+  .ribbon-wrap:hover .ribbon-bubble,
+  .ribbon-wrap.dragging .ribbon-bubble { opacity: 1; }
+  .ribbon-ticks {
+    position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  }
+  .ribbon-tick {
+    position: absolute; bottom: 0; width: 1px; height: 5px;
+    background: var(--ink-soft); opacity: 0.45;
+  }
+  .ribbon-tick.major { height: 8px; opacity: 0.72; }
+  .zoom-pill {
+    display: inline-flex; align-items: center;
+    border: var(--border); border-radius: 8px; overflow: hidden;
+    background: var(--paper);
+  }
+  .zoom-pill button {
+    border: none; background: transparent; color: var(--ink-soft);
+    font-size: 11px; padding: 2px 6px; cursor: pointer; line-height: 1.2;
+  }
+  .zoom-pill button:hover { background: var(--cinnabar-soft); color: var(--cinnabar); }
+
+  /* 十二朝国祚长度快选浮层 */
+  .dyn-dur-bar-wrap {
+    display: flex; align-items: center; gap: 8px; margin-top: 3px;
+  }
+  .dyn-dur-bar {
+    height: 6px; border-radius: 3px; background: var(--cinnabar);
+    opacity: 0.78;
+  }
+  .scale-tag { font-size: 10px; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  /* 沙盘模式控制卡 */
+  .sandbox-dock {
+    border-radius: 18px; padding: 10px 12px;
+    border: 1px solid var(--cinnabar-border);
+    display: none; flex-direction: column; gap: 7px;
+  }
+  .sandbox-dock.active { display: flex; }
+
+  /* 手机底部 4-Tab 悬浮导航 */
+  .m-nav-bar {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; height: 56px; z-index: 25;
+    border-radius: 20px; display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 4px; transition: opacity 0.25s;
+  }
+  .nav-tab {
+    border: none; background: transparent; border-radius: 15px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    cursor: pointer; color: var(--ink-muted); font-size: 10.5px; transition: all 0.16s;
+  }
+  .nav-tab.active { background: var(--cinnabar-soft); color: var(--cinnabar); font-weight: 600; }
+
+  /* 手机二级页面 */
+  .m-page {
+    position: absolute; inset: 0; z-index: 15;
+    background: var(--paper); padding: 48px 14px 84px;
+    overflow-y: auto; display: none; flex-direction: column; gap: 12px;
+  }
+  .m-page.active { display: flex; }
+  .m-page::-webkit-scrollbar { width: 0; }
+  .page-head { display: flex; align-items: center; justify-content: space-between; }
+  .page-title-wrap { display: flex; align-items: center; gap: 10px; }
+  .page-h1 { font-family: var(--font-serif); font-size: 21px; font-weight: 700; color: var(--ink); }
+  .page-sub { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+
+  /* 通用卡片与标签 */
+  .card {
+    background: var(--surface-solid); border: var(--border);
+    border-radius: 16px; padding: 12px 13px; box-shadow: var(--shadow-xs);
+  }
+  .section-label {
+    font-size: 11px; font-weight: 600; color: var(--cinnabar);
+    letter-spacing: 0.4px; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+  }
+  .section-label::before {
+    content: ""; width: 3px; height: 11px; border-radius: 2px; background: var(--cinnabar);
+  }
+  .section-label.water { color: var(--water); }
+  .section-label.water::before { background: var(--water); }
+
+  .sub-tabs {
+    display: flex; background: var(--paper-deep); border-radius: 11px; padding: 3px; gap: 3px;
+  }
+  .sub-tab {
+    flex: 1; border: none; background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; padding: 6px 4px; border-radius: 8px; cursor: pointer; transition: all 0.15s;
+  }
+  .sub-tab.active {
+    background: var(--surface-solid); color: var(--cinnabar); font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 兴衰四段 */
+  .arc-list { display: flex; flex-direction: column; gap: 7px; }
+  .arc-item {
+    display: flex; gap: 9px; padding: 8px 10px; border-radius: 11px;
+    background: var(--paper); cursor: pointer; border: 1px solid transparent; transition: all 0.15s;
+  }
+  .arc-item:hover { border-color: var(--cinnabar-border); }
+  .arc-badge { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px; height: fit-content; white-space: nowrap; }
+  .arc-rise { background: var(--jade-soft); color: var(--jade); }
+  .arc-peak { background: var(--gold-soft); color: var(--gold); }
+  .arc-turn { background: var(--cinnabar-soft); color: var(--cinnabar); }
+  .arc-item h4 { font-size: 12px; color: var(--ink); font-weight: 600; }
+  .arc-item p { font-size: 11px; color: var(--ink-soft); margin-top: 2px; line-height: 1.45; }
+
+  /* 关系图谱 */
+  .graph-box {
+    background: var(--paper); border-radius: 12px; border: var(--border); padding: 6px;
+  }
+  .graph-node { cursor: pointer; }
+  .graph-node:hover circle { stroke-width: 2.4; }
+  .graph-detail {
+    margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+    background: var(--surface-solid); border: var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  /* 书影音 */
+  .media-row { display: flex; gap: 9px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .media-card {
+    min-width: 152px; background: var(--paper); border: var(--border);
+    border-radius: 11px; padding: 9px 10px; flex-shrink: 0;
+  }
+  .media-kind { font-size: 10px; color: var(--gold); font-weight: 600; }
+  .media-title { font-family: var(--font-serif); font-size: 12.5px; font-weight: 600; color: var(--ink); margin: 3px 0; }
+  .media-reason { font-size: 10.5px; color: var(--ink-soft); line-height: 1.4; }
+
+  /* 手机三段式底部抽屉 */
+  .sheet-backdrop {
+    position: absolute; inset: 0; background: rgba(18, 15, 11, 0.34);
+    z-index: 38; display: none; align-items: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .bottom-sheet {
+    width: 100%; max-height: 64%;
+    background: var(--surface-solid); border-radius: 24px 24px 0 0;
+    border-top: var(--border); box-shadow: var(--shadow-lg);
+    padding: 8px 15px 22px; display: flex; flex-direction: column; gap: 11px;
+    overflow-y: auto;
+    transition: max-height 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bottom-sheet.tall { max-height: 88%; }
+  @keyframes slideUp {
+    from { transform: translateY(34px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .sheet-handle-btn {
+    width: 100%; padding: 4px 0 2px; border: none; background: transparent;
+    cursor: pointer; display: flex; justify-content: center;
+  }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 4px; background: var(--ink-faint); }
+
+  /* AI 导游对话流 */
+  .ai-mode-bar { display: flex; gap: 6px; align-items: center; }
+  .mode-chip {
+    font-size: 11px; padding: 4px 9px; border-radius: 8px;
+    border: var(--border); background: var(--paper); color: var(--ink-soft);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  }
+  .mode-chip.active { background: var(--cinnabar); color: #FFF9F2; border-color: transparent; font-weight: 500; }
+  .ai-thread { display: flex; flex-direction: column; gap: 9px; }
+  .ai-user-msg {
+    align-self: flex-end; max-width: 86%;
+    background: var(--cinnabar-soft); color: var(--ink);
+    border: 1px solid var(--cinnabar-border);
+    border-radius: 13px 13px 4px 13px;
+    padding: 7px 11px; font-size: 11.5px; line-height: 1.45;
+  }
+  .ai-bubble {
+    background: var(--paper); border: var(--border);
+    border-radius: 14px; padding: 10px 12px;
+    font-size: 12px; line-height: 1.6; color: var(--ink);
+  }
+  .ai-source-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10px; padding: 2px 7px; border-radius: 6px;
+    background: var(--jade-soft); color: var(--jade); font-weight: 600; margin-bottom: 6px;
+  }
+  .ai-cite {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 10.5px; color: var(--cinnabar); background: var(--cinnabar-soft);
+    padding: 2px 7px; border-radius: 6px; cursor: pointer; margin: 3px 4px 0 0; font-weight: 500;
+  }
+  .ai-cite:hover { filter: brightness(0.95); }
+  .followup-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  .followup-btn {
+    text-align: left; border: 1px solid var(--cinnabar-border);
+    background: var(--surface-solid); color: var(--ink);
+    font-size: 11.5px; padding: 7px 10px; border-radius: 10px;
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    transition: background 0.15s;
+  }
+  .followup-btn:hover { background: var(--cinnabar-soft); }
+  .ai-input-row {
+    display: flex; gap: 6px; margin-top: 4px;
+  }
+  .ai-input {
+    flex: 1; padding: 8px 11px; border-radius: 11px;
+    border: var(--border-strong); background: var(--paper);
+    color: var(--ink); font-size: 12px; outline: none;
+  }
+  .ai-input:focus { border-color: var(--cinnabar); }
+
+  /* ================= 平板横屏专属布局 ================= */
+  .t-rail {
+    width: 68px; height: 100%; z-index: 25;
+    background: var(--surface); backdrop-filter: blur(18px);
+    border-right: var(--border);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 15px 0 13px; gap: 6px; flex-shrink: 0;
+  }
+  .t-rail-btn {
+    width: 48px; height: 48px; border-radius: 14px; border: none;
+    background: transparent; color: var(--ink-muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10px; cursor: pointer; transition: all 0.16s;
+  }
+  .t-rail-btn:hover { background: var(--ink-faint); color: var(--ink); }
+  .t-rail-btn.active { background: var(--cinnabar-soft); color: var(--cinnabar); font-weight: 600; }
+  .t-rail-spacer { flex: 1; }
+
+  .t-main { flex: 1; height: 100%; position: relative; overflow: hidden; }
+
+  .t-top-island {
+    position: absolute; top: 16px; left: 18px; right: 394px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    transition: right 0.25s ease, opacity 0.25s;
+  }
+  .t-main.wb-collapsed .t-top-island { right: 18px; }
+
+  .t-year-pill {
+    border-radius: 16px; padding: 9px 14px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .t-search-box {
+    border-radius: 14px; padding: 8px 13px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--ink-muted); min-width: 205px; cursor: pointer;
+  }
+  .t-search-box:hover { border-color: var(--cinnabar-border); color: var(--ink); }
+
+  .t-bottom-dock {
+    position: absolute; left: 18px; right: 394px; bottom: 16px; z-index: 20;
+    display: flex; flex-direction: column; gap: 8px;
+    transition: right 0.25s ease, opacity 0.25s;
+  }
+  .t-main.wb-collapsed .t-bottom-dock { right: 18px; }
+
+  /* 平板右侧浮动探索工作台 */
+  .t-workbench {
+    position: absolute; top: 16px; right: 16px; bottom: 16px; width: 362px; z-index: 22;
+    border-radius: 22px; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: var(--shadow-md);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s;
+  }
+  .t-main.wb-collapsed .t-workbench {
+    transform: translateX(392px); opacity: 0; pointer-events: none;
+  }
+  .wb-header {
+    padding: 12px 14px 10px; border-bottom: var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .wb-title {
+    font-family: var(--font-serif); font-size: 15px; font-weight: 700;
+    color: var(--ink); display: flex; align-items: center; gap: 6px;
+  }
+  .wb-body {
+    flex: 1; overflow-y: auto; padding: 12px 14px 16px;
+    display: flex; flex-direction: column; gap: 11px;
+  }
+  .wb-body::-webkit-scrollbar { width: 4px; }
+  .wb-body::-webkit-scrollbar-thumb { background: var(--ink-faint); border-radius: 4px; }
+
+  .sync-banner {
+    background: var(--cinnabar-soft); border-top: 1px solid var(--cinnabar-border);
+    padding: 8px 14px; display: none; align-items: center; justify-content: space-between;
+    font-size: 11.5px; color: var(--cinnabar);
+  }
+  .sync-banner.show { display: flex; }
+  .sync-btn {
+    border: none; background: var(--cinnabar); color: #FFF9F2;
+    font-size: 11px; padding: 4px 10px; border-radius: 7px; cursor: pointer;
+  }
+
+  /* 平板居中浮动面板（用于典藏 / 搜索 / 寻址入口，不撕裂地图） */
+  .t-modal-backdrop {
+    position: absolute; inset: 0; z-index: 36;
+    background: rgba(18, 15, 11, 0.32);
+    display: none; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .t-modal-backdrop.open { display: flex; }
+  .t-modal-card {
+    width: 460px; max-height: 82%; overflow-y: auto;
+    background: var(--surface-solid); border: var(--border);
+    border-radius: 22px; padding: 18px 20px; box-shadow: var(--shadow-lg);
+    display: flex; flex-direction: column; gap: 12px;
+    animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .quiz-hero {
+    background: linear-gradient(150deg, var(--surface-solid), var(--paper-deep));
+    border: 1px solid var(--cinnabar-border);
+    border-radius: 18px; padding: 18px 16px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 9px;
+  }
+  .primary-btn {
+    border: none; background: var(--cinnabar); color: #FFF9F2;
+    font-size: 12.5px; font-weight: 600; padding: 9px 18px; border-radius: 11px;
+    cursor: pointer; box-shadow: 0 3px 12px rgba(168, 59, 36, 0.26);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: filter 0.15s;
+  }
+  .primary-btn:hover { filter: brightness(1.06); }
+
+  .list-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 0; border-bottom: 1px solid var(--ink-faint); cursor: pointer;
+  }
+  .list-item:last-child { border-bottom: none; padding-bottom: 2px; }
+  .list-item h4 { font-size: 12.5px; color: var(--ink); font-weight: 600; }
+  .list-item p { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+  .badge {
+    font-size: 10.5px; padding: 3px 8px; border-radius: 7px;
+    background: var(--cinnabar-soft); color: var(--cinnabar); font-weight: 500; white-space: nowrap;
+  }
+  .badge.jade { background: var(--jade-soft); color: var(--jade); }
+</style>
+</head>
+<body data-theme="light">
+
+<!-- 顶部原型控制台 -->
+<header class="proto-bar">
+  <div class="proto-brand">
+    <div class="seal">禹</div>
+    <div>
+      <span class="proto-title">禹迹 · Tracks of Yu</span>
+      <span class="proto-sub">v2.0 深度优化交互原型（手机 &amp; 平板）</span>
+    </div>
+  </div>
+  <div class="proto-controls">
+    <div class="seg-group" id="viewModeGroup">
+      <button class="seg-btn active" data-view="both">手机 + 平板同屏</button>
+      <button class="seg-btn" data-view="phone">仅手机</button>
+      <button class="seg-btn" data-view="tablet">仅平板</button>
+    </div>
+    <button class="pill-btn" id="themeToggle">🌗 深色墨韵</button>
+    <button class="pill-btn" id="bareToggle">⛶ 净图预览</button>
+  </div>
+</header>
+
+<!-- 快速体验指引 -->
+<div class="hint-strip">
+  <span><b>拖动时间轴</b> 实时切换疆域与残影</span>
+  <span><b>点击地图空白处</b> 体验「点地溯源 + 历代归属」</span>
+  <span><b>点击城池/关系节点</b> 体验联动抽屉与行迹</span>
+  <span><b>进入寻址</b> 直接在地图上扎针算分</span>
+  <span><b>探索 → 沙盘</b> 逐站推演安史之乱</span>
+</div>
+
+<!-- 交互舞台 -->
+<main class="stage">
+
+  <!-- ==================== 1. 手机端原型 ==================== -->
+  <section class="device-wrap" id="phoneWrap">
+    <div class="device-caption">
+      <strong>手机端（392×824 竖屏单手流）</strong>
+      <span>· 4-Tab 悬浮底栏 · 一体化时空浮岛 · 半屏/全屏抽屉</span>
+    </div>
+    <div class="phone-frame">
+      <div class="app-viewport" id="phoneViewport">
+        <div class="status-bar">
+          <span>18:43</span>
+          <div class="dynamic-island"></div>
+          <span>5G · 92%</span>
+        </div>
+
+        <div class="mini-toast" id="mToast">已复制链接</div>
+        <button class="bare-exit-btn glass" onclick="toggleBareMode()">退出净图</button>
+
+        <!-- 古琴全局悬浮微播 -->
+        <div class="guqin-bar glass" id="mGuqinBar">
+          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+            <div class="wave-bars" id="mWaveBars"><i></i><i></i><i></i></div>
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" data-bind="guqinTrack">《流水》· 古琴雅乐</div>
+              <div style="font-size:10px;color:var(--ink-muted);">公版录音 · 边读舆图边听琴</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button class="icon-btn" style="width:28px;height:28px;" title="下一曲" onclick="nextGuqin()">
+              <svg class="ico-svg sm" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            </button>
+            <button class="icon-btn" style="width:28px;height:28px;" title="关闭" onclick="toggleGuqin()">
+              <svg class="ico-svg sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 寻址进行中顶部浮条 -->
+        <div class="quiz-active-bar glass" id="mQuizBar">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="badge">舆图寻址 · 第 1/10 题 · 贞观元年 (627)</span>
+            <button class="chip" onclick="exitQuizMode()">退出</button>
+          </div>
+          <div style="font-family:var(--font-serif);font-size:15px;font-weight:700;color:var(--ink);">请扎针定址：「长安 · 渭水便桥」</div>
+          <div style="font-size:11px;color:var(--ink-soft);" id="mQuizHint">地名已隐藏 · 凭黄河与渭水位置，在地图上轻点落针</div>
+        </div>
+
+        <!-- 全屏互动舆图画布 -->
+        <div class="map-canvas" id="mMapCanvas"></div>
+
+        <!-- 左下比例尺（移除旧版竖带后不再被压） -->
+        <div class="scale-badge"><div class="scale-line"></div><span>400 km</span></div>
+
+        <!-- 点地溯源浮动微卡 -->
+        <div class="probe-card glass" id="mProbeCard"></div>
+
+        <!-- 顶部一体化时空浮岛 -->
+        <div class="m-top-bar" id="mTopBar">
+          <div class="year-island glass">
+            <div class="year-main" onclick="openMobileSheet('city', ERAS[currentEraIdx].cities[0].name)">
+              <div class="year-row">
+                <span class="year-num" data-bind="yearLabel">公元前 119 年</span>
+                <span class="year-era" data-bind="eraLabel">汉武帝 · 元狩四年</span>
+              </div>
+              <div class="year-caption" data-bind="captionLabel">漠北之战 · 卫青霍去病封狼居胥</div>
+            </div>
+            <div class="top-actions">
+              <button class="icon-btn" title="全局检索" onclick="openMobileSheet('search')">
+                <svg class="ico-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </button>
+              <button class="icon-btn accent" title="AI 导游" onclick="openMobileSheet('ai')">
+                <svg class="ico-svg" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧轻量化工具列 -->
+        <div class="m-right-tools">
+          <div class="tool-stack glass" style="position:relative;">
+            <button class="tool-mini" id="mLayerBtn" title="图层开关" onclick="toggleLayerPop()">
+              <svg class="ico-svg" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </button>
+            <button class="tool-mini" id="mGuqinBtn" title="古琴伴读" onclick="toggleGuqin()">
+              <svg class="ico-svg" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </button>
+            <button class="tool-mini" title="净图模式" onclick="toggleBareMode()">
+              <svg class="ico-svg" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
+            <div class="layer-popover glass" id="mLayerPop">
+              <div class="popover-title"><span>舆图叠加层（实时生效）</span><span style="color:var(--cinnabar);cursor:pointer;" onclick="toggleLayerPop()">完成</span></div>
+              <div class="chip-grid" data-bind="layerChips"></div>
+            </div>
+          </div>
+          <div class="tool-stack glass">
+            <button class="tool-mini" title="放大" onclick="zoomMap(1.14)">
+              <svg class="ico-svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="tool-mini" title="缩小" onclick="zoomMap(0.88)">
+              <svg class="ico-svg" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="tool-mini" title="复位全图" onclick="zoomMap(1, true)">
+              <svg class="ico-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 底部一体化时空底座 -->
+        <div class="m-bottom-dock">
+          <!-- 沙盘推演控制条（进入沙盘时替换时间轴） -->
+          <div class="sandbox-dock glass" id="mSandboxDock"></div>
+
+          <!-- 常规时空底座 -->
+          <div id="mNormalDock" style="display:flex;flex-direction:column;gap:7px;">
+            <div class="world-capsule glass" onclick="openMobileSheet('world')">
+              <span class="world-tag">同期世界</span>
+              <span class="world-text" data-bind="worldShort">罗马共和国 · 格拉古改革余波与马略军改前夜</span>
+              <span style="color:var(--cinnabar);font-size:11px;font-weight:500;">对照 ›</span>
+            </div>
+            <div class="scrubber-card glass">
+              <div class="scrubber-head">
+                <button class="dyn-picker-btn" onclick="openDynastyModal(false)" data-bind="dynPickerBtn">汉 · 422年 ▾</button>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <span class="scale-tag" data-bind="rangeSpan">前403–1948</span>
+                  <div class="zoom-pill" title="缩放时间轴视窗">
+                    <button onclick="zoomTimeline(0.55)">－</button>
+                    <button onclick="toggleTimeWindow()" data-bind="windowBtn" style="font-size:10px;padding:2px 5px;">全史</button>
+                    <button onclick="zoomTimeline(1.8)">＋</button>
+                  </div>
+                </div>
+              </div>
+              <div class="scrubber-row">
+                <button class="play-btn" onclick="toggleAutoPlay()" data-bind="playBtn"></button>
+                <div class="ribbon-wrap" data-ribbon="mobile"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== 手机二级页：探索 ===== -->
+        <div class="m-page" id="mPage-explore">
+          <div class="page-head">
+            <div class="page-title-wrap">
+              <div class="seal">探</div>
+              <div>
+                <div class="page-h1">探索 · 脉络与行迹</div>
+                <div class="page-sub" data-bind="exploreSub">当前锚定：西汉 · 公元前 119 年</div>
+              </div>
+            </div>
+            <button class="icon-btn accent" onclick="openMobileSheet('ai')">
+              <svg class="ico-svg" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+            </button>
+          </div>
+          <div class="sub-tabs" id="mExploreSubTabs">
+            <button class="sub-tab active" onclick="switchExploreTab('arc', this)">兴衰脉络</button>
+            <button class="sub-tab" onclick="switchExploreTab('graph', this)">人物关系</button>
+            <button class="sub-tab" onclick="switchExploreTab('sandbox', this)">行迹沙盘</button>
+          </div>
+          <div id="mExploreBody" style="display:flex;flex-direction:column;gap:11px;"></div>
+        </div>
+
+        <!-- ===== 手机二级页：寻址 ===== -->
+        <div class="m-page" id="mPage-quiz">
+          <div class="page-head">
+            <div class="page-title-wrap">
+              <div class="seal">寻</div>
+              <div>
+                <div class="page-h1">舆图寻址</div>
+                <div class="page-sub">隐去地名，凭山川大势扎针定址</div>
+              </div>
+            </div>
+          </div>
+          <div class="quiz-hero">
+            <div style="font-size:11px;color:var(--cinnabar);font-weight:600;letter-spacing:0.6px;">今日一题 · 贞观元年（627）</div>
+            <div style="font-family:var(--font-serif);font-size:20px;font-weight:700;color:var(--ink);">「长安 · 渭水便桥」</div>
+            <p style="font-size:12px;color:var(--ink-soft);line-height:1.55;">突厥颉利可汗率骑兵南下至此，唐太宗亲率六骑隔水对话，史称「渭水之盟」。请隐去地名后在地图上落针。</p>
+            <button class="primary-btn" onclick="startQuizMode()">开始扎针体验 →</button>
+          </div>
+          <div class="card">
+            <div class="section-label">标准局 · 十题定品级</div>
+            <div class="list-item" onclick="startQuizMode()">
+              <div><h4>全史随机（前 403 – 1948）</h4><p>从 214 张疆域快照抽取 10 处古地名</p></div>
+              <span class="badge">最高 88 分</span>
+            </div>
+            <div class="list-item" onclick="startQuizMode()">
+              <div><h4>盛唐专题 · 贞观至安史</h4><p>配合「唐·详」数据包，含关隘与州治</p></div>
+              <span class="badge jade">已装包</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== 手机二级页：典藏 ===== -->
+        <div class="m-page" id="mPage-vault">
+          <div class="page-head">
+            <div class="page-title-wrap">
+              <div class="seal">藏</div>
+              <div>
+                <div class="page-h1">典藏与设置</div>
+                <div class="page-sub">离线扩展包 · AI 接入 · 古琴 · 文字</div>
+              </div>
+            </div>
+          </div>
+          <div id="mVaultBody" style="display:flex;flex-direction:column;gap:11px;"></div>
+        </div>
+
+        <!-- 手机底部 4-Tab 悬浮导航 -->
+        <nav class="m-nav-bar glass" id="mNavBar">
+          <button class="nav-tab active" data-tab="map" onclick="switchMobileTab('map')">
+            <svg class="ico-svg" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+            <span>舆图</span>
+          </button>
+          <button class="nav-tab" data-tab="explore" onclick="switchMobileTab('explore')">
+            <svg class="ico-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <span>探索</span>
+          </button>
+          <button class="nav-tab" data-tab="quiz" onclick="switchMobileTab('quiz')">
+            <svg class="ico-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+            <span>寻址</span>
+          </button>
+          <button class="nav-tab" data-tab="vault" onclick="switchMobileTab('vault')">
+            <svg class="ico-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>典藏</span>
+          </button>
+        </nav>
+
+        <!-- 手机三段式底部抽屉 -->
+        <div class="sheet-backdrop" id="mSheetBackdrop" onclick="if(event.target===this) closeMobileSheet()">
+          <div class="bottom-sheet" id="mSheetContent"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. 平板端原型 ==================== -->
+  <section class="device-wrap" id="tabletWrap">
+    <div class="device-caption">
+      <strong>平板端（1100×748 横屏工作台）</strong>
+      <span>· 100% 全屏舆图作底 · 极简左轨 · 浮动宣纸工作台</span>
+    </div>
+    <div class="tablet-frame">
+      <div class="app-viewport" id="tabletViewport">
+        <!-- 左侧 68px 导航轨 -->
+        <aside class="t-rail">
+          <div class="seal" style="margin-bottom:8px;">禹</div>
+          <button class="t-rail-btn active" data-ttab="map" onclick="switchTabletRail('map', this)">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+            <span>舆图</span>
+          </button>
+          <button class="t-rail-btn" data-ttab="explore" onclick="switchTabletRail('explore', this)">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <span>探索</span>
+          </button>
+          <button class="t-rail-btn" data-ttab="quiz" onclick="switchTabletRail('quiz', this)">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+            <span>寻址</span>
+          </button>
+          <button class="t-rail-btn" data-ttab="vault" onclick="switchTabletRail('vault', this)">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>典藏</span>
+          </button>
+          <div class="t-rail-spacer"></div>
+          <button class="t-rail-btn" id="tGuqinBtn" onclick="toggleGuqin()" title="古琴伴读">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span>古琴</span>
+          </button>
+          <button class="t-rail-btn" onclick="toggleWorkbench()" title="展开/收起工作台">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+            <span>工作台</span>
+          </button>
+          <button class="t-rail-btn" onclick="toggleBareMode()" title="净图">
+            <svg class="ico-svg lg" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            <span>净图</span>
+          </button>
+        </aside>
+
+        <!-- 主画布 -->
+        <div class="t-main" id="tMain">
+          <div class="mini-toast" id="tToast">已复制链接</div>
+          <button class="bare-exit-btn glass" onclick="toggleBareMode()">退出净图</button>
+
+          <!-- 平板古琴微播 -->
+          <div class="guqin-bar glass" id="tGuqinBar">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              <div class="wave-bars" id="tWaveBars"><i></i><i></i><i></i></div>
+              <div style="min-width:0;">
+                <div style="font-size:12px;font-weight:600;color:var(--ink);" data-bind="guqinTrack">《流水》· 古琴雅乐</div>
+                <div style="font-size:10px;color:var(--ink-muted);">伴读中 · 点击右侧切曲</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button class="icon-btn" style="width:26px;height:26px;" onclick="nextGuqin()">
+                <svg class="ico-svg sm" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+              </button>
+              <button class="icon-btn" style="width:26px;height:26px;" onclick="toggleGuqin()">
+                <svg class="ico-svg sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 平板寻址进行中顶部浮条 -->
+          <div class="quiz-active-bar glass" id="tQuizBar">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="badge">舆图寻址 · 第 1/10 题 · 贞观元年 (627) · 请定位「长安 · 渭水便桥」</span>
+              <button class="chip" onclick="exitQuizMode()">退出寻址</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-soft);" id="tQuizHint">地名已隐藏 · 请直接点击地图你认为的位置扎针</div>
+          </div>
+
+          <!-- 全屏地图画布 -->
+          <div class="map-canvas" id="tMapCanvas"></div>
+          <div class="scale-badge"><div class="scale-line"></div><span>400 km</span></div>
+          <div class="probe-card glass" id="tProbeCard"></div>
+
+          <!-- 平板顶部中央时空浮岛 -->
+          <div class="t-top-island" id="tTopIsland">
+            <div class="t-year-pill glass">
+              <div style="cursor:pointer;" onclick="openWorkbenchTab('story')">
+                <div class="year-row">
+                  <span class="year-num" style="font-size:23px;" data-bind="yearLabel">公元前 119 年</span>
+                  <span class="year-era" data-bind="eraLabel">汉武帝 · 元狩四年</span>
+                </div>
+                <div class="year-caption" data-bind="captionLabel">漠北之战 · 卫青霍去病封狼居胥</div>
+              </div>
+              <div style="width:1px;height:28px;background:var(--ink-faint);"></div>
+              <div class="chip-grid" data-bind="layerChipsCompact"></div>
+            </div>
+            <div class="t-search-box glass" onclick="openTabletModal('search')">
+              <svg class="ico-svg sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>搜城池、古人、大事…</span>
+            </div>
+          </div>
+
+          <!-- 平板底部时空底座 -->
+          <div class="t-bottom-dock">
+            <div class="sandbox-dock glass" id="tSandboxDock"></div>
+            <div id="tNormalDock" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;gap:8px;align-items:center;">
+                <div class="world-capsule glass" style="flex:1;" onclick="openWorkbenchTab('story')">
+                  <span class="world-tag">同期世界史</span>
+                  <span class="world-text" data-bind="worldShort">罗马共和国 · 格拉古改革余波与马略军改前夜</span>
+                  <span style="color:var(--cinnabar);font-size:11px;font-weight:500;">中西对照 ›</span>
+                </div>
+                <div class="glass" style="border-radius:12px;padding:3px 6px;display:flex;align-items:center;gap:2px;">
+                  <button class="tool-mini" style="width:28px;height:28px;" onclick="zoomMap(1.14)">
+                    <svg class="ico-svg sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                  <button class="tool-mini" style="width:28px;height:28px;" onclick="zoomMap(0.88)">
+                    <svg class="ico-svg sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                  <button class="tool-mini" style="width:28px;height:28px;" onclick="zoomMap(1, true)">
+                    <svg class="ico-svg sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="scrubber-card glass">
+                <div class="scrubber-head">
+                  <button class="dyn-picker-btn" onclick="openDynastyModal(true)" data-bind="dynPickerBtn">汉 · 422年 ▾</button>
+                  <div style="display:flex;align-items:center;gap:7px;">
+                    <span class="scale-tag" data-bind="rangeSpan">前403–1948</span>
+                    <div class="zoom-pill" title="缩放时间轴（也支持滚轮/双击）">
+                      <button onclick="zoomTimeline(0.55)">－</button>
+                      <button onclick="toggleTimeWindow()" data-bind="windowBtn" style="font-size:10px;padding:2px 6px;">全史</button>
+                      <button onclick="zoomTimeline(1.8)">＋</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="scrubber-row">
+                  <button class="play-btn" onclick="toggleAutoPlay()" data-bind="playBtn"></button>
+                  <div class="ribbon-wrap" data-ribbon="tablet"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 平板右侧浮动探索工作台 -->
+          <aside class="t-workbench glass" id="tWorkbench">
+            <div class="wb-header">
+              <div class="wb-title">
+                <svg class="ico-svg" style="color:var(--cinnabar);" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+                <span>探索工作台</span>
+              </div>
+              <button class="chip" onclick="toggleWorkbench()">收起</button>
+            </div>
+            <div style="padding:8px 14px 0;">
+              <div class="sub-tabs" id="tWbTabs">
+                <button class="sub-tab active" data-wbtab="story" onclick="openWorkbenchTab('story')">脉络故事</button>
+                <button class="sub-tab" data-wbtab="graph" onclick="openWorkbenchTab('graph')">人物关系</button>
+                <button class="sub-tab" data-wbtab="guide" onclick="openWorkbenchTab('guide')">AI 导游</button>
+              </div>
+            </div>
+            <div class="wb-body" id="tWbBody"></div>
+            <div class="sync-banner" id="tAiSyncBanner">
+              <span id="tAiSyncText">地图已切至新年份</span>
+              <button class="sync-btn" onclick="syncAiContext()">同步上下文</button>
+            </div>
+          </aside>
+
+          <!-- 平板居中轻浮窗（搜索 / 寻址入口 / 典藏） -->
+          <div class="t-modal-backdrop" id="tModalBackdrop" onclick="if(event.target===this) closeTabletModal()">
+            <div class="t-modal-card" id="tModalCard"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  /* ================= 1. 历史数据与互动脚本 ================= */
+  const GUQIN_TRACKS = [
+    '《流水》· 古琴雅乐',
+    '《平沙落雁》· 古琴雅乐',
+    '《阳关三叠》· 古琴雅乐',
+    '《醉渔唱晚》· 古琴雅乐',
+    '《酒狂》· 古琴雅乐'
+  ];
+
+  const SANDBOX_STEPS = [
+    { year: '755 年 11 月', title: '范阳起兵', desc: '安禄山兼领三镇兵马十五万南下，河北二十四郡望风瓦解。', path: 'M268,148 L256,178', from: [268,148], to: [256,178], camp: '叛军突进' },
+    { year: '755 年 12 月', title: '渡河破洛阳', desc: '叛军渡过黄河攻陷东都洛阳，唐玄宗急调高仙芝、封常清守潼关。', path: 'M268,148 L256,178 L234,212', from: [256,178], to: [234,212], camp: '东都陷落' },
+    { year: '756 年 6 月', title: '潼关失守 · 幸蜀', desc: '哥舒翰被迫出关兵败，玄宗携贵妃西逃入蜀，途经马嵬驿发生兵变。', path: 'M234,212 L182,222 Q165,244 156,268', from: [182,222], to: [156,268], camp: '唐室西迁' },
+    { year: '757 年 秋', title: '郭子仪收复两京', desc: '唐肃宗灵武即位，郭子仪与回纥联军反攻，先后收复长安与洛阳。', path: 'M158,182 L182,222 L234,212', from: [158,182], to: [234,212], camp: '官军反攻' }
+  ];
+
+  const ERAS = [
+    {
+      id: 'warring', short: '战国', yearNum: -403, yearLabel: '公元前 403 年',
+      eraLabel: '周威烈王 · 战国初期', caption: '三家分晋、田氏代齐与魏霸中原',
+      windowRange: '前475–前221',
+      worldShort: '雅典 · 伯罗奔尼撒战争尾声（前 404 年雅典陷落）',
+      worldDetail: '周威烈王初命晋大夫魏斯、赵籍、韩虔为诸侯时，地中海彼岸的雅典与斯巴达正打到伯罗奔尼撒战争最后一年。东西方同时进入霸权瓦解与思想争鸣的轴心时代。',
+      ghostD: 'M150,175 L318,162 L310,275 L155,282 Z',
+      polities: [
+        { name: '秦', color: '#6E6964', d: 'M116,192 L196,176 L206,236 L128,248 Z', lx: 158, ly: 215 },
+        { name: '魏', color: '#8C76A6', d: 'M198,176 L254,168 L262,218 L206,226 Z', lx: 228, ly: 198 },
+        { name: '赵', color: '#C48474', d: 'M208,120 L286,116 L272,168 L198,174 Z', lx: 242, ly: 148 },
+        { name: '齐', color: '#6A95A4', d: 'M274,152 L346,158 L336,216 L266,208 Z', lx: 306, ly: 185 },
+        { name: '楚', color: '#6B9678', d: 'M184,238 L316,225 L322,310 L174,305 Z', lx: 252, ly: 274 }
+      ],
+      cities: [
+        { name: '咸阳', x: 174, y: 218, role: '秦都', modern: '今陕西咸阳', history: ['西周·镐京', '战国·咸阳', '西汉·长安', '唐·京师'] },
+        { name: '洛邑', x: 234, y: 214, role: '周王城', modern: '今河南洛阳', history: ['东周·洛邑', '东汉·洛阳', '北魏·洛阳', '唐·神都'] },
+        { name: '临淄', x: 312, y: 180, role: '齐都', modern: '今山东淄博', history: ['西周·营丘', '战国·临淄', '西汉·齐郡'] },
+        { name: '郢都', x: 238, y: 278, role: '楚都', modern: '今湖北荆州', history: ['春秋·郢都', '西汉·江陵', '南宋·荆南'] }
+      ],
+      passes: [
+        { name: '函谷关', x: 208, y: 214 },
+        { name: '武关', x: 196, y: 238 }
+      ],
+      corridorD: 'M174,218 L208,214 L234,214 L312,180',
+      journey: null,
+      arc: [
+        { stage: '兴起', cls: 'arc-rise', title: '三家分晋（前 403）', desc: '礼乐分封秩序彻底松动，变法图强成为列国生存法则。' },
+        { stage: '变法', cls: 'arc-peak', title: '商鞅变法（前 356）', desc: '秦以军功爵制与郡县重塑国家机器，由西陲跃居强权。' },
+        { stage: '转折', cls: 'arc-turn', title: '长平之战（前 260）', desc: '赵国主力覆灭，六国再无单独抗秦之势。' }
+      ],
+      graphNodes: [
+        { name: '商鞅', role: '变法核心', note: '入秦主持两次变法，以耕战与郡县制奠定秦帝国根基。', x: 150, y: 78 },
+        { name: '秦孝公', role: '君臣', note: '力排宗室非议，全力托付商鞅变法二十年。', x: 58, y: 42 },
+        { name: '魏惠王', role: '政敌', note: '未能重用公孙鞅，后在河西之战屡败于秦。', x: 242, y: 44 },
+        { name: '白起', role: '后继', note: '继承商鞅军功体制的秦国战神，长平破赵。', x: 236, y: 118 },
+        { name: '张仪', role: '连横', note: '以连横外交瓦解六国合纵，助秦东出函谷。', x: 64, y: 118 }
+      ],
+      media: [
+        { kind: '典籍', title: '《资治通鉴》卷一', reason: '司马光全书正是从前 403 年「三家分晋」落笔。' },
+        { kind: '纪录片', title: '《大秦帝国》史实对照', reason: '直观理解关中地理与商鞅变法的组织动员力。' }
+      ],
+      aiAnswer: '公元前 403 年被司马光选作《资治通鉴》开篇，因周王室正式追认韩、赵、魏为诸侯，宗法分封彻底解体。地理上，魏国凭河西与中原腹地率先称霸，而西陲秦国正蓄势变法。',
+      aiCites: ['前403·三家分晋', '洛邑·周王城', '函谷关'],
+      followUps: [
+        { q: '为什么三家分晋后最先称霸的是魏国？', a: '魏文侯最早任用李悝变法、吴起练魏武卒，并据有河西与中原交通枢纽，故在战国首百年领先诸侯，直到桂陵、马陵两败于齐才转衰。' },
+        { q: '函谷关在战国地理里为何如此致命？', a: '函谷关扼守崤函古道，北临黄河、南倚秦岭。秦国据关中进可出关争中原，退可闭关自守，六国合纵数次叩关皆受阻于此。' }
+      ]
+    },
+    {
+      id: 'xihan', short: '西汉', yearNum: -119, yearLabel: '公元前 119 年',
+      eraLabel: '汉武帝 · 元狩四年', caption: '漠北之战 · 卫青霍去病封狼居胥',
+      windowRange: '前202–公元8',
+      worldShort: '罗马共和国 · 格拉古改革余波与马略军改前夜',
+      worldDetail: '前 119 年汉帝国发十万骑兵越漠北击匈奴；同期罗马共和国刚经历格拉古兄弟土地改革动荡，正转向职业常备军体制（马略改革），东西两大帝国不约而同走向扩张高峰。',
+      ghostD: 'M122,188 L305,160 L300,305 L138,298 Z',
+      polities: [
+        { name: '西汉', color: '#B8624A', d: 'M92,176 L268,136 L336,176 L312,320 L145,310 L102,245 Z', lx: 224, ly: 236 },
+        { name: '匈奴', color: '#8A7863', d: 'M72,82 L316,70 L306,132 L112,154 Z', lx: 196, ly: 110 },
+        { name: '西域诸国', color: '#C2A368', d: 'M20,148 L104,162 L92,216 L18,202 Z', lx: 58, ly: 184 }
+      ],
+      cities: [
+        { name: '长安', x: 182, y: 222, role: '西汉京师', modern: '今陕西西安', history: ['秦·咸阳', '西汉·长安', '唐·京师', '明·西安府'] },
+        { name: '敦煌', x: 96, y: 176, role: '河西咽喉', modern: '今甘肃敦煌', history: ['西汉·敦煌郡', '唐·沙州', '归义军', '清·敦煌县'] },
+        { name: '洛阳', x: 234, y: 214, role: '河南郡', modern: '今河南洛阳', history: ['东周·洛邑', '西汉·洛阳', '东汉·京师', '唐·东都'] },
+        { name: '番禺', x: 248, y: 318, role: '南越王都', modern: '今广东广州', history: ['秦·南海郡', '南越·番禺', '唐·广州', '明·广州府'] }
+      ],
+      passes: [
+        { name: '阳关', x: 80, y: 186 },
+        { name: '函谷关', x: 208, y: 214 }
+      ],
+      corridorD: 'M182,222 Q138,196 96,176 L46,172',
+      journey: { label: '霍去病漠北行迹', d: 'M182,222 Q188,166 214,132 T236,92' },
+      arc: [
+        { stage: '兴起', cls: 'arc-rise', title: '文景之治（前 180–141）', desc: '轻徭薄赋与休养生息，为汉帝国攒下反击匈奴的国库与马政。' },
+        { stage: '鼎盛', cls: 'arc-peak', title: '河西与漠北之战（前 121–119）', desc: '打通河西走廊设武威、酒泉四郡，漠南无王庭。' },
+        { stage: '转折', cls: 'arc-turn', title: '轮台罪己诏（前 89）', desc: '连年征伐致海内虚耗，武帝晚年转向务农息兵。' }
+      ],
+      graphNodes: [
+        { name: '卫青', role: '大将军', note: '七出匈奴未尝败绩，元狩四年以武刚车阵破伊稚斜单于主力。', x: 150, y: 78 },
+        { name: '霍去病', role: '外甥', note: '千里奔袭封狼居胥，以轻骑闪击改写汉匈战略格局。', x: 244, y: 42 },
+        { name: '汉武帝', role: '君臣', note: '打破和亲旧制，破格提拔卫霍与张骞经略西北。', x: 60, y: 44 },
+        { name: '平阳公主', role: '姻亲', note: '卫青早年曾为平阳侯府骑奴，后建功封侯与之结为连理。', x: 64, y: 118 },
+        { name: '张骞', role: '凿空', note: '两使西域打通丝路情报与外交通道，与军事扩张互为表里。', x: 238, y: 118 }
+      ],
+      media: [
+        { kind: '纪录片', title: '《河西走廊》第一集', reason: '把张骞凿空与霍去病河西之战讲得极具空间感。' },
+        { kind: '诗词', title: '卢纶《塞下曲》', reason: '「月黑雁飞高，单于夜遁逃」定格汉唐边塞意象。' }
+      ],
+      aiAnswer: '元狩四年（前 119 年）是汉匈百年博弈的决定性节点。卫青以武刚车阵稳扎稳打破单于主力，霍去病孤军北进封狼居胥山，自此河西走廊稳固，丝绸之路向西彻底敞开。',
+      aiCites: ['前119·漠北之战', '长安·西汉京师', '敦煌·河西咽喉'],
+      followUps: [
+        { q: '卫青与霍去病的用兵风格为何截然不同？', a: '卫青偏重稳健与协同，善用武刚车结营、长途补给与阵地反击；霍去病则擅长以战养战、精锐轻骑长途奔袭，直取匈奴王庭核心。' },
+        { q: '打通河西走廊后，敦煌如何改变长安？', a: '河西四郡建立后，葡萄、苜蓿、胡乐与西域良马源源输入关中，长安由内陆农业都城跃升为连接欧亚大陆的国际大都会。' }
+      ]
+    },
+    {
+      id: 'tang', short: '盛唐', yearNum: 755, yearLabel: '公元 755 年',
+      eraLabel: '唐玄宗 · 天宝十四载', caption: '安史之乱爆发 · 盛唐由极盛骤转',
+      windowRange: '618–907',
+      worldShort: '巴格达 · 阿拔斯王朝初建（怛罗斯之战后 4 年）',
+      worldDetail: '755 年渔阳鼙鼓动地来，盛唐戛然而止；同期西亚阿拔斯王朝刚刚取代倭马亚王朝并筹建巴格达，东西两大文明枢纽在 751 年怛罗斯交锋后各自步入转折。',
+      ghostD: 'M98,166 L278,132 L332,176 L312,316 L142,308 Z',
+      polities: [
+        { name: '大唐', color: '#C27A45', d: 'M58,158 L272,118 L338,170 L316,322 L145,312 L88,238 Z', lx: 224, ly: 234 },
+        { name: '吐蕃', color: '#788C6B', d: 'M34,216 L142,226 L138,308 L32,296 Z', lx: 84, ly: 266 },
+        { name: '回纥', color: '#9C8A6D', d: 'M108,74 L276,74 L265,118 L112,130 Z', lx: 192, ly: 102 }
+      ],
+      cities: [
+        { name: '长安', x: 182, y: 222, role: '京师', modern: '今陕西西安', history: ['西汉·长安', '隋·大兴', '唐·京师', '明·西安府'] },
+        { name: '洛阳', x: 234, y: 214, role: '东都', modern: '今河南洛阳', history: ['东汉·洛阳', '唐·东都', '北宋·西京'] },
+        { name: '范阳', x: 268, y: 148, role: '叛军起点', modern: '今北京', history: ['战国·蓟', '唐·幽州范阳', '元·大都', '明·北京'] },
+        { name: '成都', x: 156, y: 268, role: '玄宗幸蜀', modern: '今四川成都', history: ['秦·蜀郡', '三国·益州', '唐·成都府'] }
+      ],
+      passes: [
+        { name: '潼关', x: 202, y: 216 },
+        { name: '剑门关', x: 164, y: 248 }
+      ],
+      corridorD: 'M182,222 L202,216 L234,214 L292,248',
+      journey: { label: '李白盛唐行迹', d: 'M156,268 Q210,264 252,254 T234,214 L182,222' },
+      arc: [
+        { stage: '兴起', cls: 'arc-rise', title: '贞观之治（627–649）', desc: '十道分治、广纳谏言，东亚秩序中心成形。' },
+        { stage: '鼎盛', cls: 'arc-peak', title: '开元盛世（713–741）', desc: '长安人口破百万，诗歌、乐舞与胡风汇于一城。' },
+        { stage: '转折', cls: 'arc-turn', title: '安史之乱（755–763）', desc: '藩镇割据由此开启，经济重心加速南移。' }
+      ],
+      graphNodes: [
+        { name: '李白', role: '诗仙', note: '仗剑去国、辞亲远游，安史之乱后卷入永王幕府被流夜郎。', x: 150, y: 78 },
+        { name: '杜甫', role: '知交', note: '天宝三载与李白洛阳初遇，陷贼长安后写下《春望》等史诗。', x: 244, y: 46 },
+        { name: '高适', role: '梁宋游', note: '与李杜同游梁宋，安史之乱后凭军功封渤海县侯。', x: 60, y: 46 },
+        { name: '郭子仪', role: '相救', note: '朔方名将收复两京，曾力保李白免于死罪。', x: 238, y: 118 },
+        { name: '唐玄宗', role: '翰林', note: '曾召李白供奉翰林，晚年因安史之乱仓皇幸蜀。', x: 64, y: 118 }
+      ],
+      media: [
+        { kind: '动画电影', title: '《长安三万里》', reason: '对照高适、李白、杜甫行迹，在地图上重走盛唐兴衰。' },
+        { kind: '诗词', title: '杜甫《春望》', reason: '「国破山河在」写于 757 年陷贼长安，字字皆史。' }
+      ],
+      aiAnswer: '天宝十四载十一月，安禄山自范阳起兵，仅月余便渡黄河破洛阳。盛唐「外重内轻」的府兵瓦解隐患瞬间引爆，潼关失守后玄宗仓皇入蜀，一代诗人的命运也从此被改写。',
+      aiCites: ['755·安史之乱', '范阳·叛军起点', '潼关'],
+      followUps: [
+        { q: '安禄山为何能在一个多月内直抵洛阳？', a: '天宝年间唐朝精兵高度集中于边镇（尤其范阳、平卢、河东三镇），中原腹地百年无战事、武备松弛，地方州县难以阻挡边军精骑。' },
+        { q: '安史之乱时李白与杜甫分别在哪里？', a: '755 年冬李白正游历宣城一带，后隐居庐山；杜甫则刚从长安赴奉先探亲，次年试图奔赴灵武行在却被叛军俘获押回长安。' }
+      ]
+    },
+    {
+      id: 'song', short: '南宋', yearNum: 1127, yearLabel: '公元 1127 年',
+      eraLabel: '宋高宗 · 建炎元年', caption: '靖康之变后衣冠南渡 · 宋金南北对峙',
+      windowRange: '960–1279',
+      worldShort: '欧洲 · 十字军耶路撒冷王国与博洛尼亚/巴黎大学萌芽',
+      worldDetail: '1127 年宋室南渡定都临安，江南市镇与海上丝路空前繁荣；同期西欧处于十字军东征与早期大学兴起前夜。',
+      ghostD: 'M142,152 L322,148 L314,322 L140,316 Z',
+      polities: [
+        { name: '金', color: '#9E7D54', d: 'M145,108 L315,102 L322,222 L152,226 Z', lx: 238, ly: 168 },
+        { name: '南宋', color: '#5A8774', d: 'M146,232 L320,228 L308,325 L142,318 Z', lx: 234, ly: 280 },
+        { name: '西夏', color: '#8F82A6', d: 'M86,158 L152,162 L148,218 L84,210 Z', lx: 118, ly: 190 }
+      ],
+      cities: [
+        { name: '临安', x: 298, y: 266, role: '南宋行在', modern: '今浙江杭州', history: ['隋·杭州', '吴越·西府', '南宋·临安府', '清·杭州府'] },
+        { name: '汴京', x: 244, y: 214, role: '北宋故都', modern: '今河南开封', history: ['战国·大梁', '北宋·东京开封', '金·南京'] },
+        { name: '襄阳', x: 222, y: 246, role: '江汉锁钥', modern: '今湖北襄阳', history: ['三国·襄阳', '南宋·襄阳府', '元·襄阳路'] },
+        { name: '泉州', x: 292, y: 308, role: '海丝大港', modern: '今福建泉州', history: ['唐·泉州', '南宋·市舶司', '元·刺桐港'] }
+      ],
+      passes: [
+        { name: '大散关', x: 166, y: 224 }
+      ],
+      corridorD: 'M298,266 Q296,288 292,308',
+      journey: { label: '岳飞北伐行迹', d: 'M298,266 Q256,256 222,246 T244,214' },
+      arc: [
+        { stage: '转折', cls: 'arc-turn', title: '靖康之变（1127）', desc: '汴京陷落，康王赵构南渡，北方沦入女真金朝之手。' },
+        { stage: '鼎盛', cls: 'arc-peak', title: '绍兴和议与江南繁华（1141）', desc: '淮河—大散关为界，临安、泉州跃升世界级商业都市。' },
+        { stage: '坚守', cls: 'arc-rise', title: '襄阳保卫与海丝外贸', desc: '依托江淮防线与海外贸易维系偏安一百五十余年。' }
+      ],
+      graphNodes: [
+        { name: '岳飞', role: '中兴名将', note: '四次北伐收复襄汉六郡、直抵朱仙镇，冤死风波亭。', x: 150, y: 78 },
+        { name: '韩世忠', role: '同袍', note: '黄天荡阻击金兀术，晚年辞官隐居西湖。', x: 244, y: 46 },
+        { name: '宋高宗', role: '君臣', note: '南渡建炎中兴，出于皇位与和议考量连下十二道金牌。', x: 60, y: 46 },
+        { name: '秦桧', role: '政敌', note: '力主绍兴和议，以「莫须有」构陷岳飞父子。', x: 64, y: 118 },
+        { name: '辛弃疾', role: '后继', note: '率义军南归，毕生呼吁北伐，词作慷慨悲壮。', x: 238, y: 118 }
+      ],
+      media: [
+        { kind: '诗词', title: '岳飞《满江红》', reason: '「靖康耻，犹未雪」浓缩整代南渡士人的家国记忆。' },
+        { kind: '读物', title: '《梦粱录》', reason: '细致描摹南宋临安瓦舍勾栏与市井烟火。' }
+      ],
+      aiAnswer: '建炎元年（1127 年），北宋在靖康之变中骤然崩塌，赵构一路南迁定行在于临安。地理上，淮河—大散关成为百年南北分界，襄阳与泉州分别成为南宋的军事锁钥与海贸命脉。',
+      aiCites: ['1127·靖康之变', '临安·南宋行在', '襄阳·江汉锁钥'],
+      followUps: [
+        { q: '为什么襄阳被称为南宋的「江汉锁钥」？', a: '襄阳扼汉水入长江之咽喉，北可控南阳盆地、南可直插江汉平原；一旦襄阳失守，长江防线便被腰斩，故宋元在此鏖战多年。' },
+        { q: '南宋失去北方后，财政为何高度依赖泉州？', a: '陆上丝路被金与西夏阻断后，南宋大力发展市舶司海贸，瓷器、丝绸经泉州、广州远销南洋与印度洋，市舶收入成为重要财源。' }
+      ]
+    }
+  ];
+
+  /* ================= 2. 全局状态 ================= */
+  let currentEraIdx = 1;
+  let aiAnchorIdx = 1;
+  let selectedGraphNodeIdx = 0;
+  let currentExploreSub = 'arc';
+  let currentWbTab = 'story';
+  let currentAiMode = 'story';
+  let aiHistory = []; // { role: 'user'|'ai', text, cites? }
+  let mapZoom = 1;
+  let autoPlayTimer = null;
+  let bareMode = false;
+  let focusedWindow = false;
+  let guqinOpen = false;
+  let guqinIdx = 0;
+
+  // 真实可开关的地图叠加层
+  const layers = {
+    territory: true,
+    hydro: true,
+    markers: true,
+    ghost: true,
+    passes: true,
+    corridors: false
+  };
+
+  // 沙盘模式
+  let sandboxActive = false;
+  let sandboxStep = 0;
+
+  // 寻址扎针模式
+  let quizActive = false;
+  let quizPin = null; // { x, y, km, score }
+  const QUIZ_TARGET = { name: '长安 · 渭水便桥', x: 182, y: 222 };
+
+  // 扩展包安装状态
+  const packInstalled = { tang: true, xihan: false };
+
+  /* ================= 3. 工具函数 ================= */
+  function showToast(msg) {
+    ['mToast', 'tToast'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2100);
+    });
+  }
+
+  function svgPlayIcon(playing) {
+    return playing
+      ? `<svg class="ico-svg sm" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`
+      : `<svg class="ico-svg sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>`;
+  }
+
+  /* ================= 4. 地图 SVG 渲染（含图层开关 / 残影 / 沙盘 / 寻址扎针） ================= */
+  function buildMapSvg(era, isTablet) {
+    const vb = isTablet ? '0 30 400 320' : '24 44 342 312';
+    const hideLabels = quizActive;
+
+    const ghostHtml = layers.ghost && era.ghostD ? `
+      <path d="${era.ghostD}" fill="none" stroke="var(--cinnabar)" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.38" />
+    ` : '';
+
+    const politiesHtml = layers.territory ? era.polities.map(p => `
+      <path class="polity-shape" d="${p.d}" fill="${p.color}" fill-opacity="0.44" stroke="${p.color}" stroke-width="1.5"
+        onclick="event.stopPropagation(); handlePolityClick('${p.name}')" />
+      ${!hideLabels ? `<text class="polity-label" x="${p.lx}" y="${p.ly}" text-anchor="middle">${p.name}</text>` : ''}
+    `).join('') : '';
+
+    const hydroHtml = layers.hydro ? `
+      <path d="M58,184 Q112,162 152,188 T212,198 T276,184 T332,172" fill="none" stroke="var(--water)" stroke-width="2.1" opacity="0.62" />
+      <path d="M74,264 Q142,282 204,262 T278,256 T334,248" fill="none" stroke="var(--water)" stroke-width="2.4" opacity="0.66" />
+      <path d="M168,220 Q198,218 228,216" fill="none" stroke="var(--water)" stroke-width="1.3" opacity="0.55" />
+    ` : '';
+
+    const corridorHtml = layers.corridors && era.corridorD ? `
+      <path d="${era.corridorD}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="3 3" opacity="0.82" />
+    ` : '';
+
+    const journeyHtml = !sandboxActive && era.journey ? `
+      <path d="${era.journey.d}" fill="none" stroke="var(--cinnabar)" stroke-width="2.2" stroke-dasharray="5 4" stroke-linecap="round" />
+    ` : '';
+
+    const sb = SANDBOX_STEPS[sandboxStep];
+    const sandboxHtml = sandboxActive ? `
+      <path d="${sb.path}" fill="none" stroke="var(--cinnabar)" stroke-width="3" stroke-linecap="round" />
+      <circle cx="${sb.from[0]}" cy="${sb.from[1]}" r="5" fill="var(--gold)" stroke="var(--surface-solid)" stroke-width="1.8" />
+      <circle cx="${sb.to[0]}" cy="${sb.to[1]}" r="7" fill="var(--cinnabar)" stroke="var(--surface-solid)" stroke-width="2" />
+    ` : '';
+
+    const passesHtml = layers.passes && !hideLabels ? era.passes.map(ps => `
+      <g onclick="event.stopPropagation(); showToast('关隘 · ${ps.name}（咽喉要道）')" style="cursor:pointer;">
+        <rect x="${ps.x - 3}" y="${ps.y - 3}" width="6" height="6" transform="rotate(45 ${ps.x} ${ps.y})" fill="var(--gold)" stroke="var(--surface-solid)" stroke-width="1.2" />
+        <text class="pass-label" x="${ps.x + 7}" y="${ps.y + 3}">${ps.name}</text>
+      </g>
+    `).join('') : '';
+
+    const citiesHtml = layers.markers && !hideLabels ? era.cities.map(c => `
+      <g class="city-pin" onclick="event.stopPropagation(); handleCityClick('${c.name}')">
+        <circle class="pin-dot" cx="${c.x}" cy="${c.y}" r="4.3" fill="var(--surface-solid)" stroke="var(--cinnabar)" stroke-width="2" />
+        <text class="city-label" x="${c.x + 8}" y="${c.y + 4}">${c.name}</text>
+      </g>
+    `).join('') : '';
+
+    const quizHtml = quizActive && quizPin ? `
+      <line x1="${quizPin.x}" y1="${quizPin.y}" x2="${QUIZ_TARGET.x}" y2="${QUIZ_TARGET.y}" stroke="var(--cinnabar)" stroke-width="1.8" stroke-dasharray="4 3" />
+      <circle cx="${quizPin.x}" cy="${quizPin.y}" r="5.5" fill="var(--water)" stroke="#FFF" stroke-width="2" />
+      <circle cx="${QUIZ_TARGET.x}" cy="${QUIZ_TARGET.y}" r="6" fill="var(--cinnabar)" stroke="#FFF" stroke-width="2" />
+      <text class="city-label" x="${QUIZ_TARGET.x + 9}" y="${QUIZ_TARGET.y + 4}">${QUIZ_TARGET.name}</text>
+    ` : '';
+
+    return `
+      <svg class="map-svg" viewBox="${vb}" style="transform:scale(${mapZoom});transform-origin:center;"
+        onclick="handleMapSurfaceClick(event, this)">
+        <defs>
+          <pattern id="yujiGrid-${isTablet ? 't' : 'm'}" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="var(--map-grid)" stroke-width="0.7" />
+          </pattern>
+        </defs>
+        <!-- 东亚陆块与浅地形晕渲 -->
+        <path d="M8,52 L366,42 L380,152 L348,252 L326,336 L204,348 L118,332 L18,312 L8,180 Z" fill="var(--map-land)" />
+        <ellipse cx="115" cy="255" rx="74" ry="44" fill="var(--map-relief)" />
+        <ellipse cx="215" cy="145" rx="88" ry="30" fill="var(--map-relief)" />
+        <!-- 计里画方细网格 -->
+        <rect x="0" y="0" width="420" height="380" fill="url(#yujiGrid-${isTablet ? 't' : 'm'})" />
+        ${hydroHtml}
+        ${ghostHtml}
+        ${politiesHtml}
+        ${corridorHtml}
+        ${journeyHtml}
+        ${sandboxHtml}
+        ${passesHtml}
+        ${citiesHtml}
+        ${quizHtml}
+      </svg>
+    `;
+  }
+
+  /* ================= 5. 点击地图：点地溯源 / 寻址扎针 ================= */
+  function handleMapSurfaceClick(ev, svgEl) {
+    const pt = svgEl.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const svgP = pt.matrixTransform(svgEl.getScreenCTM().inverse());
+
+    if (quizActive) {
+      const dx = svgP.x - QUIZ_TARGET.x;
+      const dy = svgP.y - QUIZ_TARGET.y;
+      const km = Math.round(Math.hypot(dx, dy) * 7.5);
+      const score = km <= 50 ? 10 : km <= 150 ? 8 : km <= 300 ? 6 : km <= 600 ? 4 : 2;
+      const rank = score >= 8 ? '太史令·舆图' : score >= 6 ? '司空·图籍' : '州郡从事';
+      quizPin = { x: Math.round(svgP.x), y: Math.round(svgP.y), km, score };
+      const msg = `落针距目标约 ${km} km · 本题 +${score} 分（${rank}）· 点击「退出」返回`;
+      document.getElementById('mQuizHint').textContent = msg;
+      document.getElementById('tQuizHint').textContent = msg;
+      renderAll();
+      return;
+    }
+
+    // 常规态：点地溯源（PlaceProbe）
+    const era = ERAS[currentEraIdx];
+    const nearest = era.cities[0];
+    const lon = (92 + svgP.x * 0.085).toFixed(1);
+    const lat = (46 - svgP.y * 0.065).toFixed(1);
+    const probeHtml = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-family:var(--font-serif);font-size:15px;font-weight:700;color:var(--ink);">点地溯源 · 近「${nearest.name}」</div>
+          <div style="font-size:11px;color:var(--ink-muted);margin-top:1px;">${era.yearLabel} · 属 ${era.polities[0].name} · 东经 ${lon}° 北纬 ${lat}°</div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button class="chip" onclick="copyDeepLink('probe', '${lon},${lat}')">复制链接</button>
+          <button class="chip" onclick="closeProbe()">✕</button>
+        </div>
+      </div>
+      <div style="font-size:10.5px;color:var(--ink-soft);">此地历代归属（点击跳至该期）</div>
+      <div class="era-chip-row">
+        ${ERAS.map((e, i) => `
+          <button class="era-chip ${i === currentEraIdx ? 'current' : ''}" onclick="selectEraIndex(${i}); closeProbe();">
+            <div class="ec-p">${e.polities[0].name}</div>
+            <div class="ec-y">${i === currentEraIdx ? '当前 · ' : ''}${e.short}</div>
+          </button>
+        `).join('')}
+      </div>
+    `;
+    ['mProbeCard', 'tProbeCard'].forEach(id => {
+      const el = document.getElementById(id);
+      el.innerHTML = probeHtml;
+      el.classList.add('open');
+    });
+  }
+
+  function closeProbe() {
+    document.getElementById('mProbeCard').classList.remove('open');
+    document.getElementById('tProbeCard').classList.remove('open');
+  }
+
+  /* ================= 6. 关系图谱（可点击切换焦点） ================= */
+  function buildGraphHtml(era) {
+    const active = era.graphNodes[selectedGraphNodeIdx] || era.graphNodes[0];
+    const center = era.graphNodes[0];
+    const edges = era.graphNodes.slice(1).map(n => `
+      <line x1="${center.x}" y1="${center.y}" x2="${n.x}" y2="${n.y}" stroke="var(--ink-muted)" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.6" />
+      <text x="${(center.x + n.x)/2}" y="${(center.y + n.y)/2 - 3}" text-anchor="middle" font-size="9" fill="var(--ink-muted)">${n.role}</text>
+    `).join('');
+
+    const nodes = era.graphNodes.map((n, idx) => {
+      const isSel = idx === selectedGraphNodeIdx;
+      return `
+        <g class="graph-node" onclick="selectGraphNode(${idx})">
+          <circle cx="${n.x}" cy="${n.y}" r="${idx === 0 ? 20 : 16}"
+            fill="${isSel ? 'var(--cinnabar)' : 'var(--surface-solid)'}"
+            stroke="${isSel ? 'var(--cinnabar)' : 'var(--cinnabar-border)'}" stroke-width="${isSel ? 2.2 : 1.5}" />
+          <text x="${n.x}" y="${n.y + 3.5}" text-anchor="middle" font-size="${idx === 0 ? 11 : 10}"
+            font-family="var(--font-serif)" font-weight="600"
+            fill="${isSel ? '#FFF9F2' : 'var(--ink)'}">${n.name}</text>
+        </g>
+      `;
+    }).join('');
+
+    return `
+      <div class="graph-box">
+        <svg viewBox="0 0 300 154" style="width:100%;height:154px;display:block;">
+          ${edges}
+          ${nodes}
+        </svg>
+      </div>
+      <div class="graph-detail">
+        <div style="min-width:0;">
+          <div style="font-size:12.5px;font-weight:600;color:var(--ink);">${active.name} <span class="badge" style="margin-left:4px;">${active.role}</span></div>
+          <div style="font-size:11px;color:var(--ink-soft);margin-top:3px;line-height:1.45;">${active.note}</div>
+        </div>
+        <button class="chip on" style="flex-shrink:0;" onclick="switchMobileTab('map'); showToast('已在地图高亮「${active.name}」行迹');">上地图</button>
+      </div>
+    `;
+  }
+
+  function selectGraphNode(idx) {
+    selectedGraphNodeIdx = idx;
+    renderAll();
+  }
+
+  /* ================= 7. 兴衰脉络 / 典藏 / AI 导游 ================= */
+  function buildStoryContent(era, includeWorld) {
+    return `
+      ${includeWorld ? `
+        <div class="card" style="padding:11px 12px;">
+          <div class="section-label water">同期世界史对照</div>
+          <div style="font-size:12px;font-weight:600;color:var(--ink);margin-bottom:4px;">${era.worldShort}</div>
+          <p style="font-size:11.5px;color:var(--ink-soft);line-height:1.55;">${era.worldDetail}</p>
+        </div>
+      ` : ''}
+      <div class="card">
+        <div class="section-label">${era.short} · 兴衰脉络</div>
+        <div class="arc-list">
+          ${era.arc.map(a => `
+            <div class="arc-item" onclick="switchMobileTab('map'); zoomMap(1.18); showToast('地图已定位：${a.title}');">
+              <span class="arc-badge ${a.cls}">${a.stage}</span>
+              <div><h4>${a.title}</h4><p>${a.desc}</p></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label">延伸书影音 · 诗词典故</div>
+        <div class="media-row">
+          ${era.media.map(m => `
+            <div class="media-card">
+              <div class="media-kind">${m.kind}</div>
+              <div class="media-title">${m.title}</div>
+              <div class="media-reason">${m.reason}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildVaultHtml() {
+    return `
+      <div class="card">
+        <div class="section-label">离线扩展包（SHA-256 原子校验）</div>
+        <div class="list-item" onclick="togglePack('tang')">
+          <div><h4>唐·详（贞观十道 + 人物关系）</h4><p>106 事件 · 24 人物边 · 18 书影音 · 4.2 MB</p></div>
+          <span class="badge ${packInstalled.tang ? 'jade' : ''}">${packInstalled.tang ? '已启用' : '一键下载'}</span>
+        </div>
+        <div class="list-item" onclick="togglePack('xihan')">
+          <div><h4>西汉·武帝（漠北与丝路）</h4><p>卫青/霍去病/张骞行迹 · 兴衰四段 · 3.8 MB</p></div>
+          <span class="badge ${packInstalled.xihan ? 'jade' : ''}">${packInstalled.xihan ? '已启用' : '一键下载'}</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label">AI 历史导游（自带密钥 · 可选）</div>
+        <div class="list-item" onclick="openWorkbenchTab('guide'); closeTabletModal();">
+          <div><h4>DeepSeek / OpenAI 兼容 · 已配置</h4><p>严谨查库 &amp; 故事串讲双轨 · 无 Key 离线零降级</p></div>
+          <span class="badge jade">已连通</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label">古琴雅乐（5 首公版录音）</div>
+        <div class="list-item" onclick="toggleGuqin(); closeTabletModal(); switchMobileTab('map');">
+          <div><h4>${GUQIN_TRACKS[guqinIdx]}</h4><p>全局悬浮微播 · 读图时不打断</p></div>
+          <span class="badge">${guqinOpen ? '播放中' : '▶ 伴读'}</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-label">文字与外观</div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          <button class="chip on" onclick="showToast('已切换：简体中文')">简体</button>
+          <button class="chip" onclick="showToast('已切换：繁體中文（含专名对照）')">繁體</button>
+          <button class="chip" onclick="showToast('Switched to English (98.8%)')">English</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildAiHtml(era) {
+    const isStory = currentAiMode === 'story';
+    const baseText = isStory
+      ? era.aiAnswer
+      : `【严谨查库】仅基于离线载籍索引（${era.yearLabel} · ${era.eraLabel}）：${era.caption}。涉及主要地标：${era.cities.map(c => c.name).join('、')}。`;
+
+    const threadHtml = aiHistory.map(m => m.role === 'user'
+      ? `<div class="ai-user-msg">${m.text}</div>`
+      : `<div class="ai-bubble"><div class="ai-source-tag">✓ 载籍锚定 · 延伸回答</div><div>${m.text}</div></div>`
+    ).join('');
+
+    return `
+      <div class="ai-mode-bar">
+        <button class="mode-chip ${isStory ? 'active' : ''}" onclick="setAiMode('story')">故事串讲</button>
+        <button class="mode-chip ${!isStory ? 'active' : ''}" onclick="setAiMode('fact')">严谨查库</button>
+        <span style="margin-left:auto;font-size:10.5px;color:var(--ink-muted);">锚点：${era.yearLabel}</span>
+      </div>
+      <div class="ai-thread">
+        <div class="ai-bubble">
+          <div class="ai-source-tag">✓ 史实与叙事分区 · 本地载籍锚定</div>
+          <div>${baseText}</div>
+          <div style="margin-top:6px;">
+            ${era.aiCites.map(c => `<span class="ai-cite" onclick="jumpToCite('${c}')">📍 ${c}</span>`).join('')}
+          </div>
+        </div>
+        ${threadHtml}
+      </div>
+      <div>
+        <div style="font-size:10.5px;color:var(--ink-muted);margin-bottom:4px;">延伸追问（点击直接继续对话）</div>
+        <div class="followup-list">
+          ${era.followUps.map((f, idx) => `
+            <button class="followup-btn" onclick="askFollowUp(${idx})">
+              <span>${f.q}</span><span style="color:var(--cinnabar);font-weight:600;">→</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="ai-input-row">
+        <input class="ai-input" placeholder="围绕 ${era.short} 继续提问…" onkeydown="if(event.key==='Enter') submitCustomAi(this)" />
+        <button class="primary-btn" style="padding:7px 12px;" onclick="submitCustomAi(this.previousElementSibling)">发送</button>
+      </div>
+    `;
+  }
+
+  /* ================= 8. 主渲染函数 ================= */
+  function renderAll() {
+    const era = ERAS[currentEraIdx];
+
+    document.querySelectorAll('[data-bind="yearLabel"]').forEach(el => el.textContent = era.yearLabel);
+    document.querySelectorAll('[data-bind="eraLabel"]').forEach(el => el.textContent = era.eraLabel);
+    document.querySelectorAll('[data-bind="captionLabel"]').forEach(el => el.textContent = era.caption);
+    document.querySelectorAll('[data-bind="worldShort"]').forEach(el => el.textContent = era.worldShort);
+    document.querySelectorAll('[data-bind="exploreSub"]').forEach(el => el.textContent = `当前锚定：${era.short} · ${era.yearLabel}`);
+    document.querySelectorAll('[data-bind="playBtn"]').forEach(el => el.innerHTML = svgPlayIcon(!!autoPlayTimer));
+    document.querySelectorAll('[data-bind="guqinTrack"]').forEach(el => el.textContent = GUQIN_TRACKS[guqinIdx]);
+
+    const curDyn = getDynastyForYear(currentYear);
+    document.querySelectorAll('[data-bind="dynPickerBtn"]').forEach(el => {
+      el.innerHTML = `${curDyn.name} <span class="dur">· ${curDyn.dur}年</span> ▾`;
+    });
+    const [winLo, winHi] = getTimelineWindow();
+    const winSpan = winHi - winLo;
+    document.querySelectorAll('[data-bind="windowBtn"]').forEach(el => {
+      el.textContent = winSpan >= 2300 ? '全史' : `${winSpan}年`;
+    });
+    document.querySelectorAll('[data-bind="rangeSpan"]').forEach(el => {
+      el.textContent = `${fmtYearShort(winLo)} – ${fmtYearShort(winHi)}`;
+    });
+
+    // 渲染真实比例朝代编年尺（手机 + 平板）
+    renderChronicleRibbons();
+
+    // 真实生效的图层 Chips
+    const layerDefs = [
+      ['territory', '疆域'], ['hydro', '水系'], ['markers', '城池'],
+      ['ghost', '前朝残影'], ['passes', '关隘'], ['corridors', '丝路廊道']
+    ];
+    const fullChips = layerDefs.map(([k, lbl]) =>
+      `<button class="chip ${layers[k] ? 'on' : ''}" onclick="toggleLayer('${k}')">${lbl}</button>`
+    ).join('');
+    const compactChips = layerDefs.slice(0, 4).map(([k, lbl]) =>
+      `<button class="chip ${layers[k] ? 'on' : ''}" onclick="toggleLayer('${k}')">${lbl}</button>`
+    ).join('');
+    document.querySelectorAll('[data-bind="layerChips"]').forEach(el => el.innerHTML = fullChips);
+    document.querySelectorAll('[data-bind="layerChipsCompact"]').forEach(el => el.innerHTML = compactChips);
+
+    // 地图画布
+    ['mMapCanvas', 'tMapCanvas'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.classList.toggle('quiz-cursor', quizActive);
+      el.innerHTML = buildMapSvg(era, i === 1);
+    });
+
+    // 沙盘模式控制条
+    renderSandboxDocks();
+
+    // 手机探索页 & 典藏页
+    renderMobileExplore(era);
+    document.getElementById('mVaultBody').innerHTML = buildVaultHtml();
+
+    // 平板右侧工作台
+    renderTabletWorkbench();
+  }
+
+  function renderSandboxDocks() {
+    const sb = SANDBOX_STEPS[sandboxStep];
+    const html = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="badge">安史之乱 · 双阵营沙盘 (${sandboxStep + 1}/${SANDBOX_STEPS.length})</span>
+        <button class="chip" onclick="exitSandbox()">退出沙盘</button>
+      </div>
+      <div style="font-size:12.5px;font-weight:600;color:var(--ink);">${sb.year} · ${sb.title} <span style="color:var(--cinnabar);font-size:11px;margin-left:4px;">[${sb.camp}]</span></div>
+      <div style="font-size:11px;color:var(--ink-soft);line-height:1.45;">${sb.desc}</div>
+      <div style="display:flex;gap:6px;">
+        <button class="chip" style="flex:1;justify-content:center;" onclick="stepSandbox(-1)">‹ 上一站</button>
+        <button class="primary-btn" style="flex:1.4;padding:6px 10px;" onclick="stepSandbox(1)">下一站推进 ›</button>
+      </div>
+    `;
+    ['m', 't'].forEach(p => {
+      const sd = document.getElementById(`${p}SandboxDock`);
+      const nd = document.getElementById(`${p}NormalDock`);
+      sd.innerHTML = html;
+      sd.classList.toggle('active', sandboxActive);
+      nd.style.display = sandboxActive ? 'none' : 'flex';
+    });
+  }
+
+  function renderMobileExplore(era) {
+    const box = document.getElementById('mExploreBody');
+    if (currentExploreSub === 'arc') {
+      box.innerHTML = buildStoryContent(era, false);
+    } else if (currentExploreSub === 'graph') {
+      box.innerHTML = `
+        <div class="card">
+          <div class="section-label">${era.short}核心人物关系图谱（点击切换节点）</div>
+          ${buildGraphHtml(era)}
+        </div>
+        <div class="card">
+          <div class="section-label">多人并看 · 同图分色轨道</div>
+          <div class="list-item" onclick="switchMobileTab('map'); showToast('已开启同图分色轨道：李白 × 杜甫');">
+            <div><h4>李白 × 杜甫 × 高适（盛唐行迹）</h4><p>同屏 3 色轨道 + 共同年代标尺</p></div>
+            <span class="badge">上地图</span>
+          </div>
+        </div>
+      `;
+    } else {
+      box.innerHTML = `
+        <div class="card">
+          <div class="section-label">历史事件 · 双阵营沙盘</div>
+          <div class="list-item" onclick="enterSandbox()">
+            <div><h4>安史之乱（755–763）</h4><p>4 站逐站推演 · 攻守箭头与版图易手</p></div>
+            <span class="badge">进入沙盘</span>
+          </div>
+          <div class="list-item" onclick="selectEraIndex(3); switchMobileTab('map'); showToast('已切至 1127 年 · 靖康之变');">
+            <div><h4>靖康之变与岳飞北伐（1125–1142）</h4><p>汴京陆沉、建炎南渡与襄阳防线</p></div>
+            <span class="badge">查看版图</span>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function renderTabletWorkbench() {
+    const body = document.getElementById('tWbBody');
+    const era = ERAS[currentEraIdx];
+    const aiEra = ERAS[aiAnchorIdx];
+    const syncBanner = document.getElementById('tAiSyncBanner');
+
+    if (currentWbTab === 'story') {
+      syncBanner.classList.remove('show');
+      body.innerHTML = buildStoryContent(era, true) + `
+        <div style="display:flex;gap:8px;">
+          <button class="primary-btn" style="flex:1;" onclick="openWorkbenchTab('guide')">AI 导游深挖 ${era.short} →</button>
+          <button class="chip" onclick="enterSandbox()">沙盘推演</button>
+        </div>
+      `;
+    } else if (currentWbTab === 'graph') {
+      syncBanner.classList.remove('show');
+      body.innerHTML = `
+        <div class="card">
+          <div class="section-label">${era.short}人物关系图谱（点击切换）</div>
+          ${buildGraphHtml(era)}
+        </div>
+        <div class="card">
+          <div class="section-label">关联书影音与典故</div>
+          <div class="media-row">
+            ${era.media.map(m => `
+              <div class="media-card">
+                <div class="media-kind">${m.kind}</div>
+                <div class="media-title">${m.title}</div>
+                <div class="media-reason">${m.reason}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    } else {
+      body.innerHTML = buildAiHtml(aiEra);
+      if (aiAnchorIdx !== currentEraIdx) {
+        document.getElementById('tAiSyncText').textContent = `地图已切至 ${era.yearLabel}（${era.short}）`;
+        syncBanner.classList.add('show');
+      } else {
+        syncBanner.classList.remove('show');
+      }
+    }
+  }
+
+  /* ================= 9. 交互控制 ================= */
+  /* ===== 真实比例朝代编年尺数据（前 403 – 1948 共 2351 年） ===== */
+  const DYNASTIES = [
+    { name: '战国', short: '战', from: -403, to: -221, dur: 182, eraIdx: 0 },
+    { name: '秦', short: '秦', from: -221, to: -206, dur: 15, eraIdx: 0, isShort: true },
+    { name: '汉', short: '汉', from: -206, to: 220, dur: 426, eraIdx: 1 },
+    { name: '魏晋南北朝', short: '晋南', from: 220, to: 581, dur: 361, eraIdx: 1 },
+    { name: '隋', short: '隋', from: 581, to: 618, dur: 37, eraIdx: 2, isShort: true },
+    { name: '唐', short: '唐', from: 618, to: 907, dur: 289, eraIdx: 2 },
+    { name: '五代', short: '五', from: 907, to: 960, dur: 53, eraIdx: 2, isShort: true },
+    { name: '宋', short: '宋', from: 960, to: 1279, dur: 319, eraIdx: 3 },
+    { name: '元', short: '元', from: 1279, to: 1368, dur: 89, eraIdx: 3 },
+    { name: '明', short: '明', from: 1368, to: 1644, dur: 276, eraIdx: 3 },
+    { name: '清', short: '清', from: 1644, to: 1912, dur: 268, eraIdx: 3 },
+    { name: '民国', short: '民', from: 1912, to: 1948, dur: 36, eraIdx: 3, isShort: true }
+  ];
+  let currentYear = -119;
+
+  function fmtYearShort(y) { return y < 0 ? `前${-y}` : `${y}`; }
+  function fmtYearFull(y) { return y < 0 ? `公元前 ${-y} 年` : `公元 ${y} 年`; }
+
+  function getDynastyForYear(y) {
+    return DYNASTIES.find(d => y >= d.from && y <= d.to) || DYNASTIES[0];
+  }
+
+  let timelineLo = -403;
+  let timelineHi = 1948;
+
+  function getTimelineWindow() {
+    return [timelineLo, timelineHi];
+  }
+
+  // 以 focusYear 为中心无级缩放滑轨（factor > 1 放大，factor < 1 缩小）
+  function zoomTimeline(factor, focusYear = currentYear) {
+    const curSpan = timelineHi - timelineLo;
+    const nextSpan = Math.max(20, Math.min(2351, Math.round(curSpan / factor)));
+    if (nextSpan >= 2340) {
+      timelineLo = -403; timelineHi = 1948;
+    } else {
+      const ratio = (focusYear - timelineLo) / Math.max(1, curSpan);
+      let nLo = Math.round(focusYear - ratio * nextSpan);
+      let nHi = nLo + nextSpan;
+      if (nLo < -403) { nLo = -403; nHi = Math.min(1948, nLo + nextSpan); }
+      if (nHi > 1948) { nHi = 1948; nLo = Math.max(-403, nHi - nextSpan); }
+      timelineLo = nLo; timelineHi = nHi;
+    }
+    focusedWindow = (timelineHi - timelineLo) < 2300;
+    renderAll();
+  }
+
+  function seekYear(y) {
+    currentYear = Math.max(-403, Math.min(1948, Math.round(y)));
+    const d = getDynastyForYear(currentYear);
+    currentEraIdx = d.eraIdx;
+    renderAll();
+    document.querySelectorAll('[data-bind="yearLabel"]').forEach(el => el.textContent = fmtYearFull(currentYear));
+    document.querySelectorAll('[data-bind="eraLabel"]').forEach(el => {
+      el.textContent = `${d.name} · 享国 ${d.dur} 年`;
+    });
+  }
+
+  function renderChronicleRibbons() {
+    const [lo, hi] = getTimelineWindow();
+    const span = Math.max(1, hi - lo);
+    const curDyn = getDynastyForYear(currentYear);
+    const pct = Math.max(0, Math.min(100, ((currentYear - lo) / span) * 100));
+
+    // 缩到 160 年以内自动浮出十年/五年细刻度
+    let ticksHtml = '';
+    if (span <= 160) {
+      const step = span <= 50 ? 5 : 10;
+      let yv = lo - (((lo % step) + step) % step);
+      while (yv <= hi) {
+        if (yv > lo && yv < hi) {
+          const p = ((yv - lo) / span) * 100;
+          const major = yv % 50 === 0;
+          ticksHtml += `<span class="ribbon-tick ${major ? 'major' : ''}" style="left:${p.toFixed(2)}%;"></span>`;
+        }
+        yv += step;
+      }
+    }
+
+    document.querySelectorAll('.ribbon-wrap').forEach(wrap => {
+      const isTablet = wrap.dataset.ribbon === 'tablet';
+      const segsHtml = DYNASTIES.map((d, idx) => {
+        const s = Math.max(lo, d.from);
+        const e = Math.min(hi, d.to);
+        if (e <= s) return '';
+        const wPct = ((e - s) / span) * 100;
+        const isActive = d.name === curDyn.name;
+        const showLbl = isTablet ? (wPct >= 3.2) : (wPct >= 6.5);
+        const lbl = wPct >= 14 ? d.name : d.short;
+        return `<div class="ribbon-seg ${idx % 2 ? 'alt' : ''} ${d.isShort ? 'short-era' : ''} ${isActive ? 'active' : ''}" style="width:${wPct.toFixed(3)}%;" title="${d.name}（${fmtYearShort(d.from)}–${fmtYearShort(d.to)} · ${d.dur}年）">${showLbl ? `<span class="ribbon-seg-lbl">${lbl}</span>` : ''}</div>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <div class="ribbon-track">${segsHtml}<div class="ribbon-ticks">${ticksHtml}</div></div>
+        <div class="ribbon-cursor" style="left:${pct.toFixed(2)}%;"></div>
+        <div class="ribbon-bubble" style="left:${Math.max(14, Math.min(86, pct)).toFixed(1)}%;">${fmtYearShort(currentYear)} · ${curDyn.name}（${curDyn.dur}年）</div>
+      `;
+
+      // 单指/鼠标连续拖动选年
+      wrap.onpointerdown = (ev) => {
+        wrap.setPointerCapture(ev.pointerId);
+        wrap.classList.add('dragging');
+        const update = (e) => {
+          const rect = wrap.getBoundingClientRect();
+          const f = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          seekYear(lo + f * span);
+        };
+        update(ev);
+        wrap.onpointermove = update;
+        wrap.onpointerup = () => { wrap.classList.remove('dragging'); wrap.onpointermove = null; };
+      };
+
+      // 双击以点击年份为中心放大 2.4 倍（缩到 ≤ 45 年后再双击复位全史）
+      wrap.ondblclick = (ev) => {
+        const rect = wrap.getBoundingClientRect();
+        const f = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        const focus = lo + f * span;
+        if (span <= 45) {
+          timelineLo = -403; timelineHi = 1948; focusedWindow = false; renderAll();
+          showToast('已复位至全史视窗（前403–1948）');
+        } else {
+          zoomTimeline(2.4, focus);
+        }
+      };
+
+      // 滚轮 / 触控板捏合无级缩放（以指针所在年份为中心）
+      wrap.onwheel = (ev) => {
+        ev.preventDefault();
+        const rect = wrap.getBoundingClientRect();
+        const f = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        const focus = lo + f * span;
+        const factor = ev.deltaY < 0 ? 1.28 : 0.78;
+        zoomTimeline(factor, focus);
+      };
+    });
+  }
+
+  function openDynastyModal(isTablet) {
+    const maxDur = 426;
+    const curDyn = getDynastyForYear(currentYear);
+    const listHtml = DYNASTIES.map(d => {
+      const barW = Math.max(4, Math.round((d.dur / maxDur) * 100));
+      const active = d.name === curDyn.name;
+      return `
+        <div class="list-item" onclick="jumpToDynasty(${Math.round((d.from + d.to) / 2)}, '${d.name}')">
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+              <h4 style="color:${active ? 'var(--cinnabar)' : 'var(--ink)'};">${d.name} <span style="font-weight:400;font-size:10.5px;color:var(--ink-muted);">${fmtYearShort(d.from)}–${fmtYearShort(d.to)}</span></h4>
+              <span class="badge ${d.isShort ? '' : 'jade'}">${d.dur} 年</span>
+            </div>
+            <div class="dyn-dur-bar-wrap">
+              <div class="dyn-dur-bar" style="width:${barW}%;background:${active ? 'var(--cinnabar)' : 'var(--ink-soft)'};"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (isTablet) {
+      const card = document.getElementById('tModalCard');
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:var(--ink);">历代国祚长度 · 快选直达</div>
+          <button class="chip" onclick="closeTabletModal()">关闭</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--ink-muted);">按真实享国年数绘制条形图，秦（15年）、隋（37年）等短朝可一键精准跳转并聚焦放大。</div>
+        <div>${listHtml}</div>
+      `;
+      document.getElementById('tModalBackdrop').classList.add('open');
+    } else {
+      const box = document.getElementById('mSheetContent');
+      box.classList.add('tall');
+      box.innerHTML = `
+        <button class="sheet-handle-btn" onclick="this.parentElement.classList.toggle('tall')"><div class="sheet-handle"></div></button>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:17px;font-weight:700;color:var(--ink);">历代国祚长度 · 快选</div>
+          <button class="chip" onclick="closeMobileSheet()">关闭</button>
+        </div>
+        <div style="font-size:11px;color:var(--ink-muted);">条长 = 真实持续年数；点击秦、隋等短朝可直接聚焦放大时间轴</div>
+        <div>${listHtml}</div>
+      `;
+      document.getElementById('mSheetBackdrop').classList.add('open');
+    }
+  }
+
+  function jumpToDynasty(midYear, name) {
+    closeMobileSheet();
+    closeTabletModal();
+    const d = getDynastyForYear(midYear);
+    const pad = Math.max(10, Math.round(d.dur * 0.2));
+    timelineLo = Math.max(-403, d.from - pad);
+    timelineHi = Math.min(1948, d.to + pad);
+    focusedWindow = true;
+    seekYear(midYear);
+    showToast(`已直达并聚焦「${name}」（${d.dur}年）`);
+  }
+
+  function selectEraIndex(idx) {
+    currentEraIdx = idx;
+    currentYear = ERAS[idx].yearNum;
+    selectedGraphNodeIdx = 0;
+    renderAll();
+  }
+
+  function toggleLayer(key) {
+    layers[key] = !layers[key];
+    renderAll();
+  }
+
+  function toggleTimeWindow() {
+    if (timelineHi - timelineLo < 2300) {
+      timelineLo = -403; timelineHi = 1948; focusedWindow = false;
+    } else {
+      const d = getDynastyForYear(currentYear);
+      const pad = Math.max(10, Math.round(d.dur * 0.2));
+      timelineLo = Math.max(-403, d.from - pad);
+      timelineHi = Math.min(1948, d.to + pad);
+      focusedWindow = true;
+    }
+    renderAll();
+  }
+
+  function toggleAutoPlay() {
+    if (autoPlayTimer) {
+      clearInterval(autoPlayTimer);
+      autoPlayTimer = null;
+    } else {
+      autoPlayTimer = setInterval(() => {
+        currentEraIdx = (currentEraIdx + 1) % ERAS.length;
+        selectedGraphNodeIdx = 0;
+        renderAll();
+      }, 2400);
+    }
+    renderAll();
+  }
+
+  function zoomMap(factor, reset = false) {
+    mapZoom = reset ? 1 : Math.min(1.55, Math.max(0.85, mapZoom * factor));
+    document.querySelectorAll('.map-svg').forEach(s => s.style.transform = `scale(${mapZoom})`);
+  }
+
+  function switchMobileTab(tab) {
+    document.querySelectorAll('#mNavBar .nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.m-page').forEach(p => p.classList.remove('active'));
+    if (tab !== 'map') document.getElementById(`mPage-${tab}`).classList.add('active');
+  }
+
+  function switchExploreTab(sub, btn) {
+    currentExploreSub = sub;
+    document.querySelectorAll('#mExploreSubTabs .sub-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderMobileExplore(ERAS[currentEraIdx]);
+  }
+
+  function openWorkbenchTab(tab) {
+    currentWbTab = tab;
+    document.getElementById('tMain').classList.remove('wb-collapsed');
+    document.querySelectorAll('#tWbTabs .sub-tab').forEach(b => b.classList.toggle('active', b.dataset.wbtab === tab));
+    renderTabletWorkbench();
+  }
+
+  function toggleWorkbench() {
+    document.getElementById('tMain').classList.toggle('wb-collapsed');
+  }
+
+  function switchTabletRail(tab, btn) {
+    document.querySelectorAll('.t-rail-btn[data-ttab]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (tab === 'map') openWorkbenchTab('story');
+    else if (tab === 'explore') openWorkbenchTab('graph');
+    else if (tab === 'quiz') openTabletModal('quiz');
+    else if (tab === 'vault') openTabletModal('vault');
+  }
+
+  function syncAiContext() {
+    aiAnchorIdx = currentEraIdx;
+    aiHistory = [];
+    renderTabletWorkbench();
+    showToast(`AI 导游已同步至 ${ERAS[currentEraIdx].yearLabel}`);
+  }
+
+  function setAiMode(mode) {
+    currentAiMode = mode;
+    renderTabletWorkbench();
+    if (document.getElementById('mSheetBackdrop').classList.contains('open')) openMobileSheet('ai');
+  }
+
+  function askFollowUp(idx) {
+    const era = ERAS[aiAnchorIdx];
+    const item = era.followUps[idx];
+    if (!item) return;
+    aiHistory.push({ role: 'user', text: item.q });
+    aiHistory.push({ role: 'ai', text: item.a });
+    renderTabletWorkbench();
+    if (document.getElementById('mSheetBackdrop').classList.contains('open')) openMobileSheet('ai');
+  }
+
+  function submitCustomAi(inputEl) {
+    const q = inputEl.value.trim();
+    if (!q) return;
+    const era = ERAS[aiAnchorIdx];
+    aiHistory.push({ role: 'user', text: q });
+    aiHistory.push({ role: 'ai', text: `围绕「${q}」检索 ${era.yearLabel}（${era.eraLabel}）离线载籍：${era.caption}。该时期核心枢纽为 ${era.cities[0].name} 与 ${era.cities[1].name}，可点选地图标点查看完整沿革。` });
+    renderTabletWorkbench();
+    if (document.getElementById('mSheetBackdrop').classList.contains('open')) openMobileSheet('ai');
+  }
+
+  function jumpToCite(cite) {
+    closeMobileSheet();
+    zoomMap(1.22);
+    showToast(`地图已飞跃定位：${cite}`);
+  }
+
+  /* 沙盘推演 */
+  function enterSandbox() {
+    currentEraIdx = 2; // 盛唐 755
+    sandboxActive = true;
+    sandboxStep = 0;
+    closeProbe();
+    switchMobileTab('map');
+    renderAll();
+    showToast('已进入「安史之乱」双阵营沙盘');
+  }
+  function stepSandbox(delta) {
+    sandboxStep = (sandboxStep + delta + SANDBOX_STEPS.length) % SANDBOX_STEPS.length;
+    renderAll();
+  }
+  function exitSandbox() {
+    sandboxActive = false;
+    renderAll();
+  }
+
+  /* 寻址模式 */
+  function startQuizMode() {
+    currentEraIdx = 2;
+    quizActive = true;
+    quizPin = null;
+    closeProbe();
+    closeTabletModal();
+    switchMobileTab('map');
+    document.getElementById('mQuizBar').classList.add('open');
+    document.getElementById('tQuizBar').classList.add('open');
+    document.getElementById('mTopBar').style.display = 'none';
+    document.getElementById('tTopIsland').style.display = 'none';
+    renderAll();
+  }
+  function exitQuizMode() {
+    quizActive = false;
+    quizPin = null;
+    document.getElementById('mQuizBar').classList.remove('open');
+    document.getElementById('tQuizBar').classList.remove('open');
+    document.getElementById('mTopBar').style.display = 'flex';
+    document.getElementById('tTopIsland').style.display = 'flex';
+    renderAll();
+  }
+
+  /* 古琴 / 图层 / 扩展包 / 深链 */
+  function toggleLayerPop() {
+    document.getElementById('mLayerPop').classList.toggle('open');
+    document.getElementById('mLayerBtn').classList.toggle('active');
+  }
+  function toggleGuqin() {
+    guqinOpen = !guqinOpen;
+    document.getElementById('mGuqinBar').classList.toggle('open', guqinOpen);
+    document.getElementById('tGuqinBar').classList.toggle('open', guqinOpen);
+    document.getElementById('mGuqinBtn').classList.toggle('active', guqinOpen);
+    document.getElementById('tGuqinBtn').classList.toggle('active', guqinOpen);
+    renderAll();
+  }
+  function nextGuqin() {
+    guqinIdx = (guqinIdx + 1) % GUQIN_TRACKS.length;
+    renderAll();
+  }
+  function togglePack(key) {
+    packInstalled[key] = !packInstalled[key];
+    renderAll();
+    if (document.getElementById('tModalBackdrop').classList.contains('open')) openTabletModal('vault');
+    showToast(packInstalled[key] ? 'SHA-256 校验通过 · 扩展包已启用' : '已卸载扩展包，安全回退至基础版图');
+  }
+  function copyDeepLink(type, val) {
+    const era = ERAS[currentEraIdx];
+    const url = type === 'probe'
+      ? `yuji://atlas?probe=${val}&year=${era.yearNum}`
+      : `yuji://atlas?year=${era.yearNum}&place=${val}`;
+    showToast(`已复制深链：${url}`);
+  }
+  function toggleBareMode() {
+    bareMode = !bareMode;
+    document.getElementById('phoneViewport').classList.toggle('bare-mode', bareMode);
+    document.getElementById('tabletViewport').classList.toggle('bare-mode', bareMode);
+  }
+
+  /* 城池点击 */
+  function handleCityClick(name) {
+    closeProbe();
+    openMobileSheet('city', name);
+    openWorkbenchTab('story');
+  }
+  function handlePolityClick(name) {
+    openMobileSheet('city', name);
+  }
+
+  /* 实时搜索过滤 */
+  function buildSearchResultsHtml(q) {
+    const kw = (q || '').trim();
+    const hits = [];
+    ERAS.forEach((e, idx) => {
+      e.cities.forEach(c => {
+        if (!kw || c.name.includes(kw) || c.modern.includes(kw) || e.short.includes(kw)) {
+          hits.push({ kind: '城池', title: `${c.name}（${c.modern}）`, sub: `${e.yearLabel} · ${c.role}`, eraIdx: idx, city: c.name });
+        }
+      });
+      if (!kw || e.caption.includes(kw) || e.short.includes(kw)) {
+        hits.push({ kind: '大事', title: e.caption, sub: `${e.yearLabel} · ${e.eraLabel}`, eraIdx: idx, city: e.cities[0].name });
+      }
+    });
+    return hits.slice(0, 6).map(h => `
+      <div class="list-item" onclick="selectEraIndex(${h.eraIdx}); closeMobileSheet(); closeTabletModal(); showToast('已直达：${h.title}');">
+        <div><h4>${h.title}</h4><p>${h.sub}</p></div>
+        <span class="badge">${h.kind}</span>
+      </div>
+    `).join('') || `<div style="font-size:12px;color:var(--ink-muted);padding:10px 0;">未找到匹配项，试试搜「长安」「敦煌」「安史」</div>`;
+  }
+
+  /* 手机三段式抽屉 */
+  function openMobileSheet(kind, targetName = '') {
+    const era = ERAS[currentEraIdx];
+    const box = document.getElementById('mSheetContent');
+    box.classList.remove('tall');
+    let html = `<button class="sheet-handle-btn" title="切换半屏/全屏" onclick="this.parentElement.classList.toggle('tall')"><div class="sheet-handle"></div></button>`;
+
+    if (kind === 'city') {
+      const city = era.cities.find(c => c.name === targetName) || era.cities[0];
+      html += `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <div style="font-family:var(--font-serif);font-size:20px;font-weight:700;color:var(--ink);">${city.name}</div>
+            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${era.yearLabel} · ${city.role} · ${city.modern}</div>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button class="chip" onclick="copyDeepLink('place', '${city.name}')">分享链接</button>
+            <button class="chip" onclick="closeMobileSheet()">关闭</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${city.history.map(h => `<span class="badge">${h}</span>`).join('')}
+        </div>
+        <div class="card" style="background:var(--paper);">
+          <div class="section-label">此地大事与沿革</div>
+          <p style="font-size:12px;color:var(--ink-soft);line-height:1.55;">${era.caption}。点击下方按钮可用 AI 导游结合本地载籍把这段历史讲活，或切换至「探索」查看人物关系图。</p>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="primary-btn" style="flex:1;" onclick="openMobileSheet('ai')">AI 讲活这段历史</button>
+          <button class="chip" style="padding:0 13px;" onclick="closeMobileSheet(); switchMobileTab('explore');">关系图谱</button>
+        </div>
+      `;
+    } else if (kind === 'ai') {
+      box.classList.add('tall');
+      aiAnchorIdx = currentEraIdx;
+      html += `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:17px;font-weight:700;color:var(--ink);">AI 历史导游</div>
+          <button class="chip" onclick="closeMobileSheet()">收起</button>
+        </div>
+        ${buildAiHtml(era)}
+      `;
+    } else if (kind === 'world') {
+      html += `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:17px;font-weight:700;color:var(--ink);">同期世界史 · ${era.yearLabel}</div>
+          <button class="chip" onclick="closeMobileSheet()">收起</button>
+        </div>
+        <div class="card" style="background:var(--paper);">
+          <div style="font-size:12.5px;font-weight:600;color:var(--water);margin-bottom:6px;">${era.worldShort}</div>
+          <p style="font-size:12px;color:var(--ink-soft);line-height:1.6;">${era.worldDetail}</p>
+        </div>
+        <button class="primary-btn" onclick="openMobileSheet('ai')">发起中西深度对比 →</button>
+      `;
+    } else if (kind === 'search') {
+      box.classList.add('tall');
+      html += `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:17px;font-weight:700;color:var(--ink);">全局检索</div>
+          <button class="chip" onclick="closeMobileSheet()">取消</button>
+        </div>
+        <input class="ai-input" placeholder="输入关键词：长安、敦煌、洛阳、安史…" oninput="document.getElementById('mSearchList').innerHTML = buildSearchResultsHtml(this.value)" />
+        <div id="mSearchList">${buildSearchResultsHtml('')}</div>
+      `;
+    }
+
+    box.innerHTML = html;
+    document.getElementById('mSheetBackdrop').classList.add('open');
+  }
+  function closeMobileSheet() {
+    document.getElementById('mSheetBackdrop').classList.remove('open');
+  }
+
+  /* 平板居中浮动面板 */
+  function openTabletModal(kind) {
+    const card = document.getElementById('tModalCard');
+    if (kind === 'search') {
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:var(--ink);">全局检索</div>
+          <button class="chip" onclick="closeTabletModal()">关闭</button>
+        </div>
+        <input class="ai-input" placeholder="搜城池、古地名、古人、大事…" oninput="document.getElementById('tSearchList').innerHTML = buildSearchResultsHtml(this.value)" />
+        <div id="tSearchList">${buildSearchResultsHtml('')}</div>
+      `;
+    } else if (kind === 'quiz') {
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:var(--ink);">舆图寻址</div>
+          <button class="chip" onclick="closeTabletModal()">关闭</button>
+        </div>
+        <div class="quiz-hero">
+          <div style="font-size:11px;color:var(--cinnabar);font-weight:600;">今日一题 · 贞观元年（627）</div>
+          <div style="font-family:var(--font-serif);font-size:20px;font-weight:700;color:var(--ink);">「长安 · 渭水便桥」</div>
+          <p style="font-size:12px;color:var(--ink-soft);line-height:1.55;">地名将在大屏舆图上隐藏，凭山川河谷直觉落针计算大圆距离。</p>
+          <button class="primary-btn" onclick="startQuizMode()">在大屏地图上开始扎针 →</button>
+        </div>
+      `;
+    } else if (kind === 'vault') {
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-family:var(--font-serif);font-size:18px;font-weight:700;color:var(--ink);">典藏与设置</div>
+          <button class="chip" onclick="closeTabletModal()">关闭</button>
+        </div>
+        ${buildVaultHtml()}
+      `;
+    }
+    document.getElementById('tModalBackdrop').classList.add('open');
+  }
+  function closeTabletModal() {
+    document.getElementById('tModalBackdrop').classList.remove('open');
+  }
+
+  /* 顶部控制台 */
+  document.getElementById('viewModeGroup').addEventListener('click', e => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    document.querySelectorAll('#viewModeGroup .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const mode = btn.dataset.view;
+    document.getElementById('phoneWrap').classList.toggle('hidden', mode === 'tablet');
+    document.getElementById('tabletWrap').classList.toggle('hidden', mode === 'phone');
+  });
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const isDark = document.body.getAttribute('data-theme') === 'dark';
+    document.body.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    document.getElementById('themeToggle').textContent = isDark ? '🌗 深色墨韵' : '☀️ 浅色宣纸';
+  });
+  document.getElementById('bareToggle').addEventListener('click', toggleBareMode);
+
+  renderAll();
+</script>
+</body>
+</html>

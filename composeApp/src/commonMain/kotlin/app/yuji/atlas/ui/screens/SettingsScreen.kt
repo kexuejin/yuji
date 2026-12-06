@@ -23,7 +23,7 @@ import app.yuji.atlas.core.SecretStore
 import app.yuji.atlas.core.platformSecretStore
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.components.JacketField
-import app.yuji.atlas.ui.components.JacketFrame
+import app.yuji.atlas.ui.components.PaperCard
 import app.yuji.atlas.ui.text.AppLocale
 import app.yuji.atlas.ui.text.Strings
 import app.yuji.atlas.ui.components.JacketSectionTitle
@@ -44,7 +44,7 @@ fun SettingsScreen(state: AppState) {
     var linkError by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        JacketTabHeader(tr("设置与说明"), "数据许可 · 深链 · 归属", "设")
+        JacketTabHeader(tr("典藏"), "古琴 · 扩展包 · AI · 文字与深链", "藏")
         Column(
             Modifier
                 .fillMaxSize()
@@ -52,8 +52,41 @@ fun SettingsScreen(state: AppState) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // v0.4 古琴雅乐入口：一键呼出全局悬浮伴读条，或进入完整五曲页
+            PaperCard(Modifier.fillMaxWidth()) {
+                val tracks = state.repo.guqin()
+                val audio = app.yuji.atlas.ui.LocalAudioState.current
+                val playingTitle = audio.current?.zh ?: tracks.firstOrNull()?.zh ?: "流水"
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            state.text("古琴"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "$playingTitle · ${state.text("读图时不打断")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(
+                            onClick = { state.toggleGuqinBar(true) },
+                        ) { Text(state.text("伴读")) }
+                        OutlinedButton(
+                            onClick = { state.screen = app.yuji.atlas.ui.AtlasScreen.Audio },
+                        ) { Text(state.text("曲目")) }
+                    }
+                }
+            }
+
             // 打开深链（应用内闭环：粘贴 → 解析 → 跳年份 + 打开地点）
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,7 +128,7 @@ fun SettingsScreen(state: AppState) {
 
             // 批次 H22：界面文字。只有两档——英文要另配一整套界面词表，不是转码能得到的，
             // 与其先做一个半中半英的「English」按钮，不如等词表齐了再开。
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -123,7 +156,7 @@ fun SettingsScreen(state: AppState) {
             }
 
             // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/在线校验与原子更新/被拒原因）。
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 val packScope = rememberCoroutineScope()
                 var scanning by remember { mutableStateOf(false) }
                 var catalogUrlDraft by remember(state.packCatalogUrl) { mutableStateOf(state.packCatalogUrl) }
@@ -312,7 +345,7 @@ fun SettingsScreen(state: AppState) {
 
             // M4b + M7：AI 接入（多预设 + 自定义 URL/Model + /models 探测 + 系统安全存储）。
             // 密钥永不回显明文——只显示掩码，防止截屏分享泄漏。
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 val scope = rememberCoroutineScope()
                 val savedProfile = state.aiProfile
                 var preset by remember(savedProfile) { mutableStateOf(savedProfile.preset) }
@@ -516,7 +549,7 @@ fun SettingsScreen(state: AppState) {
 
             // 批次 H21：朗读开关。放在设置里而不是地图上——地图已经被投诉过「按钮碍事」，
             // 而朗读是个开一次就长期有效的偏好，不需要常驻首屏。
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -549,7 +582,7 @@ fun SettingsScreen(state: AppState) {
                 }
             }
 
-            JacketFrame(Modifier.fillMaxWidth()) {
+            PaperCard(Modifier.fillMaxWidth()) {
                 val activePacks = state.packs?.packs?.filter { it.id !in state.disabledPackIds }.orEmpty()
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),

@@ -776,6 +776,25 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
 
     fun toggleBareMap() { bareMap = !bareMap }
 
+    /** 全局古琴悬浮微播条开关（v0.4 读图伴听，不再占用一级底栏）。 */
+    var guqinBarVisible by mutableStateOf(false)
+        private set
+
+    fun toggleGuqinBar(open: Boolean = !guqinBarVisible) { guqinBarVisible = open }
+
+    /** 以焦点年份为中心按倍率缩放时间视窗（供单手 －/＋ 缩放按钮与双指手势共用）。 */
+    fun zoomTimelineBy(factor: Float, focusYear: Int = timeline.year()): IntRange {
+        val global = repo.yearRange()
+        val next = app.yuji.atlas.ui.components.TimelineWindow.zoom(
+            timelineRange.first,
+            timelineRange.last,
+            focusYear,
+            factor,
+            global,
+        )
+        return setTimelineRange(next.first, next.last)
+    }
+
     var timelineRange by mutableStateOf(repo.yearRange())
 
     /**
@@ -1202,7 +1221,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         openDetail(Sheet.City(target))
         // 交互 S4：多站点链接诚实提示（避免对方以为能看到整条行迹）
         deepLinkNotice = if (t.years.size > 1)
-            "这条链接含 ${t.years.size} 站，当前显示首站「$target」；完整行迹请在「人物」页查看。"
+            "这条链接含 ${t.years.size} 站，当前显示首站「$target」；完整行迹请在「探索」页查看。"
         else null
         return true
     }

@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import app.yuji.atlas.data.AtlasRepository
 import app.yuji.atlas.ui.screens.MapScrubber
@@ -15,11 +18,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
 /**
- * 批次H16：横屏的朝代横带。
- *
- * 横屏没有书脊（365dp 高、十四朝里最短的秦只剩 1px），缩放入口只剩捏合与双击——
- * 捏合还是脚本验不了的手势。横带把「点一朝进那一朝」补回横屏，这里钉住两件事：
- * 十四朝都在（含没有字的窄朝），点下去窗口真的变成那一朝。
+ * v0.4 朝代编年尺与国祚快选测试（原 H16 横带升级）：
+ * 十四朝（含极短的秦 15 年、五代 53 年）在「国祚快选」弹窗里均可直达，
+ * 点选后时间轴聚焦至该朝区间，点缩放胶囊「跨度年」可一键退回全域。
  */
 @OptIn(ExperimentalTestApi::class)
 class DynastyRailTest {
@@ -42,34 +43,44 @@ class DynastyRailTest {
         }
     }
 
+    private fun androidx.compose.ui.test.ComposeUiTest.openDynastyPicker() {
+        onNode(hasText("▾", substring = true)).performClick()
+        waitForIdle()
+    }
+
     @Test
     fun everyDynastyIsTappableIncludingTheOnesWithoutRoomForAGlyph() = runComposeUiTest {
         val state = AppState(repo())
         content(state)
-        // 秦只有 15 年，在竖带上是 9px、连字都放不下；横带里它和一朝一样宽
+        openDynastyPicker()
+        // 秦只有 15 年，在比例带上极窄；国祚快选弹窗里十四朝均独立成卡可直达
         listOf("战国", "秦", "汉", "三国", "晋", "南北朝", "隋", "唐", "五代", "宋", "元", "明", "清", "民国")
-            .forEach { onNodeWithContentDescription("进入$it").assertExists() }
+            .forEach {
+                onNode(hasText("$it  ", substring = true)).performScrollTo().assertExists()
+            }
     }
 
     @Test
     fun tappingShortDynastyEntersItsWindow() = runComposeUiTest {
         val state = AppState(repo())
         content(state)
-        onNodeWithContentDescription("进入秦").performClick()
+        openDynastyPicker()
+        onNode(hasText("秦  ", substring = true)).performScrollTo().performClick()
         waitForIdle()
         assertEquals(-225..-111, state.timelineRange, "点秦应把视窗设成秦那一段")
         assertNotEquals(state.repo.yearRange(), state.timelineRange)
     }
 
     @Test
-    fun tappingTheSameDynastyAgainGoesBackToFullRange() = runComposeUiTest {
+    fun tappingSpanPillAfterFocusingDynastyGoesBackToFullRange() = runComposeUiTest {
         val state = AppState(repo())
         content(state)
-        onNodeWithContentDescription("进入五代").performClick()
+        openDynastyPicker()
+        onNode(hasText("五代  ", substring = true)).performScrollTo().performClick()
         waitForIdle()
         assertEquals(955..975, state.timelineRange)
-        onNodeWithContentDescription("进入五代").performClick()
+        onNodeWithText("20年").performClick()
         waitForIdle()
-        assertEquals(state.repo.yearRange(), state.timelineRange, "再点一次同一朝回全域")
+        assertEquals(state.repo.yearRange(), state.timelineRange, "点视窗跨度胶囊应退回全域")
     }
 }

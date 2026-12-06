@@ -1,139 +1,212 @@
 package app.yuji.atlas.ui.screens
 
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
-import app.yuji.atlas.ui.components.DynastyRail
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.ui.AppState
-import app.yuji.atlas.ui.components.ChronicleData
-import app.yuji.atlas.ui.components.TimelineWindow
-import app.yuji.atlas.ui.yearLabel
 import app.yuji.atlas.ui.Sheet
+import app.yuji.atlas.ui.components.ChronicleData
+import app.yuji.atlas.ui.components.PaperIsland
+import app.yuji.atlas.ui.components.TimelineWindow
 import app.yuji.atlas.ui.theme.AtlasColors
 import kotlin.math.roundToInt
 
 /**
- * 首屏常驻的年份滑轨（2026-12-01 「交互要比网页好」）。
+ * v0.4 真实比例朝代编年尺（Proportional Chronicle Ribbon）：
  *
- * 此前这块只是一个写着「拖动时间轴 · 看疆域流转」的按钮，点开才在抽屉里调年份——
- * 也就是说「拖时间轴看疆域涨落」这件产品最核心的动作，在手机上一次都做不了。
- * 网页版底部有一条常驻色带；移动端要做的是**拇指能直接拖**的东西，并且比网页多两条：
- *
- * 1. 刻度落在「疆域真正变化的年份」（214 个快照站点），不是等距年份——
- *    拖到刻度附近会吸附，免得停在一个疆域没有变化的年份上、以为地图卡住了；
- * 2. 拖的过程中连续跟手、松手才吸附，不是每帧都往刻度上跳。
- *
- * 滑轨宽度即年份跨度，刻度用极淡的竖线表示，当前年份以朱砂进度条 + 圆点表示。
+ * 1. 滑轨本体直接按真实国祚年数切分 14 朝色带（汉 422 年、唐 289 年如长河，秦 15 年、隋 37 年如刻痕），
+ *    在移除压住比例尺的左侧竖带后，完整保留「段长 = 国祚年数」的历史尺度直觉；
+ * 2. 左上角「当前朝代 · XX年 ▾」弹出历代国祚长度条形图快选，秦/隋/五代等短朝一键直达并自动聚焦视窗；
+ * 3. 右上角「－ / 全史 / ＋」提供单手无级缩放，与双指捏合、双击放大/复位并行不冲突；
+ * 4. 视窗缩到 160 年以内自动浮出十年/五年细刻度线，保持 44dp 隐形触控热区与「年份滑轨」语义锚点。
  */
 @Composable
-fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail: Boolean = false) {
+fun MapScrubber(
+    state: AppState,
+    modifier: Modifier = Modifier,
+    showDynastyRail: Boolean = false,
+) {
     val year = state.timeline.year()
     val global = state.repo.yearRange()
     val range = state.timelineRange
     val lo = range.first
     val hi = range.last
     val span = (hi - lo).coerceAtLeast(1)
-    // 疆域变化年份（快照站点）：既是刻度，也是吸附目标
-    val stations = remember(range) { state.timeline.stations() }
+    val stations = remember(range, state.packRevision) { state.timeline.stations() }
+    val curDyn = remember(year) { ChronicleData.dynastyForYear(year) }
+    val isFull = TimelineWindow.isFull(range, global)
 
     var dragging by remember { mutableStateOf(false) }
-    // 批次A4：圆点跟手放大/回落的弹性反馈（spring 而非硬切，手指按下的「抓住了」感）
-    val thumbRadius by animateFloatAsState(
-        targetValue = if (dragging) 9f else 7f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "scrubberThumb",
-    )
-    // Canvas 的 draw 作用域不是 @Composable，颜色必须在组合作用域取好再传进去
-    val primary = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    var showDynastyDialog by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = modifier.fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MaterialTheme.shapes.medium,
+    val cursorWidth by animateFloatAsState(
+        targetValue = if (dragging) 4f else 2.5f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "scrubberCursor",
+    )
+
+    val primary = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val secondaryContainer = MaterialTheme.colorScheme.secondaryContainer
+    val goldColor = AtlasColors.Gold
+    val inkSoft = AtlasColors.InkSoft
+
+    val dynasties = ChronicleData.dynasties
+    val slots = remember(global) {
+        dynasties.indices.map { i -> TimelineWindow.slotOf(i, global) }
+    }
+
+    PaperIsland(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        elevation = 4.dp,
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            // 这里**不重复当前年份**：顶部年份卡已经是第一焦点（35sp 朱砂 + 帝王年号），
-            // 滑轨再写一遍同样的「公元前 403 年 周威烈王」= 同一屏两处冗余读点。
-            // 滑轨要给的是一把尺子的刻度感：两端 = 可拖范围。
-            // 批次H16：横屏不画书脊（365dp 高、秦只剩 1px），朝代入口改走这条横带。
-            if (showDynastyRail) {
-                DynastyRail(
-                    currentName = ChronicleData.dynastyForYear(year).name,
-                    viewRange = range,
-                    yearRange = global,
-                    onPick = { state.enterDynastySlot(it) },
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // 顶行：当前朝代国祚快选胶囊 + 视窗区间 + 单手缩放胶囊（－ / 全史 / ＋）+ 精细面板入口
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(
+                    onClick = { showDynastyDialog = true },
+                    shape = RoundedCornerShape(8.dp),
+                    color = secondaryContainer,
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "${state.text(curDyn.name)} · ${curDyn.years}${state.text("年")} ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
                 Text(
-                    text = yearLabel(lo),
+                    text = state.spanLine(lo, hi),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = yearLabel(hi),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // 精细控制（年份滑块 + 朝代 chips + 时间视窗）仍在抽屉里，这里只给一眼可见的拖拽
+
+                // 单手缩放胶囊：－ / 全史(或跨度) / ＋（扩大触控热区并补齐读屏描述）
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, onSurface.copy(alpha = 0.12f)),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .clickable { state.zoomTimelineBy(0.55f, year) }
+                                .semantics { contentDescription = state.text("缩小时间轴") }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "−",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .clickable {
+                                    if (isFull) {
+                                        val idx = dynasties.indexOf(curDyn).coerceAtLeast(0)
+                                        state.enterDynastySlot(idx)
+                                    } else {
+                                        state.resetTimelineRange()
+                                    }
+                                }
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (isFull) state.text("全史") else "${span}${state.text("年")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isFull) MaterialTheme.colorScheme.onSurfaceVariant else primary,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .clickable { state.zoomTimelineBy(1.8f, year) }
+                                .semantics { contentDescription = state.text("放大时间轴") }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "+",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = { state.openSheet(Sheet.Timeline) },
-                    modifier = Modifier.minimumInteractiveComponentSize().padding(start = 4.dp)
-                        .semantics { contentDescription = "时间轴设置" },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .semantics { contentDescription = state.text("时间轴设置") },
                 ) {
                     Text("⋮", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+
+            Spacer(Modifier.height(4.dp))
+
+            // 比例朝代编年尺本体（44dp 隐形触控热区，内含 24dp 可视比例色带 + 朝代字标 + 游标）
             val thumb = ((year - lo).toFloat() / span).coerceIn(0f, 1f)
-            Canvas(
-                // 批次H15：可触摸高度 28dp → 40dp。真机上「双指捏不动」不是手势写错，
-                // 是这条 3dp 细线的落指区域太窄，两根手指根本放不下（用户实测第 1 条）。
-                Modifier.fillMaxWidth().height(40.dp)
-                    // 读屏与采集脚本的稳定锚点：这条滑轨是年谱首屏独有的，页面判定不能靠
-                    // 「拖动时间轴」旧胶囊文案（已被本组件替换，准备脚本据此判页会全部采集失败）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
                     .semantics {
                         contentDescription = "年份滑轨"
                         stateDescription = "${state.yearText(year)} (${state.spanLine(lo, hi)})"
@@ -152,21 +225,12 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                             onDragCancel = { dragging = false },
                         )
                     }
-                    // 捏合缩放。真机实测（H15）发现两个必须同时修的问题：
-                    // ① 只有「第二根手指真的落下」才接管，单指一旦越过 touchSlop 就立刻退出，
-                    //    否则本协程一直等到全部抬起，把拖动的事件全吃掉——用户原话
-                    //    「单指拖滑轨挑年份变得不灵」；
-                    // ② 松手后**不吸附、不跳年**：捏出来是哪一段就是哪一段。H11 会吸到朝代锚点，
-                    //    用户原话「能缩放，但松手后跳的范围不对」。
-                    .pointerInput(lo, hi, global) {
+                    // 不把 lo/hi 放入 key：捏合每帧都会通过 previewWindow 修改 timelineRange，
+                    // 若以 lo/hi 为 key 会立即取消当前协程并中断双指缩放。
+                    .pointerInput(global) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             var pinched = false
-                            // 收尾必须放在 finally：手势结束时（两指先后抬起）本协程是被取消的，
-                            // 那个「最后一个 up」事件不一定送到这里，循环里的 break 永远等不到。
-                            // H13 之前这里写在循环之后，于是松手既不吸附也不跳锚点——
-                            // 真机上表现为「捏完窗口停在一个零碎区间，书脊不拉伸、年份不动」，
-                            // 而 adb 注入不了双指，所以 H11 的自由手测根本没碰到它。
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -181,10 +245,13 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                                         if (zoom != 1f && size.width > 0) {
                                             pinched = true
                                             val view = state.timelineRange
-                                            val focus = yearAt(centroid.x, size.width.toFloat(), view.first, (view.last - view.first).coerceAtLeast(1))
+                                            val focus = yearAt(
+                                                centroid.x,
+                                                size.width.toFloat(),
+                                                view.first,
+                                                (view.last - view.first).coerceAtLeast(1),
+                                            )
                                             val next = TimelineWindow.zoom(view.first, view.last, focus, zoom, global)
-                                            // 捏合中只改窗口不 seek：seek 会触发地图重投影，
-                                            // 边捏边重绘在 30 万要素量级上必然掉帧。
                                             state.previewWindow(next.first, next.last)
                                             event.changes.forEach { it.consume() }
                                         }
@@ -193,8 +260,6 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                                 }
                             } finally {
                                 if (pinched) {
-                                    // 只做最小跨度钳制（setTimelineRange 内部会把当前年带进窗内），
-                                    // 不再吸附到朝代锚点：手指捏到哪，窗口就是哪。
                                     val view = state.timelineRange
                                     state.setTimelineRange(view.first, view.last)
                                 }
@@ -208,8 +273,13 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                                 if (v.last - v.first <= TimelineWindow.MIN_SPAN * 2) {
                                     state.resetTimelineRange()
                                 } else {
-                                    val focus = yearAt(off.x, size.width.toFloat(), v.first, (v.last - v.first).coerceAtLeast(1))
-                                    val next = TimelineWindow.zoom(v.first, v.last, focus, 2f, global)
+                                    val focus = yearAt(
+                                        off.x,
+                                        size.width.toFloat(),
+                                        v.first,
+                                        (v.last - v.first).coerceAtLeast(1),
+                                    )
+                                    val next = TimelineWindow.zoom(v.first, v.last, focus, 2.2f, global)
                                     state.zoomToWindow(next, focus)
                                 }
                             },
@@ -219,79 +289,202 @@ fun MapScrubber(state: AppState, modifier: Modifier = Modifier, showDynastyRail:
                             },
                         )
                     },
+                contentAlignment = Alignment.Center,
             ) {
-                val trackH = 3.dp.toPx()
-                val cy = size.height / 2f
-                // 底轨
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(size.width, trackH),
-                    cornerRadius = CornerRadius(trackH / 2f),
-                )
-                // 刻度：窗口还宽时用疆域真正的变化年（214 个快照站点）；
-                // 缩到 80 年以内，站点已经稀到没有刻度感，改用十年网格——
-                // 这是「缩进秦朝以后还能一眼数出年份」的关键，否则 114 年窗里可能一根线都没有。
-                if (span <= 80) {
-                    val step = if (span <= 30) 5 else 10
-                    var yv = lo - (((lo % step) + step) % step)
-                    while (yv <= hi) {
-                        if (yv in lo..hi) {
-                            val x = ((yv - lo).toFloat() / span) * size.width
-                            val major = yv % 50 == 0
+                // 底层比例色带 + 细刻度 + 朱砂游标
+                Canvas(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(7.dp))) {
+                    val h = size.height
+                    val w = size.width
+                    drawRoundRect(
+                        color = surfaceVariant.copy(alpha = 0.65f),
+                        size = size,
+                        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
+                    )
+
+                    // 按真实年份区间绘制每一朝比例段
+                    dynasties.forEachIndexed { idx, d ->
+                        val slot = slots[idx]
+                        val s = slot.first.coerceAtLeast(lo)
+                        val e = slot.last.coerceAtMost(hi)
+                        if (e <= s) return@forEachIndexed
+                        val x0 = ((s - lo).toFloat() / span) * w
+                        val x1 = ((e - lo).toFloat() / span) * w
+                        val segW = (x1 - x0).coerceAtLeast(1.5f)
+                        val isActive = d.name == curDyn.name
+                        val isShort = d.years <= 60
+                        val fill = when {
+                            isActive -> primary.copy(alpha = 0.20f)
+                            isShort -> goldColor.copy(alpha = 0.26f)
+                            idx % 2 == 1 -> inkSoft.copy(alpha = 0.11f)
+                            else -> Color.Transparent
+                        }
+                        if (fill != Color.Transparent) {
+                            drawRect(color = fill, topLeft = Offset(x0, 0f), size = Size(segW, h))
+                        }
+                        if (isActive) {
+                            drawRect(color = primary, topLeft = Offset(x0, 0f), size = Size(segW, 2.dp.toPx()))
+                        }
+                        if (x0 > 1f) {
                             drawLine(
-                                color = AtlasColors.InkSoft.copy(alpha = if (major) 0.34f else 0.18f),
-                                start = Offset(x, cy - (if (major) 7.dp.toPx() else 4.dp.toPx())),
-                                end = Offset(x, cy + (if (major) 7.dp.toPx() else 4.dp.toPx())),
-                                strokeWidth = 1f,
+                                color = surfaceColor.copy(alpha = 0.9f),
+                                start = Offset(x0, 0f),
+                                end = Offset(x0, h),
+                                strokeWidth = 1.dp.toPx(),
                             )
                         }
-                        yv += step
                     }
-                } else {
-                    // 批次H16：再往下细一档。
-                    // 214 个站点在全域（2351 年 / 约 900px）上平均 11px 一根，画出来是一片
-                    // 「条码」——看着像噪点，读不出任何结构（真机截图 /tmp/v3-scrub.png）。
-                    // 400 年以上只画**朝代界**（14 根，窗口再宽也不会变密），
-                    // 80–400 年才把站点铺回去（此时最多 50 根上下，间距够读）。
-                    if (span > 400) {
-                        for (dd in ChronicleData.dynasties) {
-                            if (dd.year !in lo..hi) continue
-                            val x = ((dd.year - lo).toFloat() / span) * size.width
-                            drawLine(
-                                color = AtlasColors.InkSoft.copy(alpha = 0.30f),
-                                start = Offset(x, cy - 8.dp.toPx()),
-                                end = Offset(x, cy + 8.dp.toPx()),
-                                strokeWidth = 1f,
-                            )
+
+                    // 缩到 160 年以内浮出十年/五年细刻度
+                    if (span <= 160) {
+                        val step = if (span <= 50) 5 else 10
+                        var yv = lo - (((lo % step) + step) % step)
+                        while (yv <= hi) {
+                            if (yv in (lo + 1) until hi) {
+                                val x = ((yv - lo).toFloat() / span) * w
+                                val major = yv % 50 == 0
+                                val tickH = if (major) 8.dp.toPx() else 4.5.dp.toPx()
+                                drawLine(
+                                    color = inkSoft.copy(alpha = if (major) 0.55f else 0.28f),
+                                    start = Offset(x, h - tickH),
+                                    end = Offset(x, h),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
+                            yv += step
                         }
-                    } else {
-                        for (st in stations) {
-                            val f = ((st - lo).toFloat() / span).coerceIn(0f, 1f)
-                            val x = f * size.width
-                            drawLine(
-                                color = AtlasColors.InkSoft.copy(alpha = 0.20f),
-                                start = Offset(x, cy - 6.dp.toPx()),
-                                end = Offset(x, cy + 6.dp.toPx()),
-                                strokeWidth = 1f,
-                            )
+                    }
+
+                    // 朱砂游标竖线
+                    val tx = (thumb * w).coerceIn(2f, (w - 2f).coerceAtLeast(2f))
+                    val cw = cursorWidth.dp.toPx()
+                    drawLine(
+                        color = surfaceColor,
+                        start = Offset(tx, 0f),
+                        end = Offset(tx, h),
+                        strokeWidth = cw + 2.dp.toPx(),
+                    )
+                    drawLine(
+                        color = primary,
+                        start = Offset(tx, 0f),
+                        end = Offset(tx, h),
+                        strokeWidth = cw,
+                    )
+                }
+
+                // 在足够宽的朝代段内叠印朝代名（自动避让窄段）
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dynasties.forEachIndexed { idx, d ->
+                        val slot = slots[idx]
+                        val s = slot.first.coerceAtLeast(lo)
+                        val e = slot.last.coerceAtMost(hi)
+                        if (e <= s) return@forEachIndexed
+                        val weight = ((e - s).toFloat() / span).coerceAtLeast(0.001f)
+                        val isActive = d.name == curDyn.name
+                        Box(
+                            modifier = Modifier.weight(weight).fillMaxHeight(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val showThreshold = if (showDynastyRail) 0.045f else 0.075f
+                            if (weight >= showThreshold) {
+                                val label = if (weight >= 0.14f) d.name else d.name.take(1)
+                                Text(
+                                    text = state.text(label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isActive) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
-                // 已走过的一段：朱砂
-                val tx = thumb * size.width
-                drawRoundRect(
-                    color = primary,
-                    topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(tx.coerceAtLeast(trackH / 2f), trackH),
-                    cornerRadius = CornerRadius(trackH / 2f),
-                )
-                // 圆点：拖动时放大，给「抓住了」的反馈（弹性过渡）
-                val r = thumbRadius.dp.toPx()
-                drawCircle(color = Color.White, radius = r + 2f, center = Offset(tx, cy))
-                drawCircle(color = primary, radius = r, center = Offset(tx, cy))
             }
         }
+    }
+
+    // 历代国祚长度对照快选弹窗（解决秦 15 年、隋 37 年等短朝一键直达与聚焦）
+    if (showDynastyDialog) {
+        val maxYears = remember { dynasties.maxOf { it.years }.coerceAtLeast(1) }
+        AlertDialog(
+            onDismissRequest = { showDynastyDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Text(
+                    state.text("历代国祚长度 · 快选"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = primary,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        state.text("条长代表真实持续年数；点选任意朝代可直达并聚焦放大时间轴"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    dynasties.forEachIndexed { idx, d ->
+                        val isCurrent = d.name == curDyn.name
+                        val barFraction = (d.years.toFloat() / maxYears).coerceIn(0.04f, 1f)
+                        Surface(
+                            onClick = {
+                                showDynastyDialog = false
+                                val slot = slots[idx]
+                                state.zoomToWindow(slot, d.year.coerceIn(slot))
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isCurrent) secondaryContainer else MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isCurrent) primary.copy(alpha = 0.4f) else onSurface.copy(alpha = 0.08f),
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${state.text(d.name)}  ${d.span}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isCurrent) primary else onSurface,
+                                    )
+                                    Text(
+                                        text = "${d.years}${state.text("年")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (d.years <= 60 || isCurrent) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(barFraction)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(if (isCurrent) primary else inkSoft.copy(alpha = 0.55f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDynastyDialog = false }) {
+                    Text(state.text("关闭"))
+                }
+            },
+        )
     }
 }
 
@@ -302,10 +495,7 @@ private fun yearAt(x: Float, width: Float, lo: Int, span: Int): Int {
     return lo + (f * span).roundToInt()
 }
 
-/**
- * 松手吸附：只在「离某个疆域变化年足够近」时吸过去（阈值 2.5% 跨度）。
- * 全时段强制吸附会让拖拽发黏、跨朝代时手指一动就跳几百年，所以阈值必须小。
- */
+/** 松手吸附：只在离某个疆域变化年足够近时吸过去（阈值 2.5% 跨度）。 */
 private fun snapToNearestStation(state: AppState, stations: List<Int>, lo: Int, span: Int) {
     if (stations.isEmpty()) return
     val y = state.timeline.year()
@@ -313,4 +503,3 @@ private fun snapToNearestStation(state: AppState, stations: List<Int>, lo: Int, 
     val nearest = stations.minByOrNull { kotlin.math.abs(it - y) } ?: return
     if (kotlin.math.abs(nearest - y) <= tol) state.timeline.seek(nearest)
 }
-

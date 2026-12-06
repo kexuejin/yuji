@@ -121,6 +121,27 @@ fun ExploreWorkbenchPane(state: AppState) {
 
 @Composable
 private fun StoryWorkbenchTab(state: AppState, year: Int) {
+    StoryArcContent(
+        state = state,
+        year = year,
+        contentPadding = 12.dp,
+        onOpenGuide = { state.openExploreTab(AppState.ExploreTab.Guide) },
+    )
+}
+
+@Composable
+private fun RelationsWorkbenchTab(state: AppState) {
+    RelationsContent(state = state, year = state.timeline.year(), contentPadding = 12.dp)
+}
+
+/** 手机探索页与平板工作台共用的「兴衰脉络」内容体，避免双份实现与功能漂移。 */
+@Composable
+internal fun StoryArcContent(
+    state: AppState,
+    year: Int,
+    contentPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    onOpenGuide: (dynastyKey: String) -> Unit,
+) {
     val rev = NarrativeIndex.revision
     val snap = remember(year) { state.repo.snapshotCovering(year) }
     val caption = snap?.caption.orEmpty()
@@ -129,7 +150,7 @@ private fun StoryWorkbenchTab(state: AppState, year: Int) {
     val resources = remember(dynastyKey, rev) { NarrativeIndex.resourcesFor(dynastyKey = dynastyKey) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -145,22 +166,26 @@ private fun StoryWorkbenchTab(state: AppState, year: Int) {
             MediaResourcesCard(state = state, resources = resources)
         }
         OutlinedButton(
-            onClick = { state.openExploreTab(AppState.ExploreTab.Guide) },
-            modifier = Modifier.fillMaxWidth(),
+            onClick = { onOpenGuide(dynastyKey) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(state.text("在 AI 导游里深挖这一年 →"))
         }
     }
 }
 
+/** 手机探索页与平板工作台共用的「人物关系」内容体（均支持扩展包主题预设）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RelationsWorkbenchTab(state: AppState) {
+internal fun RelationsContent(
+    state: AppState,
+    year: Int,
+    contentPadding: androidx.compose.ui.unit.Dp = 16.dp,
+) {
     val rev = NarrativeIndex.revision
     val selectedPerson = (state.selection as? Selection.Person)?.key
-    val curYear = state.timeline.year()
-    val snap = remember(curYear) { state.repo.snapshotCovering(curYear) }
-    val curDynastyKey = remember(snap?.caption, curYear) { inferDynastyKey(snap?.caption.orEmpty(), curYear) }
+    val snap = remember(year) { state.repo.snapshotCovering(year) }
+    val curDynastyKey = remember(snap?.caption, year) { inferDynastyKey(snap?.caption.orEmpty(), year) }
     var activeFocus by remember(selectedPerson) {
         mutableStateOf<GraphFocus>(GraphFocus.Person(selectedPerson ?: "weiqing"))
     }
@@ -171,7 +196,7 @@ private fun RelationsWorkbenchTab(state: AppState) {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         FlowRow(
@@ -184,7 +209,7 @@ private fun RelationsWorkbenchTab(state: AppState) {
                 Triple("libai", GraphFocus.Person("libai"), state.text("盛唐 · 李白")),
                 Triple("liubei", GraphFocus.Person("liubei"), state.text("三国 · 刘备")),
                 Triple("place:changan", GraphFocus.Place("长安"), "${state.text("城池")} · 长安"),
-                Triple("era:now", GraphFocus.Era(curDynastyKey, curYear), state.text("当前时代")),
+                Triple("era:now", GraphFocus.Era(curDynastyKey, year), state.text("当前时代")),
             )
             val themePresets = loadedThemes.mapNotNull { t ->
                 val focus = when {
@@ -227,7 +252,7 @@ private fun RelationsWorkbenchTab(state: AppState) {
     }
 }
 
-private fun inferDynastyKey(caption: String, year: Int): String = when {
+internal fun inferDynastyKey(caption: String, year: Int): String = when {
     caption.contains("秦") || year in -221..-206 -> "qin"
     caption.contains("西汉") || year in -202..8 -> "xihan"
     caption.contains("唐") || year in 618..907 -> "tang"

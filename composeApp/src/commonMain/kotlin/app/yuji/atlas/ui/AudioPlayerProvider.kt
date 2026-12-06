@@ -7,7 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import app.yuji.atlas.core.media.AudioStore
 import app.yuji.atlas.model.GuqinTrack
+import io.github.kdroidfilter.composemediaplayer.audio.AudioPlayerState
 import io.github.kdroidfilter.composemediaplayer.audio.ComposeAudioPlayerLiveState
 import io.github.kdroidfilter.composemediaplayer.audio.rememberAudioPlayerLiveState
 
@@ -22,11 +24,31 @@ class AudioState(initialLive: ComposeAudioPlayerLiveState) {
     // UX H5：可观察状态，切页签写入 current 后所有读取处自动重组
     var current: GuqinTrack? by mutableStateOf(null)
     var error: String? by mutableStateOf(null)
+    var downloading: String? by mutableStateOf(null)
     // 库的 rememberAudioPlayerLiveState() 每次重组返回全新对象（不稳定 key），
     // 不能放进 remember 的 key：否则 AudioState 被重建、current/error 归零。
     // 这里是可变普通引用（不是 MutableState，避免组合期写状态触发额外重组）；
     // 播放状态本身由库内部的 MutableState 驱动，它们变化时 ProvideAudioState 会重组并刷新这里。
     var live: ComposeAudioPlayerLiveState = initialLive
+
+    val isPlaying: Boolean get() = live.state == AudioPlayerState.PLAYING
+    val isBuffering: Boolean get() = live.state == AudioPlayerState.BUFFERING
+
+    /** 统一按需下载 + 播放链路，供完整古琴页、平板曲目栏与全局悬浮微播条共用。 */
+    suspend fun playTrack(track: GuqinTrack) {
+        current = track
+        error = null
+        val name = AudioStore.fileName(track.mp3)
+        downloading = name
+        val result = runCatching { AudioStore.ensure(name, track.ogg) }
+        downloading = null
+        result.onSuccess { uri ->
+            runCatching { live.player.play(uri) }
+                .onFailure { error = "播放失败：${it.message ?: "未知错误"}" }
+        }.onFailure {
+            error = "音频不可用：${it.message ?: "未知错误"}"
+        }
+    }
 }
 
 val LocalAudioState = compositionLocalOf<AudioState> {

@@ -2,6 +2,13 @@ package app.yuji.atlas.ui.screens
 
 import app.yuji.atlas.ui.text.tr
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,7 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Search
+import kotlinx.coroutines.launch
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.AtlasScreen
 import app.yuji.atlas.ui.Selection
@@ -35,13 +48,15 @@ import app.yuji.atlas.ui.theme.AtlasColors
 fun ListPane(state: AppState) {
     Column(Modifier.fillMaxSize()) {
         Text(
-            when (state.screen) {
-                AtlasScreen.Chronicle -> "年谱 · 地标"
-                AtlasScreen.Persons -> "人物"
-                AtlasScreen.Quiz -> "寻址"
-                AtlasScreen.Audio -> "古琴曲目"
-                AtlasScreen.Settings -> "设置"
-            },
+            state.text(
+                when (state.screen) {
+                    AtlasScreen.Chronicle -> "舆图 · 地标"
+                    AtlasScreen.Persons -> "探索"
+                    AtlasScreen.Quiz -> "寻址"
+                    AtlasScreen.Audio -> "古琴曲目"
+                    AtlasScreen.Settings -> "典藏"
+                },
+            ),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(16.dp),
@@ -58,7 +73,10 @@ fun ListPane(state: AppState) {
 
 /** 平板 Expanded 布局的右详情面板：观察 state.selection 渲染对应详情。 */
 @Composable
-fun DetailPane(state: AppState) {
+fun DetailPane(
+    state: AppState,
+    explorePaneWidth: androidx.compose.ui.unit.Dp = app.yuji.atlas.ui.adaptive.AdaptiveSpec.ExplorePaneWidth,
+) {
     // 事件行迹整栏上下分：地图在上、详情在下。
     // 不能再塞 400dp 浮层卡——右栏总宽约 527dp，卡片吃掉 400dp 后地图只剩一条 127dp 的竖缝，
     // 双色行军线全挤在缝里（iPad 真机截图实证）。
@@ -74,9 +92,9 @@ fun DetailPane(state: AppState) {
             onBackToMap = { state.screen = AtlasScreen.Chronicle; state.select(Selection.None) })
         return
     }
-    // 年谱页：右栏主体始终是地图，选中地标以浮层叠加（设计第 3 节）
+    // 舆图页：右栏主体始终是地图，选中地标以浮层叠加
     if (state.screen == AtlasScreen.Chronicle) {
-        MapDetailWithOverlay(state)
+        MapDetailWithOverlay(state, explorePaneWidth = explorePaneWidth)
         return
     }
     // 寻址页右栏始终是盲猜地图（题目/进度/计分在左栏）
@@ -155,7 +173,10 @@ private fun EventStoryPane(state: AppState, key: String) {
 
 /** 舆图页右栏：全幅地图 + 选中地标详情浮层。 */
 @Composable
-private fun MapDetailWithOverlay(state: AppState) {
+private fun MapDetailWithOverlay(
+    state: AppState,
+    explorePaneWidth: androidx.compose.ui.unit.Dp,
+) {
     val year = state.timeline.year()
     val loaded = remember { mutableStateOf<app.yuji.atlas.model.Snapshot?>(null) }
     // 交互 M4（平板侧漏配）：手机端早就改成「失败给原因 + 重试」，平板还是一次性 getOrNull()——
@@ -193,6 +214,8 @@ private fun MapDetailWithOverlay(state: AppState) {
     // （连「看版图」这一列都切掉）。浮层宽度必须按**当前栏宽**封顶，不能写死。
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val paneMaxWidth = maxWidth
+        // v0.4 动态按 AdaptiveSpec 宽度避让浮动工作台（不再写死 372dp）
+        val rightReserve = if (!state.bareMap && state.explorePaneOpen) explorePaneWidth + 24.dp else 16.dp
         app.yuji.atlas.map.AtlasMapView(
             snapshot = snapshot,
             ghost = null,
@@ -208,6 +231,8 @@ private fun MapDetailWithOverlay(state: AppState) {
             journeyTracks = if (state.selection is Selection.MultiJourney) state.multiJourney.tracks() else emptyList(),
             journeySteps = if (state.selection is Selection.MultiJourney) state.multiJourney.steps() else emptyList(),
             activeJourneyStep = if (state.selection is Selection.MultiJourney) state.multiJourney.index() else -1,
+            controlsBottom = if (state.bareMap) 16.dp else 152.dp,
+            controlsEnd = rightReserve,
             year = year,
             layers = state.mapLayers,
             hydro = state.hydro,
@@ -216,87 +241,183 @@ private fun MapDetailWithOverlay(state: AppState) {
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 书衣年谱批次4：平板疆域左缘同样贯穿编年带，点段跳年/拖动 scrub 与手机同一只手。
-        // 展开态显示朝代全名（compact=false），签名物件在宽屏上也成立。
-        app.yuji.atlas.ui.components.ChronicleBand(
-            timeline = state.timeline,
-            yearRange = state.repo.yearRange(),
-            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(vertical = 8.dp)
-                .onGloballyPositioned { chromeRects["band"] = it.boundsInRoot() },
-            compact = false,
-            width = 44.dp,
-            // 批次H11：竖带跟着时间视窗缩放
-            viewRange = state.timelineRange,
-                onDynastyPick = { state.enterDynastySlot(it) },
-        )
+        var showLayerPanel by remember { mutableStateOf(false) }
+        var showSearchPanel by remember { mutableStateOf(false) }
 
-        // 交互 S5：平板/横屏右栏补时间轴——核心「拖年份看疆域」功能在宽屏上补齐
-        // 批次4：年份滑块收窄到时间视窗内（视窗由手机抽屉的双手柄设置，跨页保留）
-        val viewRange = state.timelineRange
-        val globalRange = state.repo.yearRange()
-        Card(
-            Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(0.72f)
-                .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+        if (state.bareMap) {
+            Surface(
+                onClick = { state.toggleBareMap() },
+                modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Text(
+                    state.text("退出净图"),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        // v0.4 平板顶部紧凑时空浮岛（年份/年号/大势 + 图层开关 + 搜索，右侧浮动工作台展开时自动避让）
+        val era = state.timeline.currentEra()
+        if (!state.bareMap) Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = 14.dp, end = rightReserve)
+                .widthIn(max = 540.dp)
+                .onGloballyPositioned { chromeRects["yearCard"] = it.boundsInRoot() },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = yearLabel(year),
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    // 视窗区间只在**缩小后**才写：全域时它与左边那个年份重复
-                    // （「公元前 403 年　公元前 403 年 – 公元 1948 年」），而恰恰是全域时
-                    // 最没有歧义——右栏只有一条滑轨，两端就是全域两端。
-                    if (!TimelineWindow.isFull(viewRange, globalRange)) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = yearSpanLabel(viewRange.first, viewRange.last),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    // 批次H11：平板没有滑轨可捏，缩放只能靠这个菜单
-                    var tabletMenu by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { tabletMenu = true }) {
+            app.yuji.atlas.ui.components.PaperIsland(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { state.openExploreTab(AppState.ExploreTab.Story) },
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = if (TimelineWindow.isFull(viewRange, globalRange)) "朝代" else "带回全域",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = state.yearText(year),
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
                             )
-                        }
-                        DropdownMenu(expanded = tabletMenu, onDismissRequest = { tabletMenu = false }) {
-                            for (e in TimelineWindow.entries(globalRange)) {
-                                DropdownMenuItem(
-                                    text = { Text(e.name) },
-                                    onClick = { tabletMenu = false; state.zoomToWindow(e.range, e.anchor) },
+                            if (era != null && (era.emperorZh.isNotBlank() || era.era.isNotBlank())) {
+                                val sub = when {
+                                    era.emperorZh.isBlank() -> state.text(era.era)
+                                    era.era.isBlank() || era.era == era.emperorZh -> state.text(era.emperorZh)
+                                    else -> "${state.text(era.emperorZh)} · ${state.text(era.era)}"
+                                }
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
+                        snapshot?.caption?.let {
+                            Text(
+                                text = state.text(it),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-                Slider(
-                    value = year.toFloat().coerceIn(viewRange.first.toFloat(), viewRange.last.toFloat()),
-                    onValueChange = { state.timeline.seek(it.toInt().coerceIn(viewRange)) },
-                    valueRange = viewRange.first.toFloat()..viewRange.last.toFloat(),
-                )
-                // 横向滚动条，与手机「年份快选」同一只手：站点有几十个（快照起始年 + 大事年），
-                // 试过 FlowRow 自动换行——卡片会被撑到半屏高，地图被压没，已回退。
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.timeline.stations().filter { it in viewRange }.forEach { stationYear ->
-                        // UX L1：与手机「年份快选」同口径——显示「朝代 年份」，不再是裸数字（-403/-330 看不出是哪朝）
-                        val snap = state.repo.snapshots().firstOrNull { it.fromYear == stationYear }
-                        val dynasty = snap?.caption?.substringBefore("（")?.substringBefore("·")?.trim().orEmpty()
-                        val chipLabel = if (dynasty.isNotBlank() && dynasty.length <= 8) "$dynasty $stationYear" else stationYear.toString()
-                        FilterChip(
-                            selected = kotlin.math.abs(stationYear - year) < 5,
-                            onClick = { state.timeline.seek(stationYear) },
-                            label = { Text(chipLabel) },
-                        )
+
+                    VerticalDivider(modifier = Modifier.height(26.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            showLayerPanel = !showLayerPanel
+                            if (showLayerPanel) showSearchPanel = false
+                        },
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (showLayerPanel) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            contentColor = if (showLayerPanel) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(Lucide.Layers, contentDescription = state.text("图层"), modifier = Modifier.size(17.dp))
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            showSearchPanel = !showSearchPanel
+                            if (showSearchPanel) showLayerPanel = false
+                        },
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (showSearchPanel) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            contentColor = if (showSearchPanel) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(Lucide.Search, contentDescription = state.text("搜索"), modifier = Modifier.size(17.dp))
                     }
                 }
             }
+
+            AnimatedVisibility(
+                visible = showLayerPanel,
+                enter = expandVertically(tween(160)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(120)) + fadeOut(tween(120)),
+            ) {
+                val L = state.mapLayers
+                fun toggle(which: String) {
+                    state.mapLayers = when (which) {
+                        "relief" -> L.copy(relief = !L.relief)
+                        "ghost" -> L.copy(ghost = !L.ghost)
+                        "hydro" -> L.copy(hydro = !L.hydro)
+                        "corridors" -> L.copy(corridors = !L.corridors)
+                        "labels" -> L.copy(labels = !L.labels)
+                        "territory" -> L.copy(territory = !L.territory)
+                        "markers" -> L.copy(markers = !L.markers)
+                        "regions" -> L.copy(regions = !L.regions)
+                        else -> L
+                    }
+                }
+                app.yuji.atlas.ui.components.PaperIsland(shape = RoundedCornerShape(16.dp), elevation = 6.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(selected = L.relief, onClick = { toggle("relief") }, label = { Text(state.text("地形")) })
+                        FilterChip(selected = L.hydro, onClick = { toggle("hydro") }, label = { Text(state.text("水系")) })
+                        FilterChip(selected = L.corridors, onClick = { toggle("corridors") }, label = { Text(state.text("廊道")) })
+                        FilterChip(selected = L.ghost, onClick = { toggle("ghost") }, label = { Text(state.text("残影")) })
+                        FilterChip(selected = L.labels, onClick = { toggle("labels") }, label = { Text(state.text("地名")) })
+                        FilterChip(selected = L.regions, onClick = { toggle("regions") }, label = { Text(state.text("政区")) })
+                        FilterChip(selected = L.territory, onClick = { toggle("territory") }, label = { Text(state.text("疆域")) })
+                        FilterChip(selected = L.markers, onClick = { toggle("markers") }, label = { Text(state.text("地标")) })
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showSearchPanel,
+                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(140)),
+            ) {
+                SearchPanel(state)
+            }
+        }
+
+        // v0.4 平板底部时空底座：同期世界史胶囊 + 真实比例朝代编年尺（与手机共用同一套缩放与国祚快选）
+        if (!state.bareMap) Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = rightReserve, bottom = 8.dp)
+                .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            app.yuji.atlas.ui.components.WorldSyncCapsule(
+                state = state,
+                year = year,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            )
+            MapScrubber(
+                state = state,
+                showDynastyRail = true,
+            )
         }
 
         // 交互 M4：加载失败不再白纸——给原因 + 重试。不放「换一年」按钮，平板年份滑杆就在下方。
@@ -328,11 +449,14 @@ private fun MapDetailWithOverlay(state: AppState) {
             sel is Selection.Person || sel is Selection.City -> 340.dp
             else -> 280.dp
         }.coerceAtMost((paneMaxWidth - 24.dp).coerceAtLeast(160.dp))
-        if (activeAiSheet != null || sel != Selection.None) {
-            Card(
-                Modifier.align(Alignment.TopEnd).width(panelWidth).padding(12.dp)
+        if (!state.bareMap && (activeAiSheet != null || sel != Selection.None)) {
+            app.yuji.atlas.ui.components.PaperIsland(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = rightReserve)
+                    .width(panelWidth)
                     .onGloballyPositioned { chromeRects["detail"] = it.boundsInRoot() },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                elevation = 6.dp,
             ) {
                 Box(Modifier.padding(12.dp)) {
                     if (activeAiSheet != null) {
@@ -534,17 +658,14 @@ private fun QuizListPane(state: AppState) {
 private fun AudioListPane(state: AppState) {
     val tracks = state.repo.guqin()
     val audio = app.yuji.atlas.ui.LocalAudioState.current
+    val scope = rememberCoroutineScope()
     LazyColumn {
         items(tracks, key = { it.mp3 }) { t ->
             SelectableRow(
-                text = if (audio.current?.mp3 == t.mp3) "♪ ${t.zh}（正在播放）" else "♪ ${t.zh}",
+                text = if (audio.current?.mp3 == t.mp3 && audio.isPlaying) "♪ ${t.zh}（正在播放）" else "♪ ${t.zh}",
                 onClick = {
                     state.select(Selection.Track(t.mp3))
-                    audio.current = t
-                    audio.error = null
-                    // 播放失败要有明确原因（不静默吞异常）
-                    runCatching { audio.live.player.play(audioUriOf(t)) }
-                        .onFailure { audio.error = "播放失败：${it.message ?: "未知错误"}" }
+                    scope.launch { audio.playTrack(t) }
                 },
             )
         }
@@ -665,8 +786,4 @@ private fun SelectableRow(text: String, onClick: () -> Unit, selected: Boolean =
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 }
 
-/** 音频 URI 构造（与 AudioScreen 内部一致）。 */
-internal fun audioUriOf(track: app.yuji.atlas.model.GuqinTrack): String {
-    val name = track.mp3.substringAfterLast("/")
-    return app.yuji.atlas.generated.resources.Res.getUri("files/atlas/audio/$name")
-}
+

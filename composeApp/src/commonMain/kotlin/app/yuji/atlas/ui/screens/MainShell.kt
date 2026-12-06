@@ -18,13 +18,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.composables.icons.lucide.*
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.AtlasScreen
 import app.yuji.atlas.ui.Selection
 import app.yuji.atlas.ui.Sheet
 import app.yuji.atlas.ui.adaptive.AdaptiveSpec
+import app.yuji.atlas.ui.components.GuqinMiniBar
 import app.yuji.atlas.ui.components.JacketSheetScaffold
+import app.yuji.atlas.ui.components.PaperIsland
 
 /**
  * 主框架：按窗口尺寸分两种布局。
@@ -89,6 +92,25 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // 并看图版页独占整屏：底下的整屏舆图既看不见，还会被并看轨道取景改掉主地图视野
                 if (state.sheet !is Sheet.MultiJourney) ScreenContent(state)
+                // v0.4 全局古琴悬浮微播条：贴底安全区悬浮，避免压住搜索展开态或二级页 Tab
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = state.guqinBarVisible && !state.bareMap,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = 12.dp,
+                            end = if (state.screen == AtlasScreen.Chronicle) 68.dp else 12.dp,
+                            bottom = when {
+                                state.screen != AtlasScreen.Chronicle -> 10.dp
+                                shortHeight -> 118.dp
+                                else -> 192.dp
+                            },
+                        ),
+                ) {
+                    GuqinMiniBar(state = state, onDismiss = { state.toggleGuqinBar(false) })
+                }
                 if (state.sheet != Sheet.None) {
                     ModalBottomSheet(
                         onDismissRequest = { state.closeSheet() },
@@ -120,23 +142,35 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
     }
 }
 
-/** 平板/折叠布局：NavigationRail + 左列表（与右探索栏互斥）+ 中央主地图/详情 + 右探索工作台。 */
+/** 平板/折叠布局（v0.4 沉浸工作台）：极简左轨 + 左列表（与右工作台互斥）+ 全屏主视图 + 右侧浮动宣纸工作台。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedShell(state: AppState, size: androidx.compose.material3.windowsizeclass.WindowSizeClass) {
+    val isBare = state.bareMap && state.screen == AtlasScreen.Chronicle
     Row(Modifier.fillMaxSize()) {
-        // 左：导航轨道
-        NavigationRail {
+        if (!isBare) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
             navItems().forEach { item ->
                 NavigationRailItem(
                     selected = state.screen == item.screen,
                     onClick = { navigateTo(state, item.screen) },
-                    // 视觉精修：印章式矢量图标（与手机导航一致）
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                     icon = { androidx.compose.material3.Icon(item.icon, contentDescription = null) },
                     label = { Text(state.text(item.label)) },
                 )
             }
             Spacer(Modifier.weight(1f))
+            NavigationRailItem(
+                selected = state.guqinBarVisible,
+                onClick = { state.toggleGuqinBar() },
+                icon = { androidx.compose.material3.Icon(Lucide.Music2, contentDescription = null) },
+                label = { Text(state.text("古琴")) },
+            )
             NavigationRailItem(
                 selected = !state.listPaneCollapsed,
                 onClick = { state.toggleListPane() },
@@ -147,12 +181,17 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                 selected = state.explorePaneOpen,
                 onClick = { state.toggleExplorePane() },
                 icon = { androidx.compose.material3.Icon(Lucide.Sparkles, contentDescription = null) },
-                label = { Text(state.text("探索")) },
+                label = { Text(state.text("工作台")) },
+            )
+            NavigationRailItem(
+                selected = state.bareMap,
+                onClick = { state.toggleBareMap() },
+                icon = { androidx.compose.material3.Icon(Lucide.Maximize2, contentDescription = null) },
+                label = { Text(state.text("净图")) },
             )
         }
-        // 中：左列表（与右探索栏互斥；折叠时开关收进 NavigationRail，地图收回全部宽度）+ 主视图 + 右探索工作台
         Row(Modifier.fillMaxSize()) {
-            if (!state.listPaneCollapsed) {
+            if (!isBare && !state.listPaneCollapsed) {
                 Box(Modifier.width(AdaptiveSpec.listPaneWidth(size)).fillMaxHeight()) {
                     ListPane(state)
                     TextButton(
@@ -164,15 +203,38 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                VerticalDivider()
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
+            // 全屏沉浸主画布 + 浮动宣纸工作台与古琴微播条
+            val exploreWidth = AdaptiveSpec.explorePaneWidth(size)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                DetailPane(state)
-            }
-            if (state.explorePaneOpen) {
-                VerticalDivider()
-                Box(Modifier.width(AdaptiveSpec.explorePaneWidth(size)).fillMaxHeight()) {
-                    ExploreWorkbenchPane(state)
+                DetailPane(state, explorePaneWidth = exploreWidth)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = state.guqinBarVisible && !isBare,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = 16.dp,
+                            top = if (state.screen == AtlasScreen.Chronicle) 92.dp else 16.dp,
+                        )
+                        .widthIn(max = 310.dp),
+                ) {
+                    GuqinMiniBar(state = state, onDismiss = { state.toggleGuqinBar(false) })
+                }
+                if (!isBare && state.explorePaneOpen) {
+                    PaperIsland(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(exploreWidth)
+                            .fillMaxHeight()
+                            .padding(12.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 8.dp,
+                    ) {
+                        ExploreWorkbenchPane(state)
+                    }
                 }
             }
         }
@@ -191,12 +253,12 @@ private fun navigateTo(state: AppState, screen: AtlasScreen) {
 /** 单一数据源：所有页签共用这份导航项定义（label + 印章式图标）。 */
 private data class NavItem(val screen: AtlasScreen, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
+/** v0.4 一级导航收敛为 4 项（古琴升级为全局悬浮微播 + 典藏入口，不再占据一级底栏）。 */
 private fun navItems(): List<NavItem> = listOf(
-    NavItem(AtlasScreen.Chronicle, "年谱", Lucide.Map),
-    NavItem(AtlasScreen.Persons, "人物", Lucide.UserRound),
+    NavItem(AtlasScreen.Chronicle, "舆图", Lucide.Map),
+    NavItem(AtlasScreen.Persons, "探索", Lucide.Compass),
     NavItem(AtlasScreen.Quiz, "寻址", Lucide.Crosshair),
-    NavItem(AtlasScreen.Audio, "古琴", Lucide.Music2),
-    NavItem(AtlasScreen.Settings, "设置", Lucide.Settings),
+    NavItem(AtlasScreen.Settings, "典藏", Lucide.Settings),
 )
 
 /**

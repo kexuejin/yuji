@@ -140,6 +140,8 @@ fun AtlasMapView(
     showControls: Boolean = true,
     /** 右侧缩放轨距底留白：滑轨卡片在横屏多一行朝代横带，要让开它。 */
     controlsBottom: androidx.compose.ui.unit.Dp = 104.dp,
+    /** 右侧缩放轨距右缘留白：平板浮动工作台展开时需向左避让。 */
+    controlsEnd: androidx.compose.ui.unit.Dp = 12.dp,
     // 外部要求重新自动取景时递增（并看折带的「复位」）。取景逻辑在组件内部，
     // 外部只改相机数值不会重跑 LaunchedEffect，必须给一个显式信号。
     fitToken: Int = 0,
@@ -1054,7 +1056,7 @@ fun AtlasMapView(
         // 正好悬在地图中部偏右（压着南海诸部的标签），既不像地图控件也不像底栏。
         // 改成 Google Earth / 高德那种**右侧竖排控制轨**：贴着右边缘、落在年份滑轨上方。
         if (showControls) androidx.compose.foundation.layout.Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = controlsBottom)
+            Modifier.align(Alignment.BottomEnd).padding(end = controlsEnd, bottom = controlsBottom)
                 // 实测自身矩形喂给地名避让：标签不许压到 ＋/－/全图 上
                 .onGloballyPositioned { zoomRowRect.value = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(6.dp),
