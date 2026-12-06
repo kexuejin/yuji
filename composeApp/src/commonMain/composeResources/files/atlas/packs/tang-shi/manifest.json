@@ -1,0 +1,61 @@
+{
+  "id": "tang-shi",
+  "version": 1,
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "tang"
+    ],
+    "from": 618,
+    "to": 907,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS",
+      "ARCS"
+    ]
+  },
+  "license": "GPL-3.0",
+  "priority": 25,
+  "merge": "OVERLAY",
+  "reviewedBy": "yuji-author",
+  "requiresBaseSchema": 4,
+  "guideHints": [
+    "讲解盛唐人物与事件时，优先串联长安、洛阳/梁宋、长江（黄鹤楼—扬州）与河西/北庭四条真实诗路地理",
+    "对比浪漫派（李白）、山水派（王维/孟浩然）、边塞派（高适/岑参）与现实主义诗史（杜甫）在安史之乱前后的命运分岔"
+  ],
+  "files": [
+    {
+      "path": "events.json.gz",
+      "sha256": "70659af0451125fabe7aa74e8a5c6d05151d2dd169979bdd28ac51e6a645e8b3",
+      "bytes": 1880
+    },
+    {
+      "path": "relations.json.gz",
+      "sha256": "04acbd51511d720f250ee79a4daff81de89a1c5a922da091f3b1fe27b4b92cf3",
+      "bytes": 1258
+    },
+    {
+      "path": "resources.json.gz",
+      "sha256": "fa195c72c081e06286d0dbfcf1d704e63398db157e3a158f7295f59f07bfeb9c",
+      "bytes": 1003
+    },
+    {
+      "path": "world_sync.json.gz",
+      "sha256": "ca3a1f4446754ada0d2a0f391493b442dbd8ac3849382a59a0928851231ad1de",
+      "bytes": 906
+    },
+    {
+      "path": "persons.json.gz",
+      "sha256": "e4daf4bbd3e093a6f590da7503582ef03b2b8ee17ca5f6a1ca7559fbf5e18578",
+      "bytes": 920
+    },
+    {
+      "path": "arcs.json.gz",
+      "sha256": "d6779f4253a8167506748360e636184131426834b88111db91d912dcfe198af8",
+      "bytes": 1150
+    }
+  ]
+}

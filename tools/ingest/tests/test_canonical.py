@@ -48,6 +48,43 @@ class CanonicalTest(unittest.TestCase):
         errors = canonical.validate(c, {"upstream-atlas"})
         self.assertTrue(any("未在 registry 登记" in x for x in errors), errors)
 
+    # ---- v0.3 内容维度的出处硬要求（WP-23）----
+
+    def dim_ent(self, kind, local_id, prov=True):
+        e = {
+            "_id": canonical.entity_id("wikidata", kind, local_id),
+            "id": local_id,
+        }
+        if prov:
+            e["_provenance"] = canonical.provenance(
+                "wikidata", "CC0-1.0", "2026-12-05", "Wikidata Contributors (CC0 1.0)")
+        return e
+
+    def test_content_dimension_with_provenance_passes(self):
+        c = new([])
+        c["snapshots"].append(ent())
+        c["layers"].append(ent("rivers", kind="layer"))
+        c["relations"].append(self.dim_ent("relation", "li-bai-dufu"))
+        c["resources"].append(self.dim_ent("resource", "book-sanguozhi"))
+        c["world_sync"].append(self.dim_ent("world_sync", "1453-constantinople"))
+        self.assertEqual(canonical.validate(c, {"upstream-atlas", "wikidata"}), [])
+
+    def test_content_dimension_without_provenance_is_an_error(self):
+        c = new([])
+        c["relations"].append(self.dim_ent("relation", "li-bai-dufu", prov=False))
+        errors = canonical.validate(c, {"wikidata"})
+        self.assertTrue(any("relations[0]" in x and "_provenance" in x for x in errors), errors)
+
+    def test_content_dimension_bad_id_kind_is_an_error(self):
+        c = new([])
+        c["snapshots"].append(ent())
+        c["layers"].append(ent("rivers", kind="layer"))
+        e = self.dim_ent("relation", "x")
+        e["_id"] = "wikidata:snapshot:x"  # 维度与 id 段不一致
+        c["relations"].append(e)
+        errors = canonical.validate(c, {"wikidata"})
+        self.assertTrue(any("relations[0]" in x and "维度段与所在键不符" in x for x in errors), errors)
+
     def test_empty_features_is_an_error(self):
         c = new([])
         c["snapshots"].append(ent(features=[]))

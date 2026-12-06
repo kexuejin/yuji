@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "tang-shi",
+      "path": "tang-shi"
+    },
+    {
+      "id": "xihan-wudi",
+      "path": "xihan-wudi"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": "xihan-wudi",
+  "version": 1,
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "xihan"
+    ],
+    "from": -202,
+    "to": 8,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS"
+    ]
+  },
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "reviewedBy": "yuji-author",
+  "requiresBaseSchema": 4,
+  "files": [
+    {
+      "path": "events.json.gz",
+      "sha256": "cfb4f6c6b88d9a8c948794f5eeb1fa30b5a80e9af7a313863f27b06980e42518",
+      "bytes": 1910
+    },
+    {
+      "path": "relations.json.gz",
+      "sha256": "01d7163f449b8f43d846e2f2d7fd14136621bac3a13abe299b4dcd31866ba909",
+      "bytes": 1452
+    },
+    {
+      "path": "resources.json.gz",
+      "sha256": "0b95a28bc15daaea7db6c744521a9d9f2f5877adf056ac37ba758aa9030ee3a2",
+      "bytes": 861
+    },
+    {
+      "path": "world_sync.json.gz",
+      "sha256": "e537c8a6418037b7431784f142943f784f168fb62020db2e7400c3a4bb50989f",
+      "bytes": 894
+    },
+    {
+      "path": "persons.json.gz",
+      "sha256": "49ac5ae5e66bc3b443e88f2100089a6b42f381f2571b0db882217fc87ae1f521",
+      "bytes": 1068
+    }
+  ]
+}

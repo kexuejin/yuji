@@ -24,6 +24,9 @@ from datetime import date
 
 FORBIDDEN_LAYERS = {"prefecture", "prefectures", "commandery", "chgis"}
 MIN_SNAPSHOTS = 200
+# base 数据 schema：与 composeApp 的 PackSchema.BASE_VERSION 必须一致。
+BASE_SCHEMA_VERSION = 4
+
 MIN_PERSONS = 100
 MIN_EVENTS = 700
 # 本地补丁：上游 PERSON_PROFILES 没收录、但事件行迹出场人物需要的最小档案。
@@ -296,6 +299,9 @@ def main() -> int:
     (out / "atlas.json.gz").write_bytes(gz)
 
     manifest = {
+        # 与 App 的 PackSchema.BASE_VERSION 同步（v0.4.0 起 PERSONS 维度）；
+        # 扩展包按这个值判兼容，写错会让包被静默拒绝。
+        "schemaVersion": BASE_SCHEMA_VERSION,
         "atlas.json.gz": {
             "sha256": sha256_bytes(gz),
             "bytes": len(gz),

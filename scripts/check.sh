@@ -9,6 +9,15 @@ python3 -m unittest discover -s tools/ingest/tests -q
 echo "== unit tests =="
 ./gradlew :composeApp:jvmTest --console=plain
 
+echo "== i18n / pack gates =="
+python3 tools/build-data/extract_strings.py --self-test
+python3 tools/build-data/extract_strings.py --check
+python3 tools/build-data/build_english_strings.py --check
+python3 tools/build-data/verify_packs.py --self-test
+python3 tools/build-data/verify_packs.py
+python3 tools/build-data/build_packs.py --self-test
+python3 tools/build-data/build_xihan_pack.py --check
+
 echo "== android build =="
 ./gradlew :androidApp:assembleDebug --console=plain
 

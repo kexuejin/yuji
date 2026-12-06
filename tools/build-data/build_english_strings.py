@@ -17,6 +17,10 @@ import re
 import sys
 from pathlib import Path
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extract_strings import extract_literals  # 同一个 Kotlin 词法扫描器，避免「嵌套引号模板」下正则错位
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "composeApp/src/commonMain/kotlin"
 # 数据常量文件：这些字面量是**数据**（地名、朝代名、政区类别、月份、年号干支），
@@ -30,6 +34,10 @@ DATA_FILES = (
     "engine/MultiJourneyPlayer.kt", "ui/components/YearInput.kt", "ui/text/AppLocale.kt",
     # 朝代名是数据标签（与地名同性质），英文模式需单独译名表，不算界面文案。
     "map/PolityHistory.kt",
+    # v0.3 立体内容：离线种子（事件/关系/书影音/兴衰弧）与内容分类词（关系类型、
+    # 媒体类型、地理分组、弧阶段）是**内容层数据**，和 lore/事件正文同性质；英文要
+    # 覆盖它们得先做内容层译名表（另一条工作流），不算「界面文案路由率」。
+    "data/NarrativeSeed.kt", "model/NarrativeModels.kt",
 )
 # 纯内部诊断（开发者可见的契约误用提示），不属于界面文案。
 DIAGNOSTIC_FILES = ("ui/AudioPlayerProvider.kt",)
@@ -42,6 +50,20 @@ ROUTED = re.compile(r'(?:state\.text|tr|\.translate|translate|text)\(\s*"((?:[^"
 # 叶子组件内部自己取 LocalTranslate 翻译（BookJacket / 图例 / 设置页键值行），
 # 传进它们的字面量不需要在调用点再包一层，算已路由。
 LEAF_CALL = re.compile(r'(?:JacketSectionTitle|JacketNumberedRow|MiniAction|LegendDot|MetaLine)\(([^)])*?"((?:[^"\\]|\\.)*)"', re.S)
+# 约定式收口：字面量在定义处看不到 text() 调用，但渲染处必经收口。按命名约定认领，
+# 每条都必须能人工复核（注释里写明渲染路径），不靠猜。
+ROUTED_PATTERNS = (
+    # AppState.ExploreTab: `Story(labelZh = "脉络故事")`，渲染处 `state.text(tab.labelZh)`。
+    re.compile(r'labelZh\s*=\s*"((?:[^"\\]|\\.)*)"'),
+    # TimelineWindow.WindowEntry: `WindowEntry(name = "全部")`，渲染处 Text(e.name)
+    # （Sheets.kt 的朝代视窗 chips 与 ExpandedPanes.kt 的平板菜单，Text 均已收口）。
+    re.compile(r'WindowEntry\(\s*(?:name\s*=\s*)?"((?:[^"\\]|\\.)*)"'),
+)
+# 明确接受的不译项（含理由）：技术语法示例保留原文，英文模式下不伪造译文。
+GAP_ALLOWLIST = {
+    "?persons=甲,乙、?event=qintongyi、?pass=hangu 或 ?probe=经度,纬度":
+        "深链参数语法示例（甲乙是占位符，翻成英文会误导），保留原文",
+}
 
 ZH = ROOT / "composeApp/src/commonMain/composeResources/files/atlas/strings_zh.json"
 EN = ROOT / "composeApp/src/commonMain/composeResources/files/atlas/strings_en.json"
@@ -83,20 +105,34 @@ def main() -> int:
             routed.add(m.group(1))
         for m in LEAF_CALL.finditer(body):
             routed.add(m.group(2))
+        for pattern in ROUTED_PATTERNS:
+            for m in pattern.finditer(body):
+                routed.add(m.group(1))
         # 第三种（也是最终）收口：文件顶部 import 了我们的 Text，
         # 这个文件里所有字面量在渲染时都会经过 LocalTranslate，算已路由。
         if 'import app.yuji.atlas.ui.text.Text' in body or 'import app.jiangshan.atlas.ui.text.Text' in body:
-            for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', body):
-                routed.add(m.group(1))
+            # 用词法扫描器而不是正则：SettingsScreen 里的嵌套引号模板会让正则从此错位，
+            # 该文件 183 行之后的文案会假性「未路由」（2026-12-05 实测漏 7 条）。
+            routed.update(extract_literals(path.read_text(encoding="utf-8")))
     routed = {r for r in routed if not TEMPLATE.search(r)}
     templates = sorted(s for s in (routed & source) if TEMPLATE.search(s))
     source = {s for s in source if not TEMPLATE.search(s)}
+    gaps = {g for g in GAP_ALLOWLIST if g in source}
+    source = {s for s in source if s not in gaps}
     routable = len(routed & source)
     routing = round(routable / len(source), 4) if source else 0.0
 
     translated = len(set(strings) & (routed & source))
     table = round(translated / routable, 4) if routable else 0.0
     coverage = min(table, routing)
+    if "--list-unrouted" in sys.argv:
+        for key in sorted(source - routed):
+            print(key)
+        return 0
+    if "--list-missing" in sys.argv:
+        for key in sorted((routed & source) - set(strings)):
+            print(key)
+        return 0
     data["coverage"] = coverage
     data["table"] = table
     data["routing"] = routing
@@ -118,7 +154,9 @@ def main() -> int:
     if diag_rows:
         print(f"  另：core/ 诊断文案 {len(diag_rows)} 条不计入分母（异常/拒绝原因，非界面文案）")
     if data_rows:
-        print(f"  另：数据常量 {len(data_rows)} 条（地名/朝名/政区/月份等专名）不在统计内，英文模式下仍显示中文专名")
+        print(f"  另：数据常量/内容数据 {len(data_rows)} 条（地名/朝名/政区/月份/立体内容种子）不在统计内，英文模式下仍显示中文")
+    if gaps:
+        print(f"  另：接受不译 {len(gaps)} 条（理由见 GAP_ALLOWLIST）：" + "；".join(GAP_ALLOWLIST[g] for g in sorted(gaps)))
     return 0
 
 

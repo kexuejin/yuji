@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>禹迹 v0.3.0 核心交互原型（宣纸朱砂版）</title>
+<style>
+  :root {
+    --paper: #EDE3CF;
+    --surface: #F5EEDC;
+    --surface-var: #E5D9C0;
+    --surface-bright: #FDF9EF;
+    --highlight: #FBF5E7;
+    --ink: #2A2622;
+    --ink-soft: #6B6155;
+    --ink-muted: #8A7E6C;
+    --ink-faint: #B5A88F;
+    --cinnabar: #A83B24;
+    --cinnabar-soft: #C96A50;
+    --cinnabar-bg: #F3DDD4;
+    --jade: #4A7C59;
+    --jade-bg: #DFECE2;
+    --water: #5B7F96;
+    --water-bg: #DCE6EC;
+    --gold: #B08D3F;
+    --gold-bg: #F3EBD6;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Noto Serif SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+    background: #231F1A;
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 16px 40px;
+  }
+
+  /* 顶部原型切换条 */
+  .proto-bar {
+    width: 100%;
+    max-width: 1140px;
+    background: #2F2A24;
+    color: #EDE3CF;
+    border: 1px solid #4A4034;
+    border-radius: var(--radius-md);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .proto-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .seal {
+    display: inline-block;
+    background: var(--cinnabar);
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 1px;
+  }
+  .view-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .view-tab {
+    background: transparent;
+    color: #C4B8A4;
+    border: 1px solid #574B3D;
+    border-radius: var(--radius-sm);
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .view-tab:hover { border-color: var(--gold); color: #fff; }
+  .view-tab.active {
+    background: var(--cinnabar);
+    border-color: var(--cinnabar);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .stage { width: 100%; max-width: 1140px; display: flex; justify-content: center; }
+  .view-panel { display: none; width: 100%; justify-content: center; }
+  .view-panel.active { display: flex; }
+
+  /* 宣纸底纹 */
+  .paper-bg {
+    background-color: var(--paper);
+    background-image:
+      radial-gradient(rgba(138,126,108,0.08) 1px, transparent 0),
+      radial-gradient(rgba(251,245,231,0.35) 1px, transparent 0);
+    background-size: 24px 24px;
+    background-position: 0 0, 12px 12px;
+  }
+
+  /* 手机外壳 */
+  .phone-wrap {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .phone-frame {
+    width: 390px;
+    height: 780px;
+    border-radius: 26px;
+    border: 8px solid #191613;
+    overflow: hidden;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.45);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .status-bar {
+    height: 28px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ink-soft);
+    background: var(--surface);
+    border-bottom: 1px solid rgba(181,168,143,0.45);
+    flex-shrink: 0;
+  }
+
+  /* 侧边说明卡 */
+  .side-notes {
+    width: 320px;
+    background: #2F2A24;
+    color: #E5D9C0;
+    border: 1px solid #4A4034;
+    border-radius: var(--radius-md);
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .side-notes h3 {
+    color: #FBF5E7;
+    font-size: 14px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #4A4034;
+    padding-bottom: 6px;
+  }
+  .side-notes ul { padding-left: 16px; margin-bottom: 12px; }
+  .side-notes li { margin-bottom: 6px; color: #CFC3AD; }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #24201B;
+    border: 1px solid #4A4034;
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    margin-top: 8px;
+  }
+  .btn-mini {
+    background: var(--cinnabar);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn-mini.ghost {
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: #F3EBD6;
+  }
+
+  /* 迷你地图条 */
+  .mini-map {
+    height: 136px;
+    background: #E4D7BC;
+    position: relative;
+    border-bottom: 1px solid var(--ink-faint);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .mini-map svg { width: 100%; height: 100%; display: block; }
+  .map-badge {
+    position: absolute;
+    left: 12px;
+    top: 10px;
+    background: rgba(245,238,220,0.92);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-sm);
+    padding: 3px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--cinnabar);
+  }
+  .map-jump-toast {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    background: rgba(42,38,34,0.88);
+    color: #FBF5E7;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .map-jump-toast.show { opacity: 1; }
+
+  /* AiGuideSheet 主体 */
+  .sheet-head {
+    background: var(--surface);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--surface-var);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .sheet-head-title { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .mode-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--cinnabar-bg);
+    color: var(--cinnabar);
+    border: 1px solid rgba(168,59,36,0.25);
+  }
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .user-bubble {
+    align-self: flex-end;
+    background: var(--ink);
+    color: #FBF5E7;
+    padding: 8px 12px;
+    border-radius: var(--radius-md) var(--radius-md) 2px var(--radius-md);
+    font-size: 13px;
+    max-width: 85%;
+  }
+  .ai-card {
+    background: var(--surface-bright);
+    border: 1px solid var(--ink-faint);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  /* 物理隔离区 1：本地载籍锚点 */
+  .grounded-zone {
+    background: var(--surface-var);
+    padding: 8px 10px;
+    border-bottom: 1px dashed var(--ink-faint);
+  }
+  .zone-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .zone-label.fact { color: var(--jade); }
+  .zone-label.story { color: var(--cinnabar); }
+  .zone-label.fallback { color: var(--gold); }
+  .cite-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cite-chip {
+    background: var(--surface-bright);
+    border: 1px solid var(--jade);
+    color: var(--jade);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .cite-chip:hover { background: var(--jade-bg); }
+  /* 物理隔离区 2：AI 延伸讲解 */
+  .story-zone {
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink);
+  }
+  .story-zone p { margin-bottom: 6px; }
+  .story-zone p:last-child { margin-bottom: 0; }
+  /* 追问芯片区 */
+  .followup-box {
+    padding: 8px 10px 10px;
+    background: var(--surface);
+    border-top: 1px solid var(--surface-var);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .followup-title { font-size: 11px; color: var(--ink-muted); }
+  .followup-chip {
+    text-align: left;
+    background: var(--highlight);
+    border: 1px solid rgba(168,59,36,0.35);
+    color: var(--ink);
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: background 0.15s;
+  }
+  .followup-chip:hover { background: var(--cinnabar-bg); border-color: var(--cinnabar); }
+  .intent-tag {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--gold-bg);
+    color: #7D6224;
+    flex-shrink: 0;
+  }
+  .sheet-footer {
+    background: var(--surface);
+    border-top: 1px solid var(--ink-faint);
+    padding: 8px 12px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .fake-input {
+    flex: 1;
+    background: var(--surface-bright);
+    border: 1px solid var(--ink-faint);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* 无 Key 离线兜底提示 */
+  .offline-banner {
+    background: var(--gold-bg);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  /* 视图 2：关系图 + 兴衰脉络 + 书影音 */
+  .scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface-bright);
+    border: 1px solid var(--ink-faint);
+    border-radius: var(--radius-md);
+    padding: 12px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--cinnabar);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .graph-svg {
+    width: 100%;
+    height: 220px;
+    background: var(--surface);
+    border: 1px solid var(--surface-var);
+    border-radius: var(--radius-sm);
+    display: block;
+  }
+  .graph-node { cursor: pointer; }
+  .graph-node circle { transition: all 0.15s; }
+  .graph-node:hover circle { stroke-width: 2.5; }
+  .rel-note {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border-left: 3px solid var(--cinnabar);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
+  /* 兴衰 4 阶段 */
+  .arc-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .arc-btn {
+    border: 1px solid var(--ink-faint);
+    background: var(--surface);
+    border-radius: var(--radius-sm);
+    padding: 6px 4px;
+    font-size: 11px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--ink-soft);
+  }
+  .arc-btn.active {
+    background: var(--cinnabar);
+    border-color: var(--cinnabar);
+    color: #fff;
+    font-weight: 600;
+  }
+  .arc-detail {
+    font-size: 12px;
+    line-height: 1.6;
+    background: var(--surface);
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* 书影音卡片 */
+  .media-item {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-bottom: 1px dashed var(--surface-var);
+    font-size: 12px;
+  }
+  .media-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .media-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--water-bg);
+    color: var(--water);
+    font-weight: 600;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .media-badge.idiom { background: var(--gold-bg); color: #7D6224; }
+  .media-badge.book { background: var(--jade-bg); color: var(--jade); }
+
+  /* 视图 3：平板横屏互斥双栏 */
+  .tablet-frame {
+    width: 1080px;
+    max-width: 100%;
+    height: 680px;
+    border-radius: 20px;
+    border: 8px solid #191613;
+    overflow: hidden;
+    box-shadow: 0 20px 52px rgba(0,0,0,0.48);
+    display: flex;
+    background: var(--paper);
+  }
+  .nav-rail {
+    width: 72px;
+    background: var(--surface);
+    border-right: 1px solid var(--ink-faint);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 0;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .rail-item {
+    width: 52px;
+    padding: 6px 0;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    text-align: center;
+    color: var(--ink-soft);
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .rail-item.active {
+    background: var(--cinnabar-bg);
+    color: var(--cinnabar);
+    font-weight: 700;
+  }
+  .left-list {
+    width: 240px;
+    background: var(--surface-bright);
+    border-right: 1px solid var(--ink-faint);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+    transition: width 0.2s, padding 0.2s;
+    overflow: hidden;
+  }
+  .left-list.collapsed { width: 0; padding: 0; border-right: none; }
+  .list-row {
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    background: var(--surface);
+    border: 1px solid var(--surface-var);
+    cursor: pointer;
+  }
+  .list-row.active { border-color: var(--cinnabar); background: var(--cinnabar-bg); color: var(--cinnabar); font-weight: 600; }
+
+  .tablet-map-pane {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: #E2D5B8;
+  }
+  /* 同期世界史胶囊 */
+  .world-capsule {
+    position: absolute;
+    top: 12px;
+    left: 56px;
+    right: 14px;
+    background: rgba(253,249,239,0.95);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-md);
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(42,38,34,0.12);
+    z-index: 4;
+  }
+  .world-capsule:hover { background: #fff; }
+  .world-popover {
+    position: absolute;
+    top: 56px;
+    left: 56px;
+    width: 380px;
+    max-width: calc(100% - 72px);
+    background: var(--surface-bright);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    box-shadow: 0 10px 28px rgba(42,38,34,0.22);
+    z-index: 6;
+    display: none;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .world-popover.open { display: block; }
+
+  /* 左侧编年带 */
+  .chronicle-band {
+    position: absolute;
+    left: 8px;
+    top: 12px;
+    bottom: 12px;
+    width: 38px;
+    background: rgba(245,238,220,0.92);
+    border: 1px solid var(--ink-faint);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 11px;
+    color: var(--ink-soft);
+    z-index: 3;
+  }
+  .band-slot { cursor: pointer; padding: 3px 4px; border-radius: 3px; }
+  .band-slot.active { background: var(--cinnabar); color: #fff; font-weight: 700; }
+
+  /* 底部时间轴卡 */
+  .tablet-timeline {
+    position: absolute;
+    bottom: 14px;
+    left: 58px;
+    right: 16px;
+    background: rgba(245,238,220,0.95);
+    border: 1px solid var(--ink-faint);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+    z-index: 3;
+  }
+  .timeline-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .timeline-slider { width: 100%; accent-color: var(--cinnabar); cursor: pointer; }
+  .station-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .station-chip {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--ink-faint);
+    background: var(--surface-bright);
+    cursor: pointer;
+    color: var(--ink-soft);
+  }
+  .station-chip.active { background: var(--cinnabar); border-color: var(--cinnabar); color: #fff; }
+
+  /* 平板右侧探索工作台 */
+  .right-workbench {
+    width: 360px;
+    background: var(--paper);
+    border-left: 1px solid var(--ink-faint);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: width 0.2s;
+    overflow: hidden;
+  }
+  .right-workbench.collapsed { width: 0; border-left: none; }
+  .wb-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--surface);
+    border-bottom: 1px solid var(--ink-faint);
+  }
+  .wb-tab {
+    padding: 10px 6px;
+    font-size: 12px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--ink-soft);
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    border-top: none; border-left: none; border-right: none;
+  }
+  .wb-tab.active {
+    color: var(--cinnabar);
+    font-weight: 700;
+    border-bottom-color: var(--cinnabar);
+    background: var(--surface-bright);
+  }
+  .wb-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sync-bar {
+    background: var(--gold-bg);
+    border-top: 1px solid var(--gold);
+    padding: 7px 12px;
+    font-size: 12px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sync-bar.show { display: flex; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <div class="proto-title">
+    <span class="seal">禹迹</span>
+    <span>v0.3.0 核心交互原型（宣纸朱砂版）</span>
+  </div>
+  <div class="view-tabs">
+    <button class="view-tab active" onclick="switchView('v1', this)">1. 手机 · AI 导游追问</button>
+    <button class="view-tab" onclick="switchView('v2', this)">2. 手机 · 人物关系与兴衰</button>
+    <button class="view-tab" onclick="switchView('v3', this)">3. 平板 · 互斥双栏 + 同期世界</button>
+  </div>
+</div>
+
+<div class="stage">
+  <!-- ================= 视图 1：手机端 AiGuideSheet ================= -->
+  <div id="v1" class="view-panel active">
+    <div class="phone-wrap">
+      <div class="phone-frame paper-bg">
+        <div class="status-bar"><span>21:58</span><span>禹迹 · AI 导游</span><span>5G</span></div>
+        <div class="mini-map">
+          <svg viewBox="0 0 390 136">
+            <rect width="390" height="136" fill="#E6DAC0"/>
+            <path d="M 30 90 Q 110 45 190 68 T 355 52 L 365 118 L 28 118 Z" fill="rgba(74,124,89,0.22)" stroke="#4A7C59" stroke-width="1.2"/>
+            <path d="M 45 64 Q 145 78 250 62 T 360 72" fill="none" stroke="#5B7F96" stroke-width="1.6" stroke-dasharray="4 2"/>
+            <circle id="v1-pin" cx="185" cy="72" r="5" fill="#A83B24" stroke="#FBF5E7" stroke-width="2"/>
+            <text id="v1-pin-label" x="195" y="76" font-size="11" fill="#2A2622" font-weight="600">长安 · 西汉</text>
+          </svg>
+          <div class="map-badge" id="v1-year-badge">公元前 119 年 · 西汉</div>
+          <div class="map-jump-toast" id="v1-toast">地图已定位</div>
+        </div>
+
+        <div class="sheet-head">
+          <div class="sheet-head-title">讲活这段历史</div>
+          <span class="mode-pill" id="v1-mode-pill">GUIDED_STORY · 导游模式</span>
+        </div>
+
+        <div class="chat-scroll" id="v1-chat"></div>
+
+        <div class="sheet-footer">
+          <div class="fake-input">点上方追问芯片，或输入想听的故事…</div>
+          <button class="btn-mini" onclick="resetV1()">重演</button>
+        </div>
+      </div>
+
+      <div class="side-notes">
+        <h3>验证要点（M7 · AiGuideSheet）</h3>
+        <ul>
+          <li><strong>史实与叙事物理隔离</strong>：绿色「本地载籍」可直接点选回跳地图；朱砂「AI 延伸讲解」明示为延伸叙事。</li>
+          <li><strong>未收录人物不中断</strong>：第一轮问冷门人物「平阳公主」时，工具未命中不报错，而是回退到「西汉·武帝」锚点继续串讲。</li>
+          <li><strong>豆包式连续追问</strong>：点下方芯片可一路串完「平阳公主 → 卫青与霍去病 → 封狼居胥 → 央视《河西走廊》」。</li>
+          <li><strong>无 Key 零降级</strong>：切换下方开关，查看未配置 BYO Key 时的离线兜底体验。</li>
+        </ul>
+        <div class="toggle-row">
+          <span>当前状态：<strong id="key-state-text">已配置 BYO Key</strong></span>
+          <button class="btn-mini ghost" onclick="toggleKeyState()">切换无 Key 态</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 视图 2：手机端 人物关系图 + 兴衰脉络 ================= -->
+  <div id="v2" class="view-panel">
+    <div class="phone-wrap">
+      <div class="phone-frame paper-bg">
+        <div class="status-bar"><span>21:58</span><span>人物与脉络 · 西汉</span><span>离线可用</span></div>
+        <div class="scroll-body">
+          <div class="card">
+            <div class="card-title">
+              <span>微型人物关系图（1–2 跳 · 上限 8 节点）</span>
+              <span style="font-size:11px;color:var(--ink-muted)">点击节点切换</span>
+            </div>
+            <svg class="graph-svg" id="v2-graph" viewBox="0 0 330 220"></svg>
+            <div class="rel-note" id="v2-rel-note"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>西汉兴衰脉络（riseFallArc）</span>
+              <span style="font-size:11px;color:var(--jade)">离线数据包</span>
+            </div>
+            <div class="arc-bar" id="v2-arc-bar"></div>
+            <div class="arc-detail" id="v2-arc-detail"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>延伸书影音与成语典故（RESOURCES）</span>
+              <span style="font-size:11px;color:var(--ink-muted)">own · GPL-3.0</span>
+            </div>
+            <div id="v2-media-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side-notes">
+        <h3>验证要点（M8 · 立体内容离线可用）</h3>
+        <ul>
+          <li><strong>360dp 窄屏可读性</strong>：关系图控制在 5–8 个节点，主节点朱砂高亮，点击任意节点即切换焦点并更新关系注记。</li>
+          <li><strong>兴衰因果替代“干巴巴起止年”</strong>：四段式脉络直接讲清文景休养为何能撑起汉武帝由守转攻。</li>
+          <li><strong>跨媒介延伸</strong>：把成语（封狼居胥）、纪录片（《河西走廊》）与公版正史（《史记》）结构化挂在对应人物下，无 Key 也能逛下去。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 视图 3：平板横屏互斥双栏 + 同期世界史 ================= -->
+  <div id="v3" class="view-panel">
+    <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">
+      <div class="tablet-frame">
+        <div class="nav-rail">
+          <div class="rail-item active">年谱</div>
+          <div class="rail-item">人物</div>
+          <div class="rail-item">寻址</div>
+          <div class="rail-item">古琴</div>
+          <div class="rail-item">设置</div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;align-items:center;">
+            <button class="btn-mini ghost" style="color:var(--ink);border-color:var(--ink-faint);font-size:11px;padding:4px 6px;" onclick="toggleTabletLeft()">左栏</button>
+            <button class="btn-mini" style="font-size:11px;padding:4px 6px;" onclick="toggleTabletRight()">探索栏</button>
+          </div>
+        </div>
+
+        <div class="left-list collapsed" id="t-left-list">
+          <div style="font-size:13px;font-weight:700;color:var(--cinnabar);margin-bottom:4px;">年谱 · 地标（互斥收起）</div>
+          <div class="list-row active" onclick="setTabletEpoch(0)">◉ 长安（公元前 119）</div>
+          <div class="list-row" onclick="setTabletEpoch(1)">◉ 洛阳（公元 744）</div>
+          <div class="list-row" onclick="setTabletEpoch(2)">◉ 北京（公元 1776）</div>
+          <div style="font-size:11px;color:var(--ink-muted);margin-top:auto;line-height:1.5;">
+            几何规则：打开左栏时自动收起右栏，保证 1024dp 屏地图恒占 ≥55%。
+          </div>
+        </div>
+
+        <div class="tablet-map-pane">
+          <div class="chronicle-band">
+            <div class="band-slot active" id="band-0" onclick="setTabletEpoch(0)">西汉</div>
+            <div class="band-slot" id="band-1" onclick="setTabletEpoch(1)">盛唐</div>
+            <div class="band-slot" id="band-2" onclick="setTabletEpoch(2)">清朝</div>
+          </div>
+
+          <div class="world-capsule" onclick="toggleWorldPopover()">
+            <div>
+              <span style="color:var(--gold);font-weight:700;">同期世界 ·</span>
+              <span id="t-world-short"></span>
+            </div>
+            <span style="color:var(--cinnabar);font-size:11px;font-weight:600;">展开对照 ▾</span>
+          </div>
+          <div class="world-popover" id="t-world-popover">
+            <div style="font-weight:700;color:var(--cinnabar);margin-bottom:4px;" id="t-world-title"></div>
+            <div id="t-world-desc" style="margin-bottom:6px;"></div>
+            <div style="background:var(--gold-bg);padding:6px 8px;border-radius:4px;margin-bottom:8px;">
+              <strong>中西反差：</strong><span id="t-world-contrast"></span>
+            </div>
+            <button class="btn-mini" onclick="askWorldCompare()">用 AI 深度对比</button>
+          </div>
+
+          <svg viewBox="0 0 640 520" style="width:100%;height:100%;">
+            <rect width="640" height="520" fill="#E5D9BF"/>
+            <path id="t-territory" d="M 110 290 Q 250 150 430 190 T 560 270 L 510 410 L 140 390 Z" fill="rgba(74,124,89,0.25)" stroke="#4A7C59" stroke-width="2"/>
+            <path d="M 120 260 Q 280 295 450 230 T 570 250" fill="none" stroke="#5B7F96" stroke-width="2" stroke-dasharray="5 3"/>
+            <circle id="t-dot" cx="310" cy="255" r="7" fill="#A83B24" stroke="#FBF5E7" stroke-width="2.5"/>
+            <text id="t-map-label" x="324" y="260" font-size="14" fill="#2A2622" font-weight="700">长安 · 漠北之战前夕</text>
+          </svg>
+
+          <div class="tablet-timeline">
+            <div class="timeline-top">
+              <strong style="color:var(--cinnabar);" id="t-year-label">公元前 119 年 · 西汉</strong>
+              <span style="font-size:11px;color:var(--ink-muted);" id="t-viewport-ratio">当前地图视口：58%（左栏互斥已收起）</span>
+            </div>
+            <input type="range" min="0" max="2" step="1" value="0" class="timeline-slider" id="t-slider" oninput="setTabletEpoch(Number(this.value))" />
+            <div class="station-row">
+              <button class="station-chip active" id="st-0" onclick="setTabletEpoch(0)">西汉 -119</button>
+              <button class="station-chip" id="st-1" onclick="setTabletEpoch(1)">盛唐 744</button>
+              <button class="station-chip" id="st-2" onclick="setTabletEpoch(2)">清乾隆 1776</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="right-workbench" id="t-right-wb">
+          <div class="wb-tabs">
+            <button class="wb-tab active" onclick="switchWbTab('story', this)">脉络故事</button>
+            <button class="wb-tab" onclick="switchWbTab('rel', this)">人物关系</button>
+            <button class="wb-tab" onclick="switchWbTab('ai', this)">AI 导游</button>
+          </div>
+          <div class="wb-body" id="t-wb-body"></div>
+          <div class="sync-bar" id="t-sync-bar">
+            <span id="t-sync-text">地图已切至 744 年</span>
+            <button class="btn-mini" onclick="syncAiContext()">同步上下文</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="width:1080px;max-width:100%;background:#2F2A24;color:#CFC3AD;border:1px solid #4A4034;border-radius:8px;padding:10px 16px;font-size:12px;line-height:1.6;">
+        <strong style="color:#FBF5E7;">平板交互测试提示：</strong>
+        ① 切到右侧「AI 导游」页签后拖动底部时间轴——观察对话<strong>不会被强行清空</strong>，底部会弹出金色「同步上下文」轻条；
+        ② 点击左下角「左栏 / 探索栏」验证互斥折叠，确保地图永远不被挤成竖缝；
+        ③ 点击顶部金色「同期世界」胶囊，查看唐/清/汉同时期的中西反差。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function switchView(id, btn) {
+    document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.view-tab').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  /* ==================== 视图 1 数据与逻辑 ==================== */
+  let hasApiKey = true;
+  const v1Steps = {
+    start: {
+      user: '讲讲西汉平阳公主和卫青是怎么遇上的？',
+      fallback: true,
+      cites: [
+        { label: '西汉 · 元朔年间', year: '公元前 127 年 · 西汉', pin: [185, 72, '长安 · 未央宫'] },
+        { label: '人物：汉武帝', year: '公元前 141 年 · 西汉', pin: [185, 72, '长安'] }
+      ],
+      story: [
+        '平阳公主是汉武帝刘彻的亲姐姐。卫青原本只是平阳公主府里的骑奴（马夫），出身卑微。',
+        '转机发生在建元二年：汉武帝去霸上祭祀后顺道到姐姐府上做客，看中了府里的歌女卫子夫，顺带提拔了她的弟弟卫青。从此，卫青一步步走出奴籍，成为西汉对抗匈奴的柱石。'
+      ],
+      followUps: [
+        { label: '卫青和霍去病是什么关系？为什么霍去病小小年纪就这么能打？', intent: '人物关联', next: 'huo' },
+        { label: '汉武帝为什么能从“和亲”改成主动出击匈奴？', intent: '兴衰因果', next: 'policy' },
+        { label: '关于这段历史，有没有推荐看的纪录片或书籍？', intent: '书影音推荐', next: 'media' }
+      ]
+    },
+    huo: {
+      user: '卫青和霍去病是什么关系？为什么霍去病小小年纪就这么能打？',
+      fallback: false,
+      cites: [
+        { label: '事件：漠北之战 (-119)', year: '公元前 119 年 · 漠北', pin: [220, 42, '漠北 · 狼居胥山'] },
+        { label: '人物：霍去病', year: '公元前 119 年 · 河西', pin: [125, 58, '河西走廊'] }
+      ],
+      story: [
+        '霍去病是卫青的外甥。与卫青吃过苦不同，霍去病出生时舅舅和姨母卫子夫已经得势，他从小长在汉武帝身边，接受了当时最高规格的皇室军事与骑射培养。',
+        '元狩四年（前 119 年），年仅 21 岁的霍去病率轻骑深入漠北两千余里，大破匈奴左贤王，在狼居胥山举行祭天封礼——这就是成语「封狼居胥」的由来。'
+      ],
+      followUps: [
+        { label: '“封狼居胥”后来为何成了历代武将的最高梦想？', intent: '成语典故', next: 'idiom' },
+        { label: '汉武帝为什么能从“和亲”改成主动出击匈奴？', intent: '兴衰因果', next: 'policy' }
+      ]
+    },
+    policy: {
+      user: '汉武帝为什么能从“和亲”改成主动出击匈奴？',
+      fallback: false,
+      cites: [
+        { label: '政权：西汉（文景之治）', year: '公元前 157 年 · 西汉', pin: [185, 72, '长安 · 仓廪充实'] },
+        { label: '事件：河西之战 (-121)', year: '公元前 121 年 · 河西', pin: [120, 58, '河西四郡'] }
+      ],
+      story: [
+        '汉初国力凋敝，从汉高祖白登之围到文景之治，朝廷坚持轻徭薄赋、与民休息，攒下了几十年的粮食与数十万匹战马。',
+        '到汉武帝时期，国家战略由守转攻。但老一辈将领（如李广）仍习惯传统阵战，唯有卫青与霍去病敢用大规模骑兵长途奔袭，最终打通河西走廊，为丝绸之路铺平道路。'
+      ],
+      followUps: [
+        { label: '同时期世界其他地方（如罗马）在发生什么？', intent: '同期世界', next: 'world' },
+        { label: '关于这段历史，有没有推荐看的纪录片或书籍？', intent: '书影音推荐', next: 'media' }
+      ]
+    },
+    idiom: {
+      user: '“封狼居胥”后来为何成了历代武将的最高梦想？',
+      fallback: false,
+      cites: [
+        { label: '成语：封狼居胥', year: '公元前 119 年 · 漠北', pin: [220, 42, '狼居胥山'] }
+      ],
+      story: [
+        '在古代，“封禅”本是帝王祭天的最高礼仪。霍去病以人臣之身在匈奴腹地筑坛祭天，象征着中原王朝彻底扭转了数百年被游牧民族压制的被动局面。',
+        '一千多年后，辛弃疾在《永遇乐》里仍写“元嘉草草，封狼居胥，赢得仓皇北顾”，足见它在中国历史记忆中的分量。'
+      ],
+      followUps: [
+        { label: '关于这段历史，有没有推荐看的纪录片或书籍？', intent: '书影音推荐', next: 'media' }
+      ]
+    },
+    media: {
+      user: '关于这段历史，有没有推荐看的纪录片或书籍？',
+      fallback: false,
+      cites: [
+        { label: '纪录片：《河西走廊》', year: '公元前 121 年 · 河西', pin: [120, 58, '河西走廊'] },
+        { label: '古籍：《史记·卫将军骠骑列传》', year: '公元前 119 年 · 西汉', pin: [185, 72, '长安'] }
+      ],
+      story: [
+        '想看画面感强的，首推央视纪录片《河西走廊》（第 1–2 集），把张骞出使与霍去病打通河西拍得非常鲜活；',
+        '想读原汁原味的细节，可以翻《史记·卫将军骠骑列传》，司马迁把卫青的谨慎和霍去病的凌厉写得对比极强。'
+      ],
+      followUps: [
+        { label: '同时期世界其他地方（如罗马）在发生什么？', intent: '同期世界', next: 'world' }
+      ]
+    },
+    world: {
+      user: '同时期世界其他地方（如罗马）在发生什么？',
+      fallback: false,
+      cites: [
+        { label: '同期世界：罗马共和国扩张', year: '公元前 119 年 · 地中海', pin: [70, 52, '西域通往地中海'] }
+      ],
+      story: [
+        '就在霍去病封狼居胥的同一时期，地中海世界的罗马共和国刚刚在第三次布匿战争中消灭迦太基、吞并希腊，正从城邦迈向跨海帝国。',
+        '东西方两大帝国各自向内陆与海洋扩张，而张骞与霍去病打通的河西走廊，很快让汉朝的丝绸一路传到了罗马。'
+      ],
+      followUps: []
+    }
+  };
+
+  function jumpV1Map(yearText, pin) {
+    document.getElementById('v1-year-badge').textContent = yearText;
+    const dot = document.getElementById('v1-pin');
+    const lbl = document.getElementById('v1-pin-label');
+    dot.setAttribute('cx', pin[0]);
+    dot.setAttribute('cy', pin[1]);
+    lbl.setAttribute('x', Math.min(pin[0] + 10, 280));
+    lbl.setAttribute('y', pin[1] + 4);
+    lbl.textContent = pin[2];
+    const toast = document.getElementById('v1-toast');
+    toast.textContent = '已回跳地图：' + pin[2];
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 1400);
+  }
+
+  function renderV1Turn(stepKey, isFirst = false) {
+    const chat = document.getElementById('v1-chat');
+    if (isFirst) chat.innerHTML = '';
+
+    if (!hasApiKey) {
+      document.getElementById('v1-mode-pill').textContent = '离线模式 · 未配置 Key';
+      chat.innerHTML = `
+        <div class="offline-banner">
+          <strong>未配置 AI Key（离线功能不受影响）</strong><br/>
+          当前已为你展示「西汉·武帝」本地离线关联节点，配置自己的 OpenAI 兼容 Key 后可解锁 AI 故事串讲与无限追问。
+        </div>
+        <div class="ai-card">
+          <div class="grounded-zone">
+            <div class="zone-label fact">● 本地载籍与离线关联</div>
+            <div class="cite-row">
+              <span class="cite-chip" onclick="jumpV1Map('公元前 119 年 · 漠北', [220,42,'漠北 · 狼居胥山'])">事件：漠北之战 (-119)</span>
+              <span class="cite-chip" onclick="jumpV1Map('公元前 121 年 · 河西', [120,58,'河西走廊'])">事件：河西之战 (-121)</span>
+              <span class="cite-chip" onclick="jumpV1Map('公元前 127 年 · 长安', [185,72,'长安'])">人物：卫青 / 霍去病</span>
+            </div>
+          </div>
+          <div class="story-zone">
+            <p><strong>本地延伸推荐：</strong>央视纪录片《河西走廊》 · 成语「封狼居胥」 · 政权脉络「文景之治 → 汉武盛世」。</p>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    document.getElementById('v1-mode-pill').textContent = 'GUIDED_STORY · 导游模式';
+    const step = v1Steps[stepKey];
+    const uDiv = document.createElement('div');
+    uDiv.className = 'user-bubble';
+    uDiv.textContent = step.user;
+    chat.appendChild(uDiv);
+
+    const card = document.createElement('div');
+    card.className = 'ai-card';
+
+    const fallbackHtml = step.fallback
+      ? `<div class="zone-label fallback">▲ 本地未收录「平阳公主」，已自动锚定至同期实体</div>`
+      : `<div class="zone-label fact">● 本地载籍锚点（点击回跳地图）</div>`;
+
+    const citesHtml = step.cites.map((c, idx) =>
+      `<span class="cite-chip" data-step="${stepKey}" data-idx="${idx}">${c.label} ↗</span>`
+    ).join('');
+
+    const storyHtml = step.story.map(p => `<p>${p}</p>`).join('');
+    const followHtml = step.followUps.length ? `
+      <div class="followup-box">
+        <div class="followup-title">继续探索（点击自动追问）</div>
+        ${step.followUps.map(f => `
+          <button class="followup-chip" onclick="renderV1Turn('${f.next}')">
+            <span>${f.label}</span>
+            <span class="intent-tag">${f.intent}</span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    card.innerHTML = `
+      <div class="grounded-zone">
+        ${fallbackHtml}
+        <div class="cite-row">${citesHtml}</div>
+      </div>
+      <div class="story-zone">
+        <div class="zone-label story">◆ AI 延伸讲解</div>
+        ${storyHtml}
+      </div>
+      ${followHtml}
+    `;
+    chat.appendChild(card);
+
+    card.querySelectorAll('.cite-chip').forEach(el => {
+      el.addEventListener('click', () => {
+        const c = v1Steps[el.dataset.step].cites[Number(el.dataset.idx)];
+        jumpV1Map(c.year, c.pin);
+      });
+    });
+
+    if (step.cites[0]) jumpV1Map(step.cites[0].year, step.cites[0].pin);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function resetV1() { renderV1Turn('start', true); }
+  function toggleKeyState() {
+    hasApiKey = !hasApiKey;
+    document.getElementById('key-state-text').textContent = hasApiKey ? '已配置 BYO Key' : '无 Key（离线兜底）';
+    resetV1();
+  }
+
+  /* ==================== 视图 2 数据与逻辑 ==================== */
+  const graphNodes = {
+    weiqing: { name: '卫青', role: '大司马大将军', x: 165, y: 110, note: '卫青（？—前 106）：由平阳公主府骑奴起步，七击匈奴收复河套，与外甥霍去病并称“帝国双璧”。' },
+    huoqubing: { name: '霍去病', role: '骠骑将军', x: 265, y: 65, note: '霍去病（前 140—前 117）：卫青外甥，自幼在汉武帝身边成长，河西之战与漠北封狼居胥的主将。' },
+    hanwudi: { name: '汉武帝', role: '西汉第七位皇帝', x: 165, y: 30, note: '汉武帝刘彻（前 156—前 87）：改汉初和亲为战略反攻，重用卫青、霍去病与张骞，开拓河西四郡。' },
+    pingyang: { name: '平阳公主', role: '武帝长姐 / 卫青妻', x: 65, y: 70, note: '平阳公主：汉武帝之姐，早期提携卫子夫与卫青，晚年下嫁功成名就的卫青。' },
+    weizifu: { name: '卫子夫', role: '孝武卫皇后', x: 75, y: 165, note: '卫子夫：卫青之姐、汉武帝第二任皇后，平阳府歌女出身，开启卫氏外戚在武帝朝的兴盛。' },
+    zhangqian: { name: '张骞', role: '博望侯', x: 260, y: 168, note: '张骞：两次出使西域，曾随卫青出征以军功封侯，与军事行动共同打通丝绸之路。' }
+  };
+  const graphEdges = [
+    ['weiqing', 'huoqubing', '舅甥'],
+    ['weiqing', 'hanwudi', '君臣'],
+    ['hanwudi', 'huoqubing', '培养'],
+    ['weiqing', 'pingyang', '旧主/夫妻'],
+    ['weiqing', 'weizifu', '姐弟'],
+    ['weiqing', 'zhangqian', '同征匈奴']
+  ];
+  let activeNode = 'weiqing';
+
+  function renderGraph(svgId, noteId) {
+    const svg = document.getElementById(svgId);
+    if (!svg) return;
+    let html = '';
+    graphEdges.forEach(([a, b, label]) => {
+      const na = graphNodes[a], nb = graphNodes[b];
+      const hl = (a === activeNode || b === activeNode);
+      const mx = (na.x + nb.x) / 2, my = (na.y + nb.y) / 2;
+      html += `<line x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}" stroke="${hl ? '#A83B24' : '#B5A88F'}" stroke-width="${hl ? 1.8 : 1.1}" stroke-dasharray="${hl ? '' : '3 2'}"/>`;
+      html += `<rect x="${mx-22}" y="${my-8}" width="44" height="15" rx="3" fill="#F5EEDC" stroke="none"/>`;
+      html += `<text x="${mx}" y="${my+3}" text-anchor="middle" font-size="9.5" fill="${hl ? '#A83B24' : '#8A7E6C'}">${label}</text>`;
+    });
+    Object.entries(graphNodes).forEach(([k, n]) => {
+      const isCenter = k === activeNode;
+      html += `
+        <g class="graph-node" onclick="selectGraphNode('${k}')">
+          <circle cx="${n.x}" cy="${n.y}" r="${isCenter ? 24 : 20}" fill="${isCenter ? '#A83B24' : '#FDF9EF'}" stroke="${isCenter ? '#FBF5E7' : '#A83B24'}" stroke-width="${isCenter ? 2.5 : 1.4}"/>
+          <text x="${n.x}" y="${n.y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${isCenter ? '#fff' : '#2A2622'}">${n.name}</text>
+        </g>
+      `;
+    });
+    svg.innerHTML = html;
+    if (noteId) document.getElementById(noteId).textContent = graphNodes[activeNode].note;
+  }
+
+  function selectGraphNode(k) {
+    activeNode = k;
+    renderGraph('v2-graph', 'v2-rel-note');
+    renderGraph('t-graph', 't-rel-note');
+  }
+
+  const arcStages = [
+    { key: 'RISE', label: '兴起', years: '前202—前180', text: '楚汉之争后休养生息，行郡国并行制，面对匈奴暂取和亲守势。' },
+    { key: 'PEAK', label: '鼎盛', years: '前180—前87', text: '经文景之治积蓄国力，汉武帝推恩令削藩、盐铁官营，遣卫青霍去病北击匈奴、通西域。' },
+    { key: 'TURNING', label: '转折', years: '前87—前49', text: '武帝晚年轮台罪己诏止战息民，昭宣中兴设西域都护府，但土地兼并渐显。' },
+    { key: 'DECLINE', label: '衰落', years: '前49—公元8', text: '外戚王氏专权与社会矛盾激化，最终王莽代汉建新，西汉终结。' }
+  ];
+  let activeArc = 1;
+  function renderArc() {
+    document.getElementById('v2-arc-bar').innerHTML = arcStages.map((s, i) => `
+      <button class="arc-btn ${i === activeArc ? 'active' : ''}" onclick="activeArc=${i};renderArc()">
+        <div>${s.label}</div>
+        <div style="font-size:9px;opacity:0.85;">${s.years}</div>
+      </button>
+    `).join('');
+    const cur = arcStages[activeArc];
+    document.getElementById('v2-arc-detail').innerHTML = `<strong>${cur.label}（${cur.years}）：</strong>${cur.text}`;
+  }
+
+  function renderMedia() {
+    const items = [
+      { kind: '纪录片', cls: '', title: '《河西走廊》（央视）', desc: '第 1–2 集生动还原张骞出使与霍去病河西之战，极适合配疆域图观看。' },
+      { kind: '成语', cls: 'idiom', title: '封狼居胥', desc: '前 119 年霍去病漠北筑坛祭天，成为中国古代武将的最高荣誉象征。' },
+      { kind: '公版古籍', cls: 'book', title: '《史记·卫将军骠骑列传》', desc: '司马迁亲历时代写就，卫青之稳与霍去病之锐跃然纸上。' }
+    ];
+    document.getElementById('v2-media-list').innerHTML = items.map(m => `
+      <div class="media-item">
+        <span class="media-badge ${m.cls}">${m.kind}</span>
+        <div>
+          <div style="font-weight:700;color:var(--ink);">${m.title}</div>
+          <div style="color:var(--ink-soft);margin-top:2px;">${m.desc}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  /* ==================== 视图 3：平板横屏互斥双栏 ==================== */
+  const tabletEpochs = [
+    {
+      yearLabel: '公元前 119 年 · 西汉',
+      mapLabel: '长安 · 漠北之战',
+      dot: [305, 255],
+      territory: 'M 110 290 Q 250 150 430 190 T 560 270 L 510 410 L 140 390 Z',
+      worldShort: '罗马共和国吞并地中海东岸（前146—前100）',
+      worldTitle: '前 119 年同期世界 · 罗马共和国扩张',
+      worldDesc: '罗马刚在布匿战争后掌控西地中海并吞并希腊，正由城邦体制向跨海帝国转型。',
+      worldContrast: '西汉打通河西走廊、罗马控制地中海，欧亚两端首次具备丝路贯通的政治基础。',
+      storyTitle: '西汉 · 由守转攻的战略拐点',
+      storyBody: '历经文景七十年休养，汉武帝在此年发动漠北决战，卫青与霍去病分兵出塞，彻底扭转汉匈攻守格局。'
+    },
+    {
+      yearLabel: '公元 744 年 · 盛唐',
+      mapLabel: '洛阳 · 李白杜甫初会',
+      dot: [350, 245],
+      territory: 'M 80 260 Q 260 120 460 160 T 575 265 L 520 420 L 120 400 Z',
+      worldShort: '阿拉伯阿拔斯王朝将兴 · 欧亚文明交汇（750）',
+      worldTitle: '744 年同期世界 · 阿拉伯帝国黄金时代前夜',
+      worldDesc: '倭马亚王朝末期，中亚与西亚商路空前繁荣，造纸术即将经怛罗斯传入伊斯兰世界。',
+      worldContrast: '盛唐长安与巴格达遥相呼应，诗歌、胡乐与西域贸易达到中古世界顶峰；十年后安史之乱将成盛衰分水岭。',
+      storyTitle: '盛唐 · 诗歌与疆域的双重巅峰',
+      storyBody: '天宝三载，李白赐金放还，在洛阳与杜甫、高适相遇。看似盛世繁华，边镇节度使权力已悄然坐大。'
+    },
+    {
+      yearLabel: '公元 1776 年 · 清乾隆',
+      mapLabel: '北京 · 乾隆四十一年',
+      dot: [395, 195],
+      territory: 'M 65 210 Q 260 75 510 110 T 595 290 L 510 445 L 115 415 Z',
+      worldShort: '瓦特蒸汽机商用 & 美国《独立宣言》（1776）',
+      worldTitle: '1776 年同期世界 · 工业革命与启蒙浪潮',
+      worldDesc: '英国瓦特改良蒸汽机投入商用，亚当·斯密发表《国富论》，北美十三州签署《独立宣言》。',
+      worldContrast: '清朝疆域达到历史极盛，但实行广州一口通商与闭关政策；同一时刻西方已启动工业化，百年大分流由此拉开。',
+      storyTitle: '清乾隆 · 疆域极盛背后的大分流',
+      storyBody: '平定大小金川与准噶尔后，清廷版图空前辽阔；但若横向对照同期世界，农耕帝国与工业文明的代差已悄然成型。'
+    }
+  ];
+
+  let tEpochIdx = 0;
+  let tWbTab = 'story';
+  let tAiContextIdx = 0;
+  let tAiMessages = [
+    { role: 'user', text: '帮我讲讲公元前 119 年漠北之战为什么这么关键？' },
+    { role: 'ai', text: '漠北之战是西汉对匈奴的战略决战：卫青正面击溃伊稚斜单于主力，霍去病长驱两千余里封狼居胥，从此“漠南无王庭”。' }
+  ];
+
+  function updateTabletRatio() {
+    const leftClosed = document.getElementById('t-left-list').classList.contains('collapsed');
+    const rightClosed = document.getElementById('t-right-wb').classList.contains('collapsed');
+    const ratio = (!leftClosed && !rightClosed) ? '38%（警告：应互斥）' : (!rightClosed ? '58%（左栏互斥已收起）' : (!leftClosed ? '70%（右栏已收起）' : '93%（全屏地图）'));
+    document.getElementById('t-viewport-ratio').textContent = '当前地图视口：' + ratio;
+  }
+
+  function toggleTabletLeft() {
+    const left = document.getElementById('t-left-list');
+    const right = document.getElementById('t-right-wb');
+    const willOpen = left.classList.contains('collapsed');
+    left.classList.toggle('collapsed');
+    if (willOpen) right.classList.add('collapsed');
+    updateTabletRatio();
+  }
+
+  function toggleTabletRight() {
+    const left = document.getElementById('t-left-list');
+    const right = document.getElementById('t-right-wb');
+    const willOpen = right.classList.contains('collapsed');
+    right.classList.toggle('collapsed');
+    if (willOpen) left.classList.add('collapsed');
+    updateTabletRatio();
+  }
+
+  function toggleWorldPopover() {
+    document.getElementById('t-world-popover').classList.toggle('open');
+  }
+
+  function setTabletEpoch(idx) {
+    tEpochIdx = idx;
+    const ep = tabletEpochs[idx];
+    document.getElementById('t-slider').value = idx;
+    document.getElementById('t-year-label').textContent = ep.yearLabel;
+    document.getElementById('t-map-label').textContent = ep.mapLabel;
+    document.getElementById('t-dot').setAttribute('cx', ep.dot[0]);
+    document.getElementById('t-dot').setAttribute('cy', ep.dot[1]);
+    document.getElementById('t-territory').setAttribute('d', ep.territory);
+    document.getElementById('t-world-short').textContent = ep.worldShort;
+    document.getElementById('t-world-title').textContent = ep.worldTitle;
+    document.getElementById('t-world-desc').textContent = ep.worldDesc;
+    document.getElementById('t-world-contrast').textContent = ep.worldContrast;
+
+    [0,1,2].forEach(i => {
+      document.getElementById('band-' + i).classList.toggle('active', i === idx);
+      document.getElementById('st-' + i).classList.toggle('active', i === idx);
+    });
+
+    if (tWbTab === 'ai' && tEpochIdx !== tAiContextIdx) {
+      document.getElementById('t-sync-text').textContent = '地图已切至 ' + ep.yearLabel + '（未清空对话）';
+      document.getElementById('t-sync-bar').classList.add('show');
+    } else {
+      document.getElementById('t-sync-bar').classList.remove('show');
+      renderTabletWb();
+    }
+  }
+
+  function switchWbTab(tab, btn) {
+    tWbTab = tab;
+    document.querySelectorAll('.wb-tab').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    else document.querySelectorAll('.wb-tab')[tab === 'story' ? 0 : tab === 'rel' ? 1 : 2].classList.add('active');
+    if (tab !== 'ai' || tEpochIdx === tAiContextIdx) {
+      document.getElementById('t-sync-bar').classList.remove('show');
+    } else {
+      document.getElementById('t-sync-text').textContent = '地图已切至 ' + tabletEpochs[tEpochIdx].yearLabel + '（未清空对话）';
+      document.getElementById('t-sync-bar').classList.add('show');
+    }
+    renderTabletWb();
+  }
+
+  function syncAiContext() {
+    tAiContextIdx = tEpochIdx;
+    const ep = tabletEpochs[tEpochIdx];
+    tAiMessages.push({ role: 'user', text: '已同步到 ' + ep.yearLabel + '，帮我对比同期世界格局。' });
+    tAiMessages.push({ role: 'ai', text: ep.worldContrast });
+    document.getElementById('t-sync-bar').classList.remove('show');
+    renderTabletWb();
+  }
+
+  function askWorldCompare() {
+    document.getElementById('t-world-popover').classList.remove('open');
+    document.getElementById('t-right-wb').classList.remove('collapsed');
+    document.getElementById('t-left-list').classList.add('collapsed');
+    updateTabletRatio();
+    tAiContextIdx = tEpochIdx;
+    const ep = tabletEpochs[tEpochIdx];
+    tAiMessages.push({ role: 'user', text: '深度对比：' + ep.worldTitle });
+    tAiMessages.push({ role: 'ai', text: ep.worldDesc + ' ' + ep.worldContrast });
+    switchWbTab('ai');
+  }
+
+  function renderTabletWb() {
+    const body = document.getElementById('t-wb-body');
+    const ep = tabletEpochs[tEpochIdx];
+    if (tWbTab === 'story') {
+      body.innerHTML = `
+        <div class="card">
+          <div class="card-title"><span>${ep.storyTitle}</span></div>
+          <p style="font-size:12px;line-height:1.65;margin-bottom:8px;">${ep.storyBody}</p>
+          <button class="btn-mini" onclick="askWorldCompare()">在 AI 导游里深挖这段历史 →</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>放眼世界（同期对照）</span></div>
+          <p style="font-size:12px;line-height:1.6;"><strong>${ep.worldTitle}</strong><br/>${ep.worldContrast}</p>
+        </div>
+      `;
+    } else if (tWbTab === 'rel') {
+      body.innerHTML = `
+        <div class="card">
+          <div class="card-title"><span>微型人物关系图（点击切换）</span></div>
+          <svg class="graph-svg" id="t-graph" viewBox="0 0 330 220"></svg>
+          <div class="rel-note" id="t-rel-note"></div>
+        </div>
+      `;
+      renderGraph('t-graph', 't-rel-note');
+    } else {
+      body.innerHTML = tAiMessages.map(m => m.role === 'user'
+        ? `<div class="user-bubble">${m.text}</div>`
+        : `<div class="ai-card"><div class="story-zone"><div class="zone-label story">◆ AI 延伸讲解</div><p>${m.text}</p></div></div>`
+      ).join('');
+      body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  // 初始化
+  renderV1Turn('start', true);
+  renderGraph('v2-graph', 'v2-rel-note');
+  renderArc();
+  renderMedia();
+  setTabletEpoch(0);
+  updateTabletRatio();
+</script>
+</body>
+</html>

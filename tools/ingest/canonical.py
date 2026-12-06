@@ -29,8 +29,12 @@ SCHEMA_VERSION = "2"
 KIND_SNAPSHOT = "snapshot"
 KIND_LAYER = "layer"
 KIND_LORE = "lore"
+# v0.3 立体内容维度（M8）：与几何层一样逐条带 _provenance，缺出处即构建失败。
+KIND_RELATION = "relation"
+KIND_RESOURCE = "resource"
+KIND_WORLD_SYNC = "world_sync"
 
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*:(snapshot|layer|lore):.+$")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*:(snapshot|layer|lore|relation|resource|world_sync):.+$")
 LICENSE_RE = re.compile(r"^[A-Za-z0-9.+-]+$")
 
 META_PREFIX = "_"
@@ -66,6 +70,9 @@ def new_canonical(sources: list[dict]) -> dict:
         "lore": {},
         "snapshots": [],
         "layers": [],
+        "relations": [],
+        "resources": [],
+        "world_sync": [],
     }
 
 
@@ -146,6 +153,41 @@ def validate(canonical: dict, known_sources: set[str] | None = None) -> list[str
                 seen_names.add((kind, name))
 
             _check_features(f"{where}({name})", ent.get("features"), errors)
+
+    # v0.3 内容维度：不要求几何/name，但 _id 与 _provenance 同样是硬要求。
+    for kind, key in ((KIND_RELATION, "relations"),
+                      (KIND_RESOURCE, "resources"),
+                      (KIND_WORLD_SYNC, "world_sync")):
+        items = canonical.get(key)
+        if items is None:
+            continue
+        if not isinstance(items, list):
+            errors.append(f"{key}: 不是数组")
+            continue
+        for idx, ent in enumerate(items):
+            where = f"{key}[{idx}]"
+            if not isinstance(ent, dict):
+                errors.append(f"{where}: 不是对象")
+                continue
+            eid = ent.get("_id")
+            if not isinstance(eid, str) or not ID_RE.match(eid):
+                errors.append(f"{where}: _id 非法（需要 <source>:{kind}:<local>）：{eid!r}")
+            else:
+                if eid.split(":", 2)[1] != kind:
+                    errors.append(f"{where}: _id 维度段与所在键不符（应为 {kind}）：{eid!r}")
+                if eid in seen_ids:
+                    errors.append(f"{where}: _id 重复：{eid}")
+                else:
+                    seen_ids.add(eid)
+            prov = ent.get("_provenance")
+            if not isinstance(prov, dict):
+                errors.append(f"{where}: 缺 _provenance（内容条目没有出处就是编的）")
+                continue
+            for k in ("source", "license", "ref", "attribution"):
+                if not prov.get(k):
+                    errors.append(f"{where}: _provenance 缺 {k}")
+            if known_sources is not None and prov.get("source") not in known_sources:
+                errors.append(f"{where}: 未在 registry 登记的源：{prov.get('source')!r}")
 
     return errors
 

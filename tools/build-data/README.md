@@ -53,6 +53,41 @@ python3 tools/build-data/verify_split.py
 > **正当变化**。重录前必须证明「唯一差异就是泄漏要素」（批次2 已做：21 快照、456 泄漏、
 > 其他差异 0），否则会把丢数据误当成修复。证明后 `cp atlas.json.gz data/baseline/atlas.json.gz`。
 
+## 内容扩展包（v0.3+）
+
+界面文案与「朝代精编包」走独立管线，与 base 数据（第 1–5 步）分开：
+
+- **起草（离线、可选）**：先 `python3 tools/build-data/generate_pack_draft.py --dynasties tang --dry-run`
+  看本地已有史料统计（不耗 token）；配置 `YUJI_LLM_BASE_URL` / `YUJI_LLM_MODEL` / `YUJI_LLM_API_KEY`
+  （或本地 Ollama 的 `http://127.0.0.1:11434/v1`）后批量产出草稿到 `data/drafts/<id>/draft.json`。
+  草稿**不入库**（`.gitignore` 已挡），必须人工逐条审校：年份、地名、人物 ID 要对得上 base，
+  文案不得抄版权教材或现代论著——`_provenance` 与许可门禁会拦 AI 直出。
+  可选环境变量：`YUJI_LLM_SESSION_ID`（OpenCode Go 必需 `x-opencode-session`）、`YUJI_LLM_MAX_TOKENS`
+  （默认 8192，思考型模型建议 16384）、`YUJI_LLM_REASONING_EFFORT`（如 `none`；默认思考会烧掉
+  12–15K 输出预算导致 JSON 截断）、`YUJI_LLM_REPAIR_TRIES`（质检有硬错时自动回喂错误让模型修，
+  默认 0）、`YUJI_LLM_EXTRA_HEADERS` / `YUJI_LLM_USER_AGENT`（网关要求自定义 UA 时用）。
+  常用参数：`--repair-only`（只修已有草稿不重新生成）、`--repair-tries N`、`--revalidate`
+  （不发请求，用当前校验器重刷全部草稿的 `validationWarnings`）。
+  两条硬约束：① 包默认**不能裸引用人物**——`events.persons` 与关系端点只能取 base 已收录 key
+  或本包 `persons` 声明（v0.4.0 declare-before-use，见下）；② 包不能新增朝代 key，两晋要拆成
+  `xijin`/`dongjin` 两个包（base 没有合并的 `jin`）。
+- **新增人物（v0.4.0，PERSONS 维度）**：base 人物表（148 人）不是全史人物库，稀疏朝代必然
+  缺主线人物。包可在顶层 `persons` 数组声明自有画像（0–8 位），声明后本包 events/relations
+  才能引用，否则按悬空硬拦：
+  `{key: "own_<dynasty>_pe_*", zh, en, dynastyKey, span: [生, 卒] 或 []（生卒不详）, aliases?, ruler?(君主填 true), _provenance: {source}}`。
+  规则：key 必须 `own_` 前缀且不得与 base 重名（重名需整包 `merge: OVERRIDE` 走人审）；
+  `_provenance.source` 必填；同一人物 key 只允许一个包声明（跨包引用会随卸包变死链）。
+  base schema 已升到 4，旧包（`requiresBaseSchema ≤ 4`）继续放行，旧 App 会明确拒绝新包。
+- **打包**：`python3 tools/build-data/build_packs.py`（可加 `--pack`）。三条纪律：`reviewedBy` 为空直接拒绝、
+  重跑 `validate_draft()` 质检、确定性 gzip（mtime=0）+ 逐文件 sha256 后增量写 `packs/index.json`。
+- **校验**：`python3 tools/build-data/verify_packs.py [--self-test]` 检查结构/许可白名单/sha256/维度声明/
+  base schema 兼容，以及**悬空引用**（事件/关系/资源引用的人物、朝代 key 必须在 base lore 里真实存在，
+  否则装包后点人物是死链）。每次改包都要跑；反向自测会注入篡改与悬空引用验证它能红。
+- **示范包**：`xihan-wudi`（西汉文景至武帝：10 事件 / 11 人物关系 / 4 书影音 / 3 同期世界史 /
+  5 位包内新人物：汉景帝、周亚夫、李广、董仲舒、平阳公主），生成脚本
+  `tools/build-data/build_xihan_pack.py`，可确定性重建（`--check` 逐字节比对）。
+- 门禁已接入 `scripts/check.sh` 与 `scripts/accept.sh`（verify_packs 反向自测 + 真实校验 + build_packs 自测）。
+
 ## 复制到其他项目
 
 1. `fetch_vendor.sh` 改 `VENDOR` URL / `COMMIT` / sparse-checkout 目录。

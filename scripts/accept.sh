@@ -60,6 +60,11 @@ else
 fi
 
 run_gate "无障碍静态检查" python3 tools/gate/a11y_check.py
+run_gate "文案抽取器自测" python3 tools/build-data/extract_strings.py --self-test
+run_gate "界面文案抽取表" python3 tools/build-data/extract_strings.py --check
+run_gate "英文覆盖门禁" python3 tools/build-data/build_english_strings.py --check
+run_gate "内容包校验" bash -c 'python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py && python3 tools/build-data/build_xihan_pack.py --check'
+run_gate "内容包打包器自测" python3 tools/build-data/build_packs.py --self-test
 
 if adb devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -q .; then
   run_gate "golden 截图回归" bash scripts/golden.sh verify

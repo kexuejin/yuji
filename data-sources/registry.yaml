@@ -48,8 +48,36 @@ sources:
     adapter: adapters/own.py
     enabled: false
     notes: >-
-      自有考证/手绘（事件补丁、驿道、水系等）。命名空间 own:*，与 upstream:*
-      永不冲突；M2 用它验证「接第二个源不需要改构建代码」。
+      自有考证/手绘（事件补丁、兴衰脉络、人物关系注记、书影音推荐、中西对照等）。
+      命名空间 own:*，与 upstream:* 永不冲突。
+
+  - id: wikidata
+    kind: ingest
+    license: CC0-1.0
+    redistribute: true
+    commercial: true
+    attribution: "Wikidata Contributors (CC0 1.0)"
+    url: https://www.wikidata.org/
+    ref: 2026-12-05
+    adapter: adapters/wikidata.py
+    enabled: false
+    notes: >-
+      公有领域（CC0-1.0）结构化实体与人物亲属/师徒关系、世界史年份锚点骨架。
+      每次拉取必须钉死 snapshot 日期与 sha256。
+
+  - id: cbdb
+    kind: reference
+    license: CC-BY-NC-SA-4.0
+    redistribute: false
+    commercial: false
+    attribution: "China Biographical Database (CBDB)"
+    url: https://projects.iq.harvard.edu/cbdb
+    ref: none-pinned
+    adapter: adapters/cbdb.py
+    enabled: false
+    notes: >-
+      非商业许可（CC-BY-NC-SA）：仅可作本地考据校对，严禁进入任何发布产物与扩展包。
+      tools/ingest/policy.py 会拦截所有 source=cbdb 的 relations/resources 条目。
 
 # 产物级禁层：出现即失败。与 sanitize_geojson.py 的 FORBIDDEN_LAYERS 同源，
 # 但这里是唯一权威源，脚本要 import 它，不许各写一份。

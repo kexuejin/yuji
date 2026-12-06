@@ -57,12 +57,15 @@ def check(canonical: dict, reg: dict) -> list[str]:
     forbidden_layers = set(reg.get("forbiddenLayers") or [])
     forbidden_props = reg.get("forbiddenProperties") or {}
 
-    for key in ("snapshots", "layers"):
+    for key in ("snapshots", "layers", "relations", "resources", "world_sync"):
         for ent in canonical.get(key) or []:
             prov = ent.get("_provenance") or {}
             sid = prov.get("source")
-            name = ent.get("name")
-            if sid not in allowed:
+            name = ent.get("name") or ent.get("id")
+            if not sid:
+                # 缺出处 = 不可追溯，和「源不可再分发」同等级拦截（不静默放过）。
+                errors.append(f"{key}/{name}: 缺 _provenance.source（内容条目必须有出处）")
+            elif sid not in allowed:
                 errors.append(f"{key}/{name}: 源 {sid!r} 不可再分发，产物里不该出现")
 
     # 许可层内容泄漏：按 feature.properties 判定，而不是只看图层名——

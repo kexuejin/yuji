@@ -56,6 +56,48 @@ class PolicyTest(unittest.TestCase):
         c["layers"].append(ent("chgis-layer", source="chgis"))
         self.assertTrue(any("不可再分发" in e for e in policy.check(c, self.reg)))
 
+    # ---- v0.3 立体内容维度（WP-23）：cbdb 拦截 + 出处自测 ----
+
+    def dim_ent(self, kind, local_id, source="wikidata", license_id="CC0-1.0",
+                attribution="Wikidata Contributors (CC0 1.0)", prov=True):
+        e = {
+            "_id": canonical.entity_id(source, kind, local_id),
+            "name": local_id,
+        }
+        if prov:
+            e["_provenance"] = canonical.provenance(source, license_id, "2026-12-05", attribution)
+        return e
+
+    def test_cbdb_relation_is_blocked(self):
+        # cbdb（CC-BY-NC-SA）只能本地考据：人物关系边进了产物就必须失败。
+        c = new([])
+        c["relations"].append(self.dim_ent("relation", "li-bai-dufu", source="cbdb",
+                                           license_id="CC-BY-NC-SA-4.0",
+                                           attribution="CBDB"))
+        errors = policy.check(c, self.reg)
+        self.assertTrue(any(e.startswith("relations/") and "不可再分发" in e for e in errors), errors)
+
+    def test_cbdb_world_sync_is_blocked(self):
+        c = new([])
+        c["world_sync"].append(self.dim_ent("world_sync", "1453-constantinople", source="cbdb",
+                                            license_id="CC-BY-NC-SA-4.0", attribution="CBDB"))
+        self.assertTrue(any("world_sync/" in e and "不可再分发" in e
+                            for e in policy.check(c, self.reg)))
+
+    def test_resource_without_provenance_is_blocked(self):
+        c = new([])
+        c["resources"].append(self.dim_ent("resource", "book-sanguozhi", prov=False))
+        errors = policy.check(c, self.reg)
+        self.assertTrue(any(e.startswith("resources/") and "缺 _provenance.source" in e
+                            for e in errors), errors)
+
+    def test_wikidata_content_dimensions_pass(self):
+        c = new([])
+        c["relations"].append(self.dim_ent("relation", "li-bai-dufu"))
+        c["resources"].append(self.dim_ent("resource", "book-sanguozhi"))
+        c["world_sync"].append(self.dim_ent("world_sync", "1453-constantinople"))
+        self.assertEqual(policy.check(c, self.reg), [])
+
     def test_notice_lists_attribution(self):
         text = policy.notice_text(self.reg)
         self.assertIn("DeanChensj/jiangshan-map", text)
