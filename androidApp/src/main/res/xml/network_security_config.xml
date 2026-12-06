@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  全站默认禁止明文 HTTP：扩展包源与 AI 端点都必须是 https。
+  只对回环地址开例外，供开发/验收在 127.0.0.1 起临时包源服务器时使用
+  （PackInstaller.isAllowedUrl 也只放行 https 与回环 http）。
+  不这样做的话，targetSdk 28+ 会直接拒绝明文请求，错误信息是
+  "Cleartext HTTP traffic to 127.0.0.1 not permitted"，与本意（只允许 https）相反。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

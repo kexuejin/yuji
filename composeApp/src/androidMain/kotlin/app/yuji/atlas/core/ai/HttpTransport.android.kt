@@ -39,7 +39,12 @@ private class AndroidHttpTransport : HttpTransport {
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            BinaryHttpResponse(statusCode = 0, error = t.message ?: t::class.simpleName ?: "网络下载失败")
+            // 把 URL 与失败原因一起带回上层：在线包源 404/断流时用户要能看出是哪个地址失败，
+            // 只抛 "unexpected end of stream" 等于什么都没说。
+            BinaryHttpResponse(
+                statusCode = 0,
+                error = "下载失败（$url）：${t.message ?: t::class.simpleName ?: "网络异常"}",
+            )
         } finally {
             conn?.disconnect()
         }

@@ -21,6 +21,26 @@ python3 tools/release-data.py pack \
 
 发布：`gh release create vX.Y.Z dist/atlas-data-v1.zip dist/atlas-data-v1.manifest.json dist/yuji-audio-v1.zip`
 
+## 扩展包目录（在线更新入口，可选）
+
+设置页「检查更新」默认拉
+`https://github.com/kexuejin/yuji/releases/latest/download/packs-catalog.json`。
+该资产不随仓库分发，需要发布时生成并上传：
+
+```bash
+# 打包已审校草稿，同时生成远端目录（manifestSha256 由脚本按实际清单计算）
+python3 tools/build-data/build_packs.py \
+  --drafts-root data/drafts \
+  --packs-root dist/packs \
+  --emit-catalog dist/packs-catalog.json \
+  --base-url https://github.com/kexuejin/yuji/releases/download/vX.Y.Z/packs
+```
+
+把 `dist/packs-catalog.json` 和各包目录一起作为 Release 资产上传；客户端安装前会校验
+`manifestSha256` 与逐文件 sha256，同 id 且版本更高的包才会显示「更新」。没有上传时
+「检查更新」会报 `HTTP 404`（这是预期：目录尚未发布，不是客户端错误）。
+
+
 ## Android 签名与 APK
 
 签名材料**不入库**（`.gitignore` 已排除 `signing.properties`、`*.jks`、`*.keystore`）。构建时按顺序查找：
