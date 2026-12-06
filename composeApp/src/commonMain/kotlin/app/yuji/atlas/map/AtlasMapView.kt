@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import app.yuji.atlas.ui.text.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.splineBasedDecay
@@ -30,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -37,6 +41,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.luminance
@@ -421,6 +426,194 @@ fun AtlasMapView(
             }
         }
 
+        // ---- 静态底图层缓存（性能，2026-12-06）----
+        // 真机 profile：平移 ~20ms 里 GPU 光栅 ~10–12ms、RenderThread 合批 4–5ms，都花在
+        // 疆域多边形/湖泊河流的逐帧重光栅上。而这些图形只随「相机 + 图层开关 + 快照」变：
+        // 平移时 pan 只是整体位移，缩放只是同乘比例（Viewport 以屏幕中心为缩放轴），
+        // 所以把静态层按一个相机锚点渲染成位图，之后每帧只做一次缩放平移贴图。
+        // 位图四周多渲染 BASE_CACHE_MARGIN：平移时只要相机没挪出边距，就只是把已有位图
+        // 平移/缩放贴到屏幕上，谁也不重画；挪到边距 70% 或缩放漂移 >10% 时后台线程重建一版，
+        // 主线程只换引用，重建期间旧图照常精确变换绘制。行迹/事件/标记/地名/残影等动态层
+        // 仍逐帧矢量绘制，文字不失真、淡出不发涩。
+        val drawStaticBase: DrawScope.(MapCameraState, Viewport) -> Unit = { anchorCam, anchorVp ->
+            // 先铺一层不透明纸底：缓存位图若是透明的，疆域/晕渲的半透明会二次合成
+            //（先叠到位图透明底、再叠到屏幕纸底），颜色与直接绘制有细微差；
+            // 位图自带纸底后就与矢量路径的颜色完全一致（golden 回归可见）。
+            drawRect(paper)
+
+            // 批次3.2 绘制顺序：晕渲底 → 前朝残影 → 疆域 → 水系/湖泊 → 廊道 → 行迹 → 地标 → 地名
+            // 晕渲图按固定 bbox [58,2,152,62] 等距经纬采样，Viewport.toScreen 对任意经纬度线性映射，
+            // 故把整张图画到这两角确定的矩形即精确对齐，随相机 pan/zoom 自动同步。
+            if (relief != null) {
+                val (tlx, tly) = anchorVp.toScreen(58.0, 62.0)
+                val (brx, bry) = anchorVp.toScreen(152.0, 2.0)
+                drawImage(
+                    relief,
+                    dstOffset = IntOffset(tlx.toInt(), tly.toInt()),
+                    dstSize = IntSize((brx - tlx).toInt(), (bry - tly).toInt()),
+                    // 0.62 → 0.5：晕渲此前压过疆域色，整幅偏绿像卫星地形图；降一档后政权分色才是主体，
+                    // 地形退为「纸上的淡墨影」，更接近网页版与古舆图的层次
+                    alpha = if (darkUi) 0.9f else 0.5f,
+                    // 深色模式：晕渲是一张**亮色栅格**，不做处理就是深底上糊一块米黄——
+                    // 用 Modulate 乘一个暖褐做「暗室里的地形影」，山形起伏还在，纸色不再发白。
+                    colorFilter = if (darkUi) ColorFilter.tint(ReliefDarkTint, BlendMode.Modulate) else null,
+                )
+            }
+
+            if (layers.territory) {
+                // 一政权一色：填充用「tint 抬向纸色」的淡彩，描边用原 tint 加深——
+                // 这样「战国七雄」是七块冷暖不同的地盘，「大一统」是一整块，两者一眼能分开。
+                // 邻邦（role=neighbor，上游不给 tint）必须是极淡的暖赭陆块、且不描边：
+                // 它们占的面积最大（匈奴/丁零/月氏一片），按本国口径填 0.82 会把整幅地图压成
+                // 一块平绿、晕渲地形全被盖住——这是真机首屏最先暴露的问题。
+                for (g in territoryGroups) {
+                    if (g.isNeighbor) {
+                        drawCachedPaths(
+                            g.paths, anchorCam, w, h, strokeOnly = false,
+                            color = AtlasColors.Neighbor,
+                            fillAlpha = 0.14f,
+                            strokeAlpha = 0f,
+                            cull = true,
+                            pathBounds = g.bounds,
+                        )
+                    } else {
+                        drawCachedPaths(
+                            g.paths, anchorCam, w, h, strokeOnly = false,
+                            color = if (darkUi) territoryFillDark(g.color, g.isMain)
+                                    else territoryFill(g.color, paper, g.isMain),
+                            strokeColor = if (darkUi) territoryStrokeDark(g.color) else g.color,
+                            lineWidth = if (g.isMain) 1.3f else 1.1f,
+                            fillAlpha = territoryFillAlpha(if (g.isMain) "main" else null),
+                            strokeAlpha = if (g.isMain) 0.8f else 0.62f,
+                            cull = true,
+                            pathBounds = g.bounds,
+                        )
+                    }
+                }
+            }
+            // H17：州道政区线。两遍画——纸色衬底把线从疆域淡彩里「抬」出来（细墨线直接压在
+            // 填色上会糊成一片），再压一道墨线。深色模式下墨线看不见，改用纸色低透明。
+            val (regionList, regionBounds) = regionPaths
+            if (layers.regions && regionList.isNotEmpty()) {
+                val z = anchorCam.zoom
+                // 政区线压在红色疆域上：先铺一层宽而淡的纸色把它「压」住，
+                // 再走一根细墨线。只有纸色没有墨线时，边界看起来是裂缝而不是笔画。
+                val line = if (darkUi) AtlasColors.Paper.copy(alpha = 0.46f)
+                           else AtlasColors.Ink.copy(alpha = 0.50f)
+                val casing = if (darkUi) Color.Transparent else paper.copy(alpha = 0.30f)
+                translate(left = anchorCam.panX, top = anchorCam.panY) {
+                    scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
+                        val strokes: DrawScope.() -> Unit = {
+                            for (i in regionList.indices) {
+                                if (regionBounds != null && !inViewportRect(regionBounds[i], anchorCam, w, h, 3f)) continue
+                                val p = regionList[i]
+                                if (casing.alpha > 0.01f) {
+                                    drawPath(p, casing, style = Stroke(width = 2.6f / z))
+                                }
+                                drawPath(p, line, style = Stroke(width = 1.0f / z))
+                            }
+                        }
+                        if (polityClipPath != null) clipPath(polityClipPath) { strokes() } else strokes()
+                    }
+                }
+            }
+            // 水系：湖泊填充 + 河流按 rank 分级。首屏就画（zoom>1.4），不再等到 3.2×——
+            // 此前默认视野一条河都看不见，用户看到的是「光秃秃的色块」，这是不如网页最直观的一处。
+            if (layers.hydro) {
+                for ((fillAlpha, set) in lakePathsByAlpha) {
+                    drawCachedPaths(
+                        set.first, anchorCam, w, h, strokeOnly = false, color = AtlasColors.Water,
+                        lineWidth = 0.8f, fillAlpha = fillAlpha, strokeAlpha = 0.35f,
+                        cull = set.second != null, pathBounds = set.second,
+                    )
+                }
+                if (anchorCam.zoom > 1.4f) {
+                    for ((width, set) in riverPathsByWidth) {
+                        drawCachedPaths(
+                            set.first, anchorCam, w, h, strokeOnly = true,
+                            color = AtlasColors.Water.copy(alpha = 0.6f), lineWidth = width,
+                            cull = set.second != null, pathBounds = set.second,
+                        )
+                    }
+                }
+            }
+            if (layers.corridors && anchorCam.zoom > 2.6f) {
+                val (corridorList, corridorBounds) = corridorPaths
+                drawCachedPaths(corridorList, anchorCam, w, h, strokeOnly = true, color = AtlasColors.Gold.copy(alpha = 0.68f), lineWidth = 1.8f, dash = true,
+                    cull = corridorBounds != null, pathBounds = corridorBounds)
+            }
+        }
+
+        var baseCache by remember { mutableStateOf<BaseMapCache?>(null) }
+        // key 只放「会让位图内容变」的输入；残影/行迹/地标/地名是动态层，不在位图里。
+        val baseCacheKey = remember(
+            snapshot?.name, w, h, bbox, darkUi, layers.relief,
+            layers.territory, layers.regions, layers.hydro, layers.corridors, relief, zoomBucket,
+        ) {
+            "${snapshot?.name}|$w|$h|$bbox|$darkUi|$relief|${layers.relief}|" +
+                "${layers.territory}|${layers.regions}|${layers.hydro}|${layers.corridors}|$zoomBucket"
+        }
+        val cacheDensity = density
+        LaunchedEffect(baseCacheKey, snapshot?.name) {
+            if (snapshot == null) {
+                baseCache = null
+                return@LaunchedEffect
+            }
+            // 轮询而不是 snapshotFlow+collectLatest：渲染一次要几十毫秒，手势里每一帧都在改相机，
+            // collectLatest 会把在跑的渲染不停取消、缓存永远重建不出来。这里固定节奏检查
+            // 「缓存缺失 / 边距剩不到一半 / 缩放漂移」，需要时渲染一版并换引用，渲染期间旧图照常贴。
+            val margin = BASE_CACHE_MARGIN
+            while (true) {
+                delay(60)
+                val c = baseCache
+                // 0.7×边距重建：留 0.3×边距给「渲染要的那几十毫秒」里继续拖的距离，
+                // 正常手势不会看到纸色空带；同时不会每挪一点就重画（真机实测 0.5× 时
+                // 连续甩动会每秒重建十几次，把 20MB 位图的重新上传时间摊进帧里）。
+                // key 变化（换快照/切图层/主题/缩放档）必须立即重建：
+                // 轮询循环只看相机漂移，曾因此出现「旧图层残留」——图层开关后画面不变。
+                val drifted = c == null || c.key != baseCacheKey ||
+                    kotlin.math.abs(cam.panX - c.panX) > margin * 0.7f ||
+                    kotlin.math.abs(cam.panY - c.panY) > margin * 0.7f ||
+                    // 缩放只在动画结束后重建：双击/捏合动画里每过一档就重建 20MB 位图，
+                    // 峰值 Graphics 会涨到 200MB+（真机实测），低端机有 OOM 风险；
+                    // 动画期间用双线性拉伸（最多 2× 的短暂模糊），松手后 60ms 内重建回清晰版。
+                    (!cam.zoomAnimating && kotlin.math.abs(cam.zoom / c.zoom - 1f) > 0.20f)
+                if (!drifted) continue
+                val z0 = cam.zoom
+                val px0 = cam.panX
+                val py0 = cam.panY
+                val bmpW = (w + margin * 2f).toInt().coerceAtLeast(1)
+                val bmpH = (h + margin * 2f).toInt().coerceAtLeast(1)
+                val bitmap = withContext(Dispatchers.Default) {
+                    val image = ImageBitmap(bmpW, bmpH)
+                    androidx.compose.ui.graphics.Canvas(image).let { offscreen ->
+                        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                            density = cacheDensity,
+                            layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                            canvas = offscreen,
+                            size = Size(bmpW.toFloat(), bmpH.toFloat()),
+                        ) {
+                            val frozenCam = MapCameraState().apply {
+                                zoom = z0
+                                panX = px0
+                                panY = py0
+                            }
+                            // 位图比视口大 margin：内容按「视口尺寸 + 平移 margin」画，
+                            // 于是位图正中就是视口内容正中的那块，贴图时整体回移 margin 即可逐像素对齐。
+                            // 不能直接把 Viewport 宽高改成位图尺寸——等比投影的 scale 是
+                            // min(w/spanLon, h/spanLat)，宽高一起变大时 scale 会变，晕渲与矢量层会错位
+                            //（真机回归：map.png 差异 39%）。
+                            translate(left = margin, top = margin) {
+                                drawStaticBase(frozenCam, Viewport(bbox, w, h, z0, px0, py0))
+                            }
+                        }
+                    }
+                    image
+                }
+                baseCache = BaseMapCache(bitmap, z0, px0, py0, baseCacheKey)
+            }
+        }
+
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Canvas(
             Modifier
@@ -508,113 +701,38 @@ fun AtlasMapView(
         ) {
             drawRect(paper)
             if (snapshot == null) return@Canvas
-
-            // 批次3.2 绘制顺序：晕渲底 → 前朝残影 → 疆域 → 水系/湖泊 → 廊道 → 行迹 → 地标 → 地名
-            // 晕渲图按固定 bbox [58,2,152,62] 等距经纬采样，Viewport.toScreen 对任意经纬度线性映射，
-            // 故把整张图画到这两角确定的矩形即精确对齐，随相机 pan/zoom 自动同步。
-            if (relief != null) {
-                val (tlx, tly) = vp.toScreen(58.0, 62.0)
-                val (brx, bry) = vp.toScreen(152.0, 2.0)
+            // 静态底图：有缓存就一次贴图（手柄就是整张纹理），没缓存（首帧/重建中）先按矢量直接画。
+            val cachedBase = baseCache
+            if (cachedBase != null) {
+                val k = anchorZoomOf(cachedBase, cam)
+                // 位图比视口四周各大 BASE_CACHE_MARGIN，正常平移只用到「已经画好」的边距，
+                // 不会出现纸色空带；边距快用完时后台重建一次。
+                val margin = BASE_CACHE_MARGIN
+                val dx = w / 2f * (1f - k) + cam.panX - cachedBase.panX * k - margin * k
+                val dy = h / 2f * (1f - k) + cam.panY - cachedBase.panY * k - margin * k
                 drawImage(
-                    relief,
-                    dstOffset = IntOffset(tlx.toInt(), tly.toInt()),
-                    dstSize = IntSize((brx - tlx).toInt(), (bry - tly).toInt()),
-                    // 0.62 → 0.5：晕渲此前压过疆域色，整幅偏绿像卫星地形图；降一档后政权分色才是主体，
-                    // 地形退为「纸上的淡墨影」，更接近网页版与古舆图的层次
-                    alpha = if (darkUi) 0.9f else 0.5f,
-                    // 深色模式：晕渲是一张**亮色栅格**，不做处理就是深底上糊一块米黄——
-                    // 用 Modulate 乘一个暖褐做「暗室里的地形影」，山形起伏还在，纸色不再发白。
-                    colorFilter = if (darkUi) ColorFilter.tint(ReliefDarkTint, BlendMode.Modulate) else null,
+                    cachedBase.bitmap,
+                    dstOffset = IntOffset(dx.roundToInt(), dy.roundToInt()),
+                    dstSize = IntSize(
+                        ((w + margin * 2f) * k).roundToInt().coerceAtLeast(1),
+                        ((h + margin * 2f) * k).roundToInt().coerceAtLeast(1),
+                    ),
+                    // 平移时 k=1 是逐像素对齐；缩放中使用双线性重采样（默认 Low），
+                    // 比近邻平滑、比高质量便宜，且位图重建后立刻恢复清晰。
+                    filterQuality = FilterQuality.Low,
                 )
+            } else {
+                drawStaticBase(cam, vp)
             }
 
+            // 残影（前朝边界虚线）不进缓存：它只在启动后 1.2s 内淡出（见 ghostAlpha），
+            // 放进缓存会让缓存 key 每 200ms 变一次、反复重渲染 20MB 位图；
+            // 单独一条合批路径逐帧画只多一次 drawPath，且能保证淡出每一帧都精确。
             if (layers.ghost && ghostAlpha > 0.01f) {
                 val (ghostList, ghostBounds) = ghostPaths
                 drawCachedPaths(ghostList, cam, w, h, strokeOnly = true,
                     color = AtlasColors.Cinnabar.copy(alpha = ghostAlpha), dash = true,
                     cull = ghostBounds != null, pathBounds = ghostBounds)
-            }
-            if (layers.territory) {
-                // 一政权一色：填充用「tint 抬向纸色」的淡彩，描边用原 tint 加深——
-                // 这样「战国七雄」是七块冷暖不同的地盘，「大一统」是一整块，两者一眼能分开。
-                // 邻邦（role=neighbor，上游不给 tint）必须是极淡的暖赭陆块、且不描边：
-                // 它们占的面积最大（匈奴/丁零/月氏一片），按本国口径填 0.82 会把整幅地图压成
-                // 一块平绿、晕渲地形全被盖住——这是真机首屏最先暴露的问题。
-                for (g in territoryGroups) {
-                    if (g.isNeighbor) {
-                        drawCachedPaths(
-                            g.paths, cam, w, h, strokeOnly = false,
-                            color = AtlasColors.Neighbor,
-                            fillAlpha = 0.14f,
-                            strokeAlpha = 0f,
-                            cull = true,
-                            pathBounds = g.bounds,
-                        )
-                    } else {
-                        drawCachedPaths(
-                            g.paths, cam, w, h, strokeOnly = false,
-                            color = if (darkUi) territoryFillDark(g.color, g.isMain)
-                                    else territoryFill(g.color, paper, g.isMain),
-                            strokeColor = if (darkUi) territoryStrokeDark(g.color) else g.color,
-                            lineWidth = if (g.isMain) 1.3f else 1.1f,
-                            fillAlpha = territoryFillAlpha(if (g.isMain) "main" else null),
-                            strokeAlpha = if (g.isMain) 0.8f else 0.62f,
-                            cull = true,
-                            pathBounds = g.bounds,
-                        )
-                    }
-                }
-            }
-            // H17：州道政区线。两遍画——纸色衬底把线从疆域淡彩里「抬」出来（细墨线直接压在
-            // 填色上会糊成一片），再压一道墨线。深色模式下墨线看不见，改用纸色低透明。
-            val (regionList, regionBounds) = regionPaths
-            if (layers.regions && regionList.isNotEmpty()) {
-                val z = cam.zoom
-                // 政区线压在红色疆域上：先铺一层宽而淡的纸色把它「压」住，
-                // 再走一根细墨线。只有纸色没有墨线时，边界看起来是裂缝而不是笔画。
-                val line = if (darkUi) AtlasColors.Paper.copy(alpha = 0.46f)
-                           else AtlasColors.Ink.copy(alpha = 0.50f)
-                val casing = if (darkUi) Color.Transparent else paper.copy(alpha = 0.30f)
-                translate(left = cam.panX, top = cam.panY) {
-                    scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
-                        val strokes: DrawScope.() -> Unit = {
-                            for (i in regionList.indices) {
-                                if (regionBounds != null && !inViewportRect(regionBounds[i], cam, w, h, 3f)) continue
-                                val p = regionList[i]
-                                if (casing.alpha > 0.01f) {
-                                    drawPath(p, casing, style = Stroke(width = 2.6f / z))
-                                }
-                                drawPath(p, line, style = Stroke(width = 1.0f / z))
-                            }
-                        }
-                        if (polityClipPath != null) clipPath(polityClipPath) { strokes() } else strokes()
-                    }
-                }
-            }
-            // 水系：湖泊填充 + 河流按 rank 分级。首屏就画（zoom>1.4），不再等到 3.2×——
-            // 此前默认视野一条河都看不见，用户看到的是「光秃秃的色块」，这是不如网页最直观的一处。
-            if (layers.hydro) {
-                for ((fillAlpha, set) in lakePathsByAlpha) {
-                    drawCachedPaths(
-                        set.first, cam, w, h, strokeOnly = false, color = AtlasColors.Water,
-                        lineWidth = 0.8f, fillAlpha = fillAlpha, strokeAlpha = 0.35f,
-                        cull = set.second != null, pathBounds = set.second,
-                    )
-                }
-                if (cam.zoom > 1.4f) {
-                    for ((width, set) in riverPathsByWidth) {
-                        drawCachedPaths(
-                            set.first, cam, w, h, strokeOnly = true,
-                            color = AtlasColors.Water.copy(alpha = 0.6f), lineWidth = width,
-                            cull = set.second != null, pathBounds = set.second,
-                        )
-                    }
-                }
-            }
-            if (layers.corridors && cam.zoom > 2.6f) {
-                val (corridorList, corridorBounds) = corridorPaths
-                drawCachedPaths(corridorList, cam, w, h, strokeOnly = true, color = AtlasColors.Gold.copy(alpha = 0.68f), lineWidth = 1.8f, dash = true,
-                    cull = corridorBounds != null, pathBounds = corridorBounds)
             }
 
             // UX H3：行迹连线 + 编号图钉
@@ -1262,3 +1380,28 @@ private fun DrawScope.drawCachedPaths(
         }
     }
 }
+
+/**
+ * 静态底图层缓存的快照：位图 + 渲染时的相机锚点。
+ *
+ * 真机实测（Pixel 6，release）：纯矢量每帧平移 ~17–20ms（GPU 光栅 10–12ms + RenderThread 合批）；
+ * 贴上整张位图后主线程只剩一次 drawImage，GPU 只需采样一张纹理。
+ */
+private class BaseMapCache(
+    val bitmap: ImageBitmap,
+    val zoom: Float,
+    val panX: Float,
+    val panY: Float,
+    /** 渲染时的 baseCacheKey；轮询循环用它发现「图层/快照变了」并强制重建。 */
+    val key: String,
+)
+
+/**
+ * 静态底图缓存四周多渲染的边距（像素）。平移只消耗边距、不重画，边距快用完时重建；
+ * 取 260px 是「一个猛甩手势的位移量级」，再大只会白占内存（位图内存 = (w+2m)(h+2m)×4B）。
+ */
+private const val BASE_CACHE_MARGIN = 260f
+
+private fun anchorZoomOf(cache: BaseMapCache, cam: MapCameraState): Float =
+    (cam.zoom / cache.zoom).coerceIn(0.05f, 20f)
+
