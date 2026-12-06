@@ -27,7 +27,8 @@ echo "== android build =="
 if [ -f composeApp/src/commonMain/composeResources/files/atlas/atlas.json.gz ]; then
   echo "== data gates =="
   python3 tools/ingest/check_equivalence.py --self-test
-  python3 tools/build-data/verify_bundle.py
+  python3 tools/build-data/verify_bundle.py --raw data/raw \
+    --gz composeApp/src/commonMain/composeResources/files/atlas/atlas.json.gz
   python3 tools/build-data/verify_split.py
   python3 tools/build-data/test_gate.py
 else
