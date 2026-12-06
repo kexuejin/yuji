@@ -23,6 +23,15 @@ class MapCameraState {
     var userMoved: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * 双击缩放的弹簧动画进行中。
+     *
+     * 为什么单独标记：缩放动画每帧都要重排地名（字号/候选标签集随 zoom 变），
+     * 真机实测把单帧 UI 段从 ~1ms 抬到 ~3.3ms、总帧时 ~30ms（33fps）。
+     * 动画期间先不画标签（Google Maps 同款行为：停下再出字），是性价比最高的一刀。
+     */
+    var zoomAnimating: Boolean by mutableStateOf(false)
+
     fun markUserMoved() { userMoved = true }
 
     fun clearUserMoved() { userMoved = false }

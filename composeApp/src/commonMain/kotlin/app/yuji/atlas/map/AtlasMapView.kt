@@ -176,14 +176,24 @@ fun AtlasMapView(
     }
     // 批次3：晕渲底图资源（预翘曲成 app bbox 等距经纬网格，见 tools/build-data/warp_relief.py）
     val relief: ImageBitmap? = if (layers.relief) imageResource(Res.drawable.relief_warped) else null
-    // 批次A5：残影 fade——用 Animatable + tween(2850) 替代手动 4 档 delay。
-    // ghost 集合变化时重启计时；两年几何相同的残影集合为空，动画自然不可见。
-    val ghostAlphaAnim = remember(ghost?.name) { Animatable(0.55f) }
-    LaunchedEffect(ghost?.name) {
-        ghostAlphaAnim.snapTo(0.55f)
-        ghostAlphaAnim.animateTo(0f, animationSpec = tween(2850))
+    // 批次A5：残影 fade。ghost 集合变化时重启计时；两年几何相同的残影集合为空，动画自然不可见。
+    // 性能（2026-12-06 真机实测）：原来的 Animatable+tween(2850) 会让冷启动后整图**连续重绘
+    // 约 2.8 秒**（70 帧/0.7s，RenderThread 55-63%），期间拖动/缩放每帧 ~31ms、静止后 ~19ms。
+    // 残影只是「上一朝代淡出」的示意，不值得为它连续重绘整图——改成 6 档离散透明度
+    // （每 200ms 一跳，1.2s 结束），把 ~100 帧连续重绘压到 6 帧；用户一开始操作立即归零。
+    var ghostAlpha by remember(ghost?.name) { mutableFloatStateOf(0.55f) }
+    LaunchedEffect(ghost?.name, cam.userMoved) {
+        if (cam.userMoved) {
+            ghostAlpha = 0f
+            return@LaunchedEffect
+        }
+        ghostAlpha = 0.55f
+        // 6 档 × 200ms：视觉上仍是淡出，但每步只触发一次重绘（tween 是每帧一次）。
+        for (i in 1..6) {
+            kotlinx.coroutines.delay(200)
+            ghostAlpha = 0.55f * (1f - i / 6f)
+        }
     }
-    val ghostAlpha = ghostAlphaAnim.value
 
     BoxWithConstraints(
         modifier.fillMaxSize().onGloballyPositioned { mapOrigin.value = it.positionInRoot() }
@@ -205,11 +215,17 @@ fun AtlasMapView(
         // 批次B1/B2：相机动画（惯性甩动 + 双击平滑缩放）共用同一个 Job，
         // 任何新手势开始都要先取消上一次——否则「甩到一半又按住」会两个 job 抢着写 pan。
         val scope = rememberCoroutineScope()
+        // 残影淡出是「启动后整图连续重绘」的唯一来源：用户一开始操作就立即收掉，
+        // 不跟手势抢帧（直接写状态；LaunchedEffect 的循环下一跳也读到 0 提前结束）。
+        val finishGhostFade: () -> Unit = {
+            if (ghostAlpha > 0f) ghostAlpha = 0f
+        }
         var cameraJob by remember { mutableStateOf<Job?>(null) }
         // 速度阈值 120px/s：低于此值肉眼就是「松手停住」，不做惯性，避免轻点后地图自己飘
         val startFling: (Float, Float) -> Unit = { vx, vy ->
             if (hypot(vx, vy) > 120f) {
                 cameraJob?.cancel()
+                finishGhostFade()
                 cameraJob = scope.launch {
                     val decay = splineBasedDecay<Float>(density)
                     val ax = Animatable(cam.panX)
@@ -232,12 +248,14 @@ fun AtlasMapView(
         // 双击缩放：锚定触点，逐帧把 pan 和 zoom 一起推（只在终点赋值会「跳一下」再漂移）
         val animateZoomBy: (Offset, Float) -> Unit = { focus, factor ->
             cameraJob?.cancel()
+            finishGhostFade()
             scope.launch {
                 val z0 = cam.zoom
                 val pan0X = cam.panX
                 val pan0Y = cam.panY
                 val target = (z0 * factor).coerceIn(0.5f, 8f)
                 val anim = Animatable(z0)
+                cam.zoomAnimating = true
                 anim.animateTo(
                     targetValue = target,
                     animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -248,6 +266,7 @@ fun AtlasMapView(
                     cam.panY = pan0Y * k + (focus.y - h / 2f) * (1f - k)
                     cam.clampPan(bbox, w, h)
                 }
+                cam.zoomAnimating = false
             }
         }
         // 多人并看自动取景：默认 cover 视野在竖屏只露约 27° 经度，而「碎叶城→苏州」横跨 45°，
@@ -413,6 +432,7 @@ fun AtlasMapView(
                         // 批次5.1：缩放锚定触点（Google Earth 手感）——k 用钳制后的 zoom 反算，
                         // 触边界时触点不漂移。centroid=C 时退化为 pan*k+panChange（中心锚点）。
                         if (panChange != androidx.compose.ui.geometry.Offset.Zero || zoomChange != 1f) {
+                            finishGhostFade()
                             cam.markUserMoved()
                             // 批次B1：手指重新按住就立刻停住惯性，不然会和衰减动画抢 pan
                             cameraJob?.cancel()
@@ -726,7 +746,9 @@ fun AtlasMapView(
             // H17：只遍历政权面。政区面也有 title/anchor（「京畿路」），混进来会在放大后
             // 被当成国名写在图上。
             val labelHalo = Shadow(color = paper, offset = Offset.Zero, blurRadius = 5f)
-            if (layers.labels && layers.territory) {
+            // 缩放动画期间不出标签：每帧重排文字实测占 UI 段 3.3ms/帧（见 MapCameraState.zoomAnimating）。
+            val showLabels = layers.labels && !cam.zoomAnimating
+            if (showLabels && layers.territory) {
                 RegionLayer.polities(snapshot).forEach { f ->
                     val p = f.properties
                     val title = p.title ?: return@forEach
@@ -764,7 +786,7 @@ fun AtlasMapView(
             // H17：政区名（路/道/省/布政使司…）。只在放大到 2.2×、且是一级政区时才写，
             // 优先级排在地名之后（2 > 关隘 0 / 城池 1），挤不下时先让政区名让位——
             // 「应天府在哪」比「这是京畿路」更常被问。
-            if (layers.labels && layers.regions) {
+            if (showLabels && layers.regions) {
                 val capStyle = TextStyle(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Normal,
@@ -818,7 +840,7 @@ fun AtlasMapView(
                 // 视觉精修：地名标注（设计第3节）
                 // - 默认缩放：只标事件/关隘（数量少、分散），加半透明底衬避免与地图糊在一起
                 // - 放大≥3.5×：再标注全部城池（此时分散得开，不会挤成一团）
-                val shouldLabel = layers.labels && m.label.isNotBlank() && when {
+                val shouldLabel = showLabels && m.label.isNotBlank() && when {
                     m.kind != MapMarker.Kind.CITY -> true   // 事件/关隘：首屏就标
                     else -> cam.zoom > 3.5f                  // 城池：放大才标
                 }

@@ -75,7 +75,16 @@ fun ChronicleBand(
     // ②编年带是「书脊」这种静态参照物，一直闪反而分心。
     // 所以只在朝代变化时脉冲若干次就停，静止态完全不动。
     val pulseAnim = remember { Animatable(1f) }
+    // 性能（2026-12-06 真机实测）：Compose 一帧重绘整棵树——编年带自己只是 26dp 的 Canvas，
+    // 但它的动画会连带地图 Canvas 每帧重画（地图单帧 ~30ms）。冷启动时 current.name 从默认值
+    // 变成快照朝代，会触发 3 次呼吸 = 2.5 秒连续重绘（实测 70 帧/0.7s），正好和首屏窗口叠加。
+    // 冷启动不算「换朝」：只对之后的真实跳变做呼吸；另外首 1 秒内的跳变是数据加载噪声，一并跳过。
+    var pulseSeenName by remember { mutableStateOf<String?>(null) }
+    val bandStartNanos = remember { System.nanoTime() }
     LaunchedEffect(current.name) {
+        val firstEmission = pulseSeenName == null
+        pulseSeenName = current.name
+        if (firstEmission || System.nanoTime() - bandStartNanos < 1_000_000_000L) return@LaunchedEffect
         repeat(3) {
             pulseAnim.animateTo(0.62f, animationSpec = tween(420))
             pulseAnim.animateTo(1f, animationSpec = tween(420))
