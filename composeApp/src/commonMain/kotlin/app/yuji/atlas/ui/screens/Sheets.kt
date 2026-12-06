@@ -694,7 +694,13 @@ fun PersonSheet(
 ) {
     val loaded = remember(key) { state.journey.load(key) }
     val journey: app.yuji.atlas.model.Journey? = state.journey.current()
-    val rootModifier = if (expanded) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxWidth().padding(16.dp)
+    // M8 之后人物卡变长（关系网 + 延伸书影音 + 相关史料），手机抽屉在不滚动时会被
+    // ModalBottomSheet 的可用高度截断：横屏只剩关系图画布，竖屏顶到导航条，关系节点的
+    // 名称/关系边说明根本点不到。与城市沿革同一个解法——整列可滚（见本文件上方说明）；
+    // 平板整栏（expanded）仍交给内部的 weight 列表滚动，不能再套 verticalScroll，
+    // 否则「无限高约束 + weight」会崩。
+    val rootModifier = if (expanded) Modifier.fillMaxSize().padding(16.dp)
+    else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
     Column(rootModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!loaded || journey == null) {
             // UX M6：无正式行迹不等于空页。事件里的出场人物（李斯、王翦等）大多走这里，
