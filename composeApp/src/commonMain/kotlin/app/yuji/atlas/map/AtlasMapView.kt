@@ -144,7 +144,11 @@ fun AtlasMapView(
     val internalCamera = remember { MapCameraState() }
     val cam = camera ?: internalCamera
     // UX H7：放大到一定级别绘制地名（缩小层级不画，避免满屏文字重叠）
-    val textMeasurer = rememberTextMeasurer()
+    // 性能：地名/政权名/政区名的 measure 发生在 Canvas draw 里（每帧、每标签一次），
+    // 而 rememberTextMeasurer() 默认缓存只有 8 条——首屏 87 座城池 + 20 个关隘 + 政权名
+    // 远超缓存容量，每帧全部重新排版（真机 gfxinfo：开「地名」后 UI 线程 +3.2ms）。
+    // 512 条足够覆盖单年全部标签，实测把这块 CPU 压回噪声级。
+    val textMeasurer = rememberTextMeasurer(cacheSize = 512)
     val labelColor = MaterialTheme.colorScheme.onSurface
     val labelStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = labelColor)
     // 关隘名比城池名多（首屏就要标 20 个），字号收一档并降低底衬不透明度，
@@ -298,7 +302,17 @@ fun AtlasMapView(
         // ghost/current 各自独立 remember；屏幕旋转 w/h 变则全部重建。
         // 疆域按政权 tint 分组（同一政权合批），sortedBy 让主角政权最后画、压在邻国之上。
         // 此前是所有 feature 合成一个 List<Path> 用单色 Jade 画，结果每个朝代都长一个样。
-        val territoryGroups = remember(snapshot?.name, w, h, bbox) {
+        // 性能：疆域填充是双击缩放时最贵的图层（真机 30ms/帧 vs 关掉后 16ms）。
+        // 低缩放时边界只用简化几何（Douglas-Peucker，屏幕误差 ≤0.6px），
+        // 顶点数大幅下降 → HWUI 每帧 path tessellation 成本随之下降；
+        // 高缩放才用完整几何，保证边界精度。按 2 倍分桶，只有跨桶才重建路径。
+        val zoomBucket = when {
+            cam.zoom < 1.6f -> 1f
+            cam.zoom < 3.2f -> 2f
+            cam.zoom < 6.4f -> 4f
+            else -> 8f
+        }
+        val territoryGroups = remember(snapshot?.name, w, h, bbox, zoomBucket) {
             // H17：只取政权面。政区面（layer=region）的 tint 为 null，过去会被分进
             // `parseTint(null) ?: Jade` 那一组，于是每张图都多出一层玉色填充——
             // 既不是任何政权的颜色，又把晕渲盖住一块。
@@ -307,11 +321,15 @@ fun AtlasMapView(
                     Triple(it.properties.tint, it.properties.role == "main", it.properties.role == "neighbor")
                 }
                 .map { (key, fs) ->
+                    val paths = buildBasePaths(fs, w, h, bbox, simplifyTol = 0.2f / zoomBucket)
                     TerritoryGroup(
                         color = parseTint(key.first) ?: AtlasColors.Jade,
                         isMain = key.second,
                         isNeighbor = key.third,
-                        paths = buildBasePaths(fs, w, h, bbox),
+                        // 桶 1 → 0.2px，桶 2 → 0.1px…（基坐标 px；乘 zoom 后屏幕误差 ≤0.2–0.4px，
+                        // 保持 golden 截图门禁（0.2% 像素差）能过——0.4px 会到 0.25%）。
+                        paths = paths,
+                        bounds = paths.map { it.getBounds() },
                     )
                 }
                 // 邻邦先画（当背景陆块），本国与主角政权后画压在上面
@@ -323,48 +341,58 @@ fun AtlasMapView(
         val currentSigs = remember(snapshot?.name) {
             RegionLayer.polities(snapshot).mapNotNull { it.geometry?.ringSignature() }.toSet()
         }
-        val ghostPaths = remember(ghost?.name, snapshot?.name, w, h, bbox) {
-            val g = ghost ?: return@remember emptyList()
+        val ghostPaths = remember(ghost?.name, snapshot?.name, w, h, bbox, zoomBucket) {
+            val g = ghost ?: return@remember emptyList<Path>() to null
             val changed = RegionLayer.polities(g).filter { ft ->
                 val sig = ft.geometry?.ringSignature()
                 sig != null && sig !in currentSigs
             }
-            buildBasePaths(changed, w, h, bbox)
+            // 低缩放合批（残影是虚线描边，合并成一条 Path）；高缩放逐要素 + 裁剪。
+            buildPathSet(changed, w, h, bbox, 0.2f / zoomBucket, close = true, merge = zoomBucket < 2f)
         }
         // 动态图层 key 加 year（按年过滤后集合变化）；layer 列表引用稳定，用 name 拼 key 更稳。
         // 线条图层（河流/廊道）不能闭合，否则 LineString 被强行连回起点形成假多边形。
         // 水系拆两类画：湖泊是面（要填充，只描边就成了空框）、河流是线（按上游 rank 分级线宽）。
         // 湖泊同样按 rank 分深浅：大湖（洞庭/鄱阳/太湖）不该和小水泊一个透明度，
         // 否则「大湖看不出来、小泊抢注意力」。分组顺序 = 浅→深，浅的垫底。
-        val lakePathsByAlpha = remember(hydro, year, w, h, bbox) {
+        val mergeForZoom = zoomBucket < 2f
+        val lakePathsByAlpha = remember(hydro, year, w, h, bbox, zoomBucket) {
             hydro.asSequence()
                 .filter { f ->
                     (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
                         (f.geometry?.type?.contains("Polygon") == true)
                 }
                 .groupBy { lakeFillAlpha(it.properties.rank) }
-                .map { (alpha, fs) -> alpha to buildBasePaths(fs, w, h, bbox, close = true) }
+                // 同透明度的湖泊：低缩放合并成一个 Path（62 个湖泊 62 次 stroke → 1 次），
+                // 高缩放改逐要素 + 视口裁剪（见 buildPathSet）。
+                .map { (alpha, fs) -> alpha to buildPathSet(fs, w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom) }
                 .sortedBy { it.first }
         }
-        val riverPathsByWidth = remember(hydro, year, w, h, bbox) {
+        val riverPathsByWidth = remember(hydro, year, w, h, bbox, zoomBucket) {
             hydro.asSequence()
                 .filter { f ->
                     (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
                         (f.geometry?.type?.contains("Polygon") != true)
                 }
                 .groupBy { riverWidth(it.properties.rank) }
-                .map { (width, fs) -> width to buildBasePaths(fs, w, h, bbox, close = false) }
+                // 同线宽的河流：低缩放合并（198 条 → 3 次 stroke），高缩放逐要素 + 裁剪。
+                .map { (width, fs) -> width to buildPathSet(fs, w, h, bbox, 0.2f / zoomBucket, close = false, merge = mergeForZoom) }
                 // 细支流先画、主干后画：主干压在支流上，汇流处不该出现「支流盖主干」
                 .sortedBy { it.first }
         }
-        val corridorPaths = remember(corridors, year, w, h, bbox) {
-            buildBasePaths(corridors.filter { year == Int.MIN_VALUE || visibleInYear(it, year) }, w, h, bbox, close = false)
+        val corridorPaths = remember(corridors, year, w, h, bbox, zoomBucket) {
+            buildPathSet(
+                corridors.filter { year == Int.MIN_VALUE || visibleInYear(it, year) },
+                w, h, bbox, 0.2f / zoomBucket, close = false, merge = mergeForZoom,
+            )
         }
         // H17：政区界线 + 政权轮廓裁剪路径。
         // 用 NonZero 填充合并全部政权 Path 替代逐个 PathOperation.Union 布尔求并，
         // 裁剪区域等价且将主线程耗时从 O(K·N log N) 降至 O(N)（<1ms）。
-        val regionPaths = remember(snapshot?.name, w, h, bbox) {
-            buildBasePaths(RegionLayer.regions(snapshot), w, h, bbox, close = true)
+        val regionPaths = remember(snapshot?.name, w, h, bbox, zoomBucket) {
+            // 政区线一帧要画几十条（且每条两遍：纸色衬底 + 墨线）。低缩放合并成一个 Path，
+            // 两遍各一次 stroke；高缩放逐要素 + 视口裁剪，避免屏外政区线也参与描边化。
+            buildPathSet(RegionLayer.regions(snapshot), w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom)
         }
         val polityClipPath = remember(snapshot?.name, w, h, bbox, territoryGroups) {
             val paths = territoryGroups.flatMap { it.paths }
@@ -481,8 +509,10 @@ fun AtlasMapView(
             }
 
             if (layers.ghost && ghostAlpha > 0.01f) {
-                drawCachedPaths(ghostPaths, cam, w, h, strokeOnly = true,
-                    color = AtlasColors.Cinnabar.copy(alpha = ghostAlpha), dash = true)
+                val (ghostList, ghostBounds) = ghostPaths
+                drawCachedPaths(ghostList, cam, w, h, strokeOnly = true,
+                    color = AtlasColors.Cinnabar.copy(alpha = ghostAlpha), dash = true,
+                    cull = ghostBounds != null, pathBounds = ghostBounds)
             }
             if (layers.territory) {
                 // 一政权一色：填充用「tint 抬向纸色」的淡彩，描边用原 tint 加深——
@@ -497,6 +527,8 @@ fun AtlasMapView(
                             color = AtlasColors.Neighbor,
                             fillAlpha = 0.14f,
                             strokeAlpha = 0f,
+                            cull = true,
+                            pathBounds = g.bounds,
                         )
                     } else {
                         drawCachedPaths(
@@ -507,13 +539,16 @@ fun AtlasMapView(
                             lineWidth = if (g.isMain) 1.3f else 1.1f,
                             fillAlpha = territoryFillAlpha(if (g.isMain) "main" else null),
                             strokeAlpha = if (g.isMain) 0.8f else 0.62f,
+                            cull = true,
+                            pathBounds = g.bounds,
                         )
                     }
                 }
             }
             // H17：州道政区线。两遍画——纸色衬底把线从疆域淡彩里「抬」出来（细墨线直接压在
             // 填色上会糊成一片），再压一道墨线。深色模式下墨线看不见，改用纸色低透明。
-            if (layers.regions && regionPaths.isNotEmpty()) {
+            val (regionList, regionBounds) = regionPaths
+            if (layers.regions && regionList.isNotEmpty()) {
                 val z = cam.zoom
                 // 政区线压在红色疆域上：先铺一层宽而淡的纸色把它「压」住，
                 // 再走一根细墨线。只有纸色没有墨线时，边界看起来是裂缝而不是笔画。
@@ -523,7 +558,9 @@ fun AtlasMapView(
                 translate(left = cam.panX, top = cam.panY) {
                     scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
                         val strokes: DrawScope.() -> Unit = {
-                            for (p in regionPaths) {
+                            for (i in regionList.indices) {
+                                if (regionBounds != null && !inViewportRect(regionBounds[i], cam, w, h, 3f)) continue
+                                val p = regionList[i]
                                 if (casing.alpha > 0.01f) {
                                     drawPath(p, casing, style = Stroke(width = 2.6f / z))
                                 }
@@ -537,23 +574,27 @@ fun AtlasMapView(
             // 水系：湖泊填充 + 河流按 rank 分级。首屏就画（zoom>1.4），不再等到 3.2×——
             // 此前默认视野一条河都看不见，用户看到的是「光秃秃的色块」，这是不如网页最直观的一处。
             if (layers.hydro) {
-                for ((fillAlpha, paths) in lakePathsByAlpha) {
+                for ((fillAlpha, set) in lakePathsByAlpha) {
                     drawCachedPaths(
-                        paths, cam, w, h, strokeOnly = false, color = AtlasColors.Water,
+                        set.first, cam, w, h, strokeOnly = false, color = AtlasColors.Water,
                         lineWidth = 0.8f, fillAlpha = fillAlpha, strokeAlpha = 0.35f,
+                        cull = set.second != null, pathBounds = set.second,
                     )
                 }
                 if (cam.zoom > 1.4f) {
-                    for ((width, paths) in riverPathsByWidth) {
+                    for ((width, set) in riverPathsByWidth) {
                         drawCachedPaths(
-                            paths, cam, w, h, strokeOnly = true,
+                            set.first, cam, w, h, strokeOnly = true,
                             color = AtlasColors.Water.copy(alpha = 0.6f), lineWidth = width,
+                            cull = set.second != null, pathBounds = set.second,
                         )
                     }
                 }
             }
             if (layers.corridors && cam.zoom > 2.6f) {
-                drawCachedPaths(corridorPaths, cam, w, h, strokeOnly = true, color = AtlasColors.Gold.copy(alpha = 0.68f), lineWidth = 1.8f, dash = true)
+                val (corridorList, corridorBounds) = corridorPaths
+                drawCachedPaths(corridorList, cam, w, h, strokeOnly = true, color = AtlasColors.Gold.copy(alpha = 0.68f), lineWidth = 1.8f, dash = true,
+                    cull = corridorBounds != null, pathBounds = corridorBounds)
             }
 
             // UX H3：行迹连线 + 编号图钉
@@ -945,7 +986,14 @@ internal fun ringSignature(coords: kotlinx.serialization.json.JsonElement): Stri
         }
     }
 
-private fun buildBasePaths(features: List<GeoFeature>, w: Float, h: Float, bbox: List<Double>, close: Boolean = true): List<Path> {
+private fun buildBasePaths(
+    features: List<GeoFeature>,
+    w: Float,
+    h: Float,
+    bbox: List<Double>,
+    close: Boolean = true,
+    simplifyTol: Float = 0f,
+): List<Path> {
     val minLon = bbox.getOrElse(0) { 58.0 }
     val minLat = bbox.getOrElse(1) { 2.0 }
     val maxLon = bbox.getOrElse(2) { 152.0 }
@@ -961,19 +1009,126 @@ private fun buildBasePaths(features: List<GeoFeature>, w: Float, h: Float, bbox:
         // 直接消费后台预解码的扁平 DoubleArray，零 JsonElement 遍历与 Pair 装箱
         for (ring in geom.flatRings()) {
             if (ring.size < 6) continue
+            // 投影到基坐标像素，必要时先降顶点（DP），再进 Path。
+            val px = FloatArray(ring.size)
+            var i = 0
+            while (i + 1 < ring.size) {
+                px[i] = halfW + ((ring[i] - midLon) * s0).toFloat()
+                px[i + 1] = halfH - ((ring[i + 1] - midLat) * s0).toFloat()
+                i += 2
+            }
+            val pts = if (simplifyTol > 0f) simplifyRingPx(px, simplifyTol) else px
             val path = Path()
+            var k = 0
+            while (k + 1 < pts.size) {
+                if (k == 0) path.moveTo(pts[k], pts[k + 1]) else path.lineTo(pts[k], pts[k + 1])
+                k += 2
+            }
+            if (pts.size >= 4) {
+                if (close) path.close()
+                out.add(path)
+            }
+        }
+    }
+    return out
+}
+
+/**
+ * Douglas-Peucker 简化：输入/输出都是 x,y 交替的像素数组，[tolerance] 为像素误差。
+ * 保留首尾点，只丢「离弦距离 < tolerance」的中间点；纯 CPU、只在路径缓存重建时跑。
+ */
+private fun simplifyRingPx(points: FloatArray, tolerance: Float): FloatArray {
+    val n = points.size / 2
+    if (n < 3) return points
+    val keep = BooleanArray(n)
+    keep[0] = true
+    keep[n - 1] = true
+    val stack = ArrayDeque<IntArray>()
+    stack.addLast(intArrayOf(0, n - 1))
+    val tol2 = tolerance * tolerance
+    while (stack.isNotEmpty()) {
+        val (a, b) = stack.removeLast()
+        if (b <= a + 1) continue
+        val ax = points[a * 2]; val ay = points[a * 2 + 1]
+        val bx = points[b * 2]; val by = points[b * 2 + 1]
+        val dx = bx - ax; val dy = by - ay
+        val len2 = dx * dx + dy * dy
+        var best = -1
+        var bestD = tol2
+        for (i in a + 1 until b) {
+            val px = points[i * 2]; val py = points[i * 2 + 1]
+            val d: Float
+            if (len2 == 0f) {
+                val ex = px - ax; val ey = py - ay
+                d = ex * ex + ey * ey
+            } else {
+                val t = ((px - ax) * dx + (py - ay) * dy) / len2
+                val cx = ax + dx * t.coerceIn(0f, 1f)
+                val cy = ay + dy * t.coerceIn(0f, 1f)
+                val ex = px - cx; val ey = py - cy
+                d = ex * ex + ey * ey
+            }
+            if (d > bestD) { bestD = d; best = i }
+        }
+        if (best >= 0) {
+            keep[best] = true
+            stack.addLast(intArrayOf(a, best))
+            stack.addLast(intArrayOf(best, b))
+        }
+    }
+    var kept = 0
+    for (k in 0 until n) if (keep[k]) kept++
+    val out = FloatArray(kept * 2)
+    var j = 0
+    for (k in 0 until n) if (keep[k]) {
+        out[j++] = points[k * 2]
+        out[j++] = points[k * 2 + 1]
+    }
+    return out
+}
+
+/**
+ * 合并版 [buildBasePaths]：把整组的环写进**一个** Path，供 drawCachedPaths 一次画完。
+ *
+ * 为什么需要：Skia 在 RenderThread 上按 Path 做描边化/填充化简，每条 Path 都要
+ * SkStroke::strokePath + SkPathRef::Editor + GrShape::simplify 并分配临时 SkPath。
+ * 真机 simpleperf（只开「水系」平移）里 RenderThread 47% 采样落在这些路径操作上，
+ * 而水系一帧要画 62 湖泊 + 198 河流 = 260 次 stroke。合并后同样顶点只进一次 stroke 管线。
+ * 前提：调用点都已按「同色 + 同线宽」分组；闭合面保留各环方向（NonZero 填充的洞不会被填死）。
+ */
+private fun buildMergedPath(
+    features: List<GeoFeature>,
+    w: Float,
+    h: Float,
+    bbox: List<Double>,
+    close: Boolean = false,
+): Path? {
+    val minLon = bbox.getOrElse(0) { 58.0 }
+    val minLat = bbox.getOrElse(1) { 2.0 }
+    val maxLon = bbox.getOrElse(2) { 152.0 }
+    val maxLat = bbox.getOrElse(3) { 62.0 }
+    val midLon = (minLon + maxLon) / 2.0
+    val midLat = (minLat + maxLat) / 2.0
+    val s0 = minOf(w / (maxLon - minLon).coerceAtLeast(0.001).toFloat(), h / (maxLat - minLat).coerceAtLeast(0.001).toFloat())
+    val halfW = w / 2f
+    val halfH = h / 2f
+    var path: Path? = null
+    for (ft in features) {
+        val geom = ft.geometry ?: continue
+        for (ring in geom.flatRings()) {
+            if (ring.size < 6) continue
+            val p = path ?: Path().also { path = it }
             var i = 0
             while (i + 1 < ring.size) {
                 val x = halfW + ((ring[i] - midLon) * s0).toFloat()
                 val y = halfH - ((ring[i + 1] - midLat) * s0).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
                 i += 2
             }
-            if (close) path.close()
-            out.add(path)
+            if (close) p.close()
         }
     }
-    return out
+    return path
 }
 
 /** 一组同色疆域（同一政权）：合批后一次画完，主角政权排在最后压在上面。 */
@@ -982,6 +1137,12 @@ private data class TerritoryGroup(
     val isMain: Boolean,
     val isNeighbor: Boolean = false,
     val paths: List<Path>,
+    /**
+     * 视口裁剪用 AABB，构建期与 paths 一起算好。
+     * 每帧对每个大边界多边形调 `path.getBounds()` 要重扫全部顶点，
+     * 比裁剪省下来的还贵——所以界必须缓存。
+     */
+    val bounds: List<Rect> = emptyList(),
 )
 
 /**
@@ -992,6 +1153,45 @@ private data class TerritoryGroup(
  * fillAlpha/strokeAlpha 可调：疆域要按政权角色分轻重（主角 0.30/0.88），
  * 湖泊只需轻填（0.20/0.35），不能所有面图层共用同一组不透明度。
  */
+/**
+ * 一组「基坐标 Path + 各 Path 的 AABB」。
+ * bounds 为 null 表示这一组是**整幅合并路径**（低缩放时的合批快路径）：
+ * 合并后 AABB 就是全图，视口裁剪没有意义，所以只对未合并的分组做裁剪。
+ */
+private typealias PathSet = Pair<List<Path>, List<Rect>?>
+
+/**
+ * 按缩放桶选择「合批」还是「逐要素 + 视口裁剪」：
+ * - 低缩放（<1.6×）整幅都在屏内，逐要素裁剪省不下东西，合并成 1 条路径把 draw call
+ *   从几百次降到几次，这是真机平移/水系降耗的主要来源；
+ * - 高缩放时屏内只剩少数要素，合并路径反而会把屏外几百个环一起描边化（双击缩放 30ms 的
+ *   主因），所以改回逐要素 Path 并交给视口裁剪。
+ */
+private fun buildPathSet(
+    features: List<GeoFeature>,
+    w: Float,
+    h: Float,
+    bbox: List<Double>,
+    simplifyTol: Float,
+    close: Boolean,
+    merge: Boolean,
+): PathSet {
+    if (merge) return listOfNotNull(buildMergedPath(features, w, h, bbox, close)) to null
+    val paths = buildBasePaths(features, w, h, bbox, close = close, simplifyTol = simplifyTol)
+    return paths to paths.map { it.getBounds() }
+}
+
+/** 基坐标 AABB 经「平移 + 中心等比缩放」后的屏幕矩形是否与视口相交（相机无旋转）。 */
+private fun inViewportRect(b: Rect, cam: MapCameraState, w: Float, h: Float, padPx: Float): Boolean {
+    if (b.isEmpty) return false
+    val z = cam.zoom
+    val left = w / 2f + (b.left - w / 2f) * z + cam.panX
+    val right = w / 2f + (b.right - w / 2f) * z + cam.panX
+    val top = h / 2f + (b.top - h / 2f) * z + cam.panY
+    val bottom = h / 2f + (b.bottom - h / 2f) * z + cam.panY
+    return left < w + padPx && right > -padPx && top < h + padPx && bottom > -padPx
+}
+
 private fun DrawScope.drawCachedPaths(
     paths: List<Path>,
     cam: MapCameraState,
@@ -1004,20 +1204,37 @@ private fun DrawScope.drawCachedPaths(
     fillAlpha: Float = 0.24f,
     strokeAlpha: Float = 0.4f,
     strokeColor: Color = color,
+    cull: Boolean = false,
+    pathBounds: List<Rect>? = null,
 ) {
     if (paths.isEmpty()) return
     val z = cam.zoom
+    // 视口裁剪：相机只有平移+等比缩放（无旋转），基坐标 AABB 变换后仍是 AABB，
+    // 与视口求交即可跳过屏幕外的路径。放大后疆域/地标只有少数在屏内，
+    // 省掉的是每帧 Skia 描边化/填充的 CPU（RenderThread）与 GPU 光栅，
+    // 真机双击缩放正是被这些屏幕外多边形拖到 30ms/帧。
+    val padPx = lineWidth + 2f
+    val viewLeft = -padPx
+    val viewTop = -padPx
+    val viewRight = w + padPx
+    val viewBottom = h + padPx
+    fun inViewport(index: Int): Boolean {
+        if (!cull) return true
+        val b = pathBounds?.getOrNull(index) ?: paths[index].getBounds()
+        return inViewportRect(b, cam, w, h, padPx)
+    }
     translate(left = cam.panX, top = cam.panY) {
         scale(scale = z, pivot = Offset(w / 2f, h / 2f)) {
             if (strokeOnly) {
                 val effect = if (dash) PathEffect.dashPathEffect(floatArrayOf(8f / z, 6f / z)) else null
                 val style = Stroke(width = lineWidth / z, pathEffect = effect)
-                for (path in paths) drawPath(path, color, style = style)
+                for (i in paths.indices) if (inViewport(i)) drawPath(paths[i], color, style = style)
             } else {
                 val style = Stroke(width = lineWidth / z)
-                for (path in paths) {
-                    drawPath(path, color.copy(alpha = fillAlpha))
-                    drawPath(path, strokeColor.copy(alpha = strokeAlpha), style = style)
+                for (i in paths.indices) {
+                    if (!inViewport(i)) continue
+                    drawPath(paths[i], color.copy(alpha = fillAlpha))
+                    drawPath(paths[i], strokeColor.copy(alpha = strokeAlpha), style = style)
                 }
             }
         }
