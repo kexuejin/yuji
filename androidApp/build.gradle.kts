@@ -55,6 +55,14 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // 基线档案（Baseline Profile）生成专用：与 release 行为一致，但用 debug 签名，
+        // 让 :baselineprofile 测试模块能直接装到设备上采样（生成产物提交后由 release 使用）。
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            versionNameSuffix = "-benchmark"
+        }
     }
     // 整包（解压 56MB / 压缩 15MB）只用于构建期门禁，运行期只读分片；不随 APK 分发。
     androidResources {
@@ -79,4 +87,5 @@ dependencies {
     implementation("org.jetbrains.compose.ui:ui-tooling-preview:1.9.3")
     debugImplementation("org.jetbrains.compose.ui:ui-tooling:1.9.3")
     implementation(project(":composeApp"))
+    implementation(libs.androidx.profileinstaller)
 }

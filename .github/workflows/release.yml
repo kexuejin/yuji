@@ -83,6 +83,16 @@ jobs:
             "$BT/apksigner" verify --print-certs androidApp/build/outputs/apk/release/androidApp-release.apk
           fi
 
+      - name: 校验基线档案已打进 APK
+        run: |
+          set -euo pipefail
+          APK="$(ls androidApp/build/outputs/apk/release/*.apk | head -1)"
+          if ! unzip -l "$APK" | grep -q "assets/dexopt/baseline.prof"; then
+            echo "::error::release APK 缺少 assets/dexopt/baseline.prof：基线档案没有合并进包，检查 androidApp/src/main/baseline-prof.txt 与 :baselineprofile 模块。"
+            exit 1
+          fi
+          echo "OK: 基线档案已打入 $APK"
+
       - name: 打包运行期数据（不含整包）
         run: |
           set -euo pipefail

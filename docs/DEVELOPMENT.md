@@ -228,7 +228,27 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | canonical 等价门（224/224） | PASS |
 | 干净 clone 构建 | PASS |
 
-## 9. 变更记录
+## 9. 基线档案（Baseline Profile）
+
+目标：把启动与首屏交互的热点方法提前 AOT 编译，降低冷启动与首次交互的解释执行开销。
+
+材料在 `androidApp/src/main/baseline-prof.txt`（**必须放 `src/main`**；放 `src/release` 不会被 AGP 的 mergeReleaseArtProfile 合并），由 `:baselineprofile` 模块（`com.android.test` + Macrobenchmark）现场采集：
+
+```bash
+./gradlew :baselineprofile:connectedBenchmarkAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile
+```
+
+- 采集脚本：`baselineprofile/src/main/java/app/yuji/atlas/baselineprofile/BaselineProfileGenerator.kt`（启动、关引导卡、地图平移/双指缩放/全图、时间轴拖拽、人物列表、人物卡与关系图交互）。改这些关键路径的 UI 后要重新采集，否则 profile 与真实热点漂移。
+- 产物拷回：`baselineprofile/build/outputs/connected_android_test_additional_output/benchmark/connected/<设备名>/BaselineProfileGenerator_startupAndAtlasInteractions-startup-prof.txt` → 覆盖 `androidApp/src/main/baseline-prof.txt`。
+- 构建期 AGP 会把它与依赖带来的 profile 合并为 APK 内 `assets/dexopt/baseline.prof`；`release.yml` 有门禁校验该资产存在（缺失说明没合并成功）。
+- 生效机制：系统安装时 dexopt 用包内 profile（filter=`speed-profile`）；`adb install` 走 streaming 安装不触发 dexopt，本地验证要先启动一次让 `ProfileInstaller` 落盘，再
+  `adb shell cmd package compile -m speed-profile -f app.yuji.atlas`，`dumpsys package dexopt` 应显示 `status=speed-profile`。
+  注意 `cmd package compile --reset` 会连 profile 一起清掉，之后需重装应用才会再次安装 profile。
+- 实测（Pixel 6 / API 35，release 包，5 次取中位）：冷启动 **161ms → 119ms（−26%）**；稳态平移 ~19ms 不变。
+  「启动后第一次拖动在 ~20ms 与 ~30ms 之间二态」与 AOT 无关（两种状态下都会出现），别拿基线档案当它的解药。
+
+## 10. 变更记录
 
 - 2026-12-05 v1.3：M2b——扩展包事件端到端生效（按年份区间 + dynastyKey 叠加，overlay/override/replace 与运行期共用同一份 `ContentMerge`）、设置页展示已装/被拒包、own 第二源适配器、包清单严格解析；209 测试。
   包声明口径：`scope.dynasties` 写 key（`tang`），也接受中文名（`唐`）；快照名 `s_beisong_a0` 由 `DynastyKeys.of` 解析成 key，不靠中文串猜。

@@ -13,6 +13,8 @@ compose-media-player = "0.11.4"  # klibs.io 核实，BSD，Android/iOS 全覆盖
 lucide-icons = "2.2.1"  # klibs.io 核实 com.composables:icons-lucide-cmp，双端(Android/iOS)，视觉精修印章图标
 windowsizeclass = "0.5.0"  # klibs.io 核实双端可用；平板 WindowSizeClass 判据
 junit = "4.13.2"
+androidx-benchmark = "1.4.1"
+androidx-profileinstaller = "1.4.1"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
@@ -33,6 +35,8 @@ compose-components-resources = { module = "org.jetbrains.compose.components:comp
 lucide-icons = { module = "com.composables:icons-lucide-cmp", version.ref = "lucide-icons" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 junit = { module = "junit:junit", version.ref = "junit" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidx-benchmark" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidx-profileinstaller" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
@@ -41,4 +45,5 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
