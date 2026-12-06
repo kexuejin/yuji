@@ -76,7 +76,7 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
     // 城市沿革在 F2 之后有「沿革 + 历代归属 + 此地大事」三段，半高抽屉会把它裁在
     // 屏幕外（真机实测：三国那一行直接看不见，且半高态下滚不动）。让它直接全高开，
     // 由内部 LazyColumn 滚动——和事件总览一样长得像一页而不是半张纸。
-    val isTallSheet = isMultiJourney || state.sheet is Sheet.City
+    val isTallSheet = isMultiJourney || state.sheet is Sheet.City || state.sheet is Sheet.AiGuide
     // 批次 H6：竖向只有一格时「半高」本身没有意义——411dp 的屏上那是 200dp，
     // 抽屉里连一张卡都放不下，用户还得先往上拖。这类窗口一律全高开。
     val forceFull = isTallSheet || shortHeight
@@ -120,7 +120,7 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
     }
 }
 
-/** 平板/折叠布局：NavigationRail + 左列表 + 右详情。 */
+/** 平板/折叠布局：NavigationRail + 左列表（与右探索栏互斥）+ 中央主地图/详情 + 右探索工作台。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedShell(state: AppState, size: androidx.compose.material3.windowsizeclass.WindowSizeClass) {
@@ -136,17 +136,21 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                     label = { Text(state.text(item.label)) },
                 )
             }
+            Spacer(Modifier.weight(1f))
+            NavigationRailItem(
+                selected = state.explorePaneOpen,
+                onClick = { state.toggleExplorePane() },
+                icon = { androidx.compose.material3.Icon(Lucide.Sparkles, contentDescription = null) },
+                label = { Text(state.text("探索")) },
+            )
         }
-        // 中：列表面板 + 右：详情区
+        // 中：左列表（与右探索栏互斥）+ 主视图 + 右探索工作台
         Row(Modifier.fillMaxSize()) {
-            // 列表可折叠：1024dp 屏上 320dp 固定列吃掉近四成，而平板的主角是地图。
-            // 折叠后地图拿到整幅宽度，左缘留一条 28dp 把手用于展开（否则没有回去的路）。
             if (!state.listPaneCollapsed) {
                 Box(Modifier.width(AdaptiveSpec.listPaneWidth(size)).fillMaxHeight()) {
                     ListPane(state)
-                    // 单一字符的 ‹ 在 288dp 里几乎看不见（真机确认），带文字才是一个可用把手
                     TextButton(
-                        onClick = { state.listPaneCollapsed = true },
+                        onClick = { state.toggleListPane(true) },
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)
                             .clearAndSetSemantics { contentDescription = "收起列表" },
                     ) {
@@ -157,7 +161,7 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
             } else {
                 Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     IconButton(
-                        onClick = { state.listPaneCollapsed = false },
+                        onClick = { state.toggleListPane(false) },
                         modifier = Modifier.padding(top = 6.dp).size(28.dp)
                             .clearAndSetSemantics { contentDescription = "展开列表" },
                     ) {
@@ -169,6 +173,12 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
             VerticalDivider()
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 DetailPane(state)
+            }
+            if (state.explorePaneOpen) {
+                VerticalDivider()
+                Box(Modifier.width(360.dp).fillMaxHeight()) {
+                    ExploreWorkbenchPane(state)
+                }
             }
         }
     }
@@ -300,11 +310,11 @@ private fun SheetContent(state: AppState, shortHeight: Boolean = false) {
                             Sheet.Events -> EventsOverview(state)
                             is Sheet.PassDetail -> PassDetailSheet(state, sheet.key)
                             is Sheet.Polity -> PolitySheet(state, sheet.key)
+                            is Sheet.AiGuide -> AiGuideSheet(state, sheet.context, sheet.initialQuestion)
                             Sheet.Passes -> PassesSheet(state)
                             Sheet.MarkerList -> MarkerListSheet(state)
                             Sheet.Cities -> CitiesSheet(state)
-                            // 不再需要 `else -> {}`：H12 补齐 Polity 之后 when 已经穷尽，
-                            // 留着它反而会把「新增 Sheet 忘了挂载」这个错误吞掉。
+                            // 不再需要 `else -> {}`：when 保持穷尽，避免新增 Sheet 忘了挂载。
                             Sheet.None, Sheet.Timeline -> { }
                         }
                     }

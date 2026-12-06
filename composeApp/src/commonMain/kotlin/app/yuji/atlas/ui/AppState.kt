@@ -11,6 +11,7 @@ import app.yuji.atlas.core.pack.PackContent
 import app.yuji.atlas.core.pack.PackEvents
 import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackLoadResult
+import app.yuji.atlas.core.pack.PackPersons
 import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.core.pack.PackRejection
 import app.yuji.atlas.core.pack.TranslationLoad
@@ -50,19 +51,39 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         private set
 
     suspend fun loadPacks() {
-        val result = PackStore(repo.assets).load()
+        val result = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         packs = result
+        val enabledPacks = result.packs.filter { it.id !in disabledPackIds }
         val content = PackContent(repo.assets)
-        val entries = result.packs
-            .filter { it.kind == PackKind.CONTENT }
+        val contentPacks = enabledPacks.filter { it.kind == PackKind.CONTENT }
+        val entries = contentPacks
             .map { pack -> PackEvents(pack, runCatching { content.events(pack) }.getOrDefault(emptyList())) }
         repo.installPackEvents(entries)
+        // v0.4：PERSONS 维度——包声明的人物并进 personIndex，卸包/禁用后由空列表整体回退。
+        val personEntries = contentPacks.map { pack ->
+            PackPersons(pack, runCatching { content.persons(pack) }.getOrDefault(emptyList()))
+        }
+        repo.installPackPersons(personEntries)
+        val overlays = contentPacks.map { pack ->
+            val hintScopes = pack.scope.dynasties.ifEmpty { listOf("*") }
+            val hintsMap = if (pack.guideHints.isEmpty()) emptyMap() else hintScopes.associateWith { pack.guideHints }
+            app.yuji.atlas.data.NarrativeOverlay(
+                relations = runCatching { content.relations(pack) }.getOrDefault(emptyList()),
+                resources = runCatching { content.resources(pack) }.getOrDefault(emptyList()),
+                worldSync = runCatching { content.worldSync(pack) }.getOrDefault(emptyList()),
+                arcs = runCatching { content.arcs(pack) }.getOrDefault(emptyList()),
+                guideHints = hintsMap,
+                mergeMode = pack.merge,
+                priority = pack.priority,
+            )
+        }
+        app.yuji.atlas.data.NarrativeIndex.installPackOverlays(overlays)
 
         // 语言包：同一份资产链、同一套清单校验；装载失败要变成可见的拒绝原因。
         val reader = TranslationPackReader(repo.assets)
         val translations = mutableMapOf<String, String>()
         val translationRejects = mutableListOf<PackRejection>()
-        for (pack in result.packs.filter { it.kind == PackKind.TRANSLATION }) {
+        for (pack in enabledPacks.filter { it.kind == PackKind.TRANSLATION }) {
             when (val load = reader.load(pack)) {
                 is TranslationLoad.Ok -> translations.putAll(load.entries)
                 is TranslationLoad.Rejected -> translationRejects += PackRejection(pack.id, listOf(load.reason))
@@ -184,11 +205,60 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     }
 
     var screen: AtlasScreen by mutableStateOf(AtlasScreen.Chronicle)
+    /** 平板右侧探索工作台页签（M9 · WP-27）。 */
+    enum class ExploreTab(val labelZh: String) {
+        // 字面量用命名参数挂 labelZh：i18n 门禁据此认领「渲染处 state.text(tab.labelZh)」，
+        // 否则这三个页签名在覆盖率里是假的未路由。
+        Story(labelZh = "脉络故事"),
+        Relations(labelZh = "人物关系"),
+        Guide(labelZh = "AI 导游"),
+    }
+
     /**
      * 平板三栏的左列表可折叠：320dp 固定列在 1024dp 屏上吃掉近四成宽度，
      * 而平板的主角是地图（用户反馈「太占地方」）。折叠状态放这里，切页签不丢。
      */
     var listPaneCollapsed: Boolean by mutableStateOf(false)
+
+    /**
+     * M9（WP-27）：平板右侧持久化探索工作台（360dp）。
+     * 严格与左列表互斥：打开右栏自动收起左栏，展开左栏自动收起右栏，
+     * 保证 1024dp 横屏地图恒占 ≥ 55% 视口宽度。
+     */
+    var explorePaneOpen: Boolean by mutableStateOf(false)
+        private set
+    var exploreTab: ExploreTab by mutableStateOf(ExploreTab.Story)
+
+    fun toggleExplorePane(open: Boolean = !explorePaneOpen) {
+        explorePaneOpen = open
+        if (open) listPaneCollapsed = true
+    }
+
+    fun toggleListPane(collapsed: Boolean = !listPaneCollapsed) {
+        listPaneCollapsed = collapsed
+        if (!collapsed) explorePaneOpen = false
+    }
+
+    fun openExploreTab(tab: ExploreTab) {
+        exploreTab = tab
+        toggleExplorePane(true)
+    }
+
+    /** M8（WP-25）：用户手动停用的数据包 id 集合（持久化到 Preferences，随时可恢复）。 */
+    var disabledPackIds: Set<String> by mutableStateOf(
+        app.yuji.atlas.data.Preferences.getString("packs.disabled")
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty(),
+    )
+        private set
+
+    fun togglePackEnabled(packId: String, enabled: Boolean) {
+        disabledPackIds = if (enabled) disabledPackIds - packId else disabledPackIds + packId
+        app.yuji.atlas.data.Preferences.putString("packs.disabled", disabledPackIds.sorted().joinToString(","))
+    }
 
     // 交互 S4：深链多站点时的诚实提示（只显示首站，不谎称恢复整条行迹）
     var deepLinkNotice: String? by mutableStateOf(null)
@@ -240,6 +310,201 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
 
     private companion object {
         const val LOCALE_KEY = "ui.locale"
+        const val AI_PROFILE_KEY = "ai.profile.v1"
+        const val AI_PROFILES_KEY = "ai.profiles.v1"
+        const val AI_ACTIVE_PROFILE_KEY = "ai.profile.active"
+    }
+
+    private val aiJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val secretStore by lazy { app.yuji.atlas.core.platformSecretStore() }
+    private val aiProfileListSerializer = kotlinx.serialization.builtins.ListSerializer(
+        app.yuji.atlas.core.ai.AiEndpointProfile.serializer(),
+    )
+
+    /** M7（WP-22）：已保存的多套 AI 端点配置（支持一键切换云端 / 本地模型）。 */
+    var aiProfiles: List<app.yuji.atlas.core.ai.AiEndpointProfile> by mutableStateOf(loadAiProfiles())
+        private set
+
+    /** 当前生效的 AI 端点配置。 */
+    var aiProfile: app.yuji.atlas.core.ai.AiEndpointProfile by mutableStateOf(resolveInitialActiveProfile())
+        private set
+
+    private fun loadAiProfiles(): List<app.yuji.atlas.core.ai.AiEndpointProfile> {
+        val rawList = app.yuji.atlas.data.Preferences.getString(AI_PROFILES_KEY)
+        if (!rawList.isNullOrBlank()) {
+            runCatching {
+                val decoded = aiJson.decodeFromString(aiProfileListSerializer, rawList)
+                if (decoded.isNotEmpty()) return decoded
+            }
+        }
+        return listOf(loadLegacySingleAiProfile())
+    }
+
+    private fun loadLegacySingleAiProfile(): app.yuji.atlas.core.ai.AiEndpointProfile {
+        val raw = app.yuji.atlas.data.Preferences.getString(AI_PROFILE_KEY)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                return aiJson.decodeFromString(app.yuji.atlas.core.ai.AiEndpointProfile.serializer(), raw)
+            }
+        }
+        return app.yuji.atlas.core.ai.AiEndpointProfile.fromPreset(
+            id = "default",
+            preset = app.yuji.atlas.core.ai.AiProviderPreset.OPENAI_COMPAT,
+        )
+    }
+
+    private fun resolveInitialActiveProfile(): app.yuji.atlas.core.ai.AiEndpointProfile {
+        val activeId = app.yuji.atlas.data.Preferences.getString(AI_ACTIVE_PROFILE_KEY)
+        return aiProfiles.firstOrNull { it.id == activeId } ?: aiProfiles.first()
+    }
+
+    private fun persistAiProfiles(list: List<app.yuji.atlas.core.ai.AiEndpointProfile>, active: app.yuji.atlas.core.ai.AiEndpointProfile) {
+        aiProfiles = list
+        aiProfile = active
+        app.yuji.atlas.data.Preferences.putString(AI_PROFILES_KEY, aiJson.encodeToString(aiProfileListSerializer, list))
+        app.yuji.atlas.data.Preferences.putString(AI_ACTIVE_PROFILE_KEY, active.id)
+        app.yuji.atlas.data.Preferences.putString(
+            AI_PROFILE_KEY,
+            aiJson.encodeToString(app.yuji.atlas.core.ai.AiEndpointProfile.serializer(), active),
+        )
+    }
+
+    fun selectAiProfile(profileId: String) {
+        val target = aiProfiles.firstOrNull { it.id == profileId } ?: return
+        persistAiProfiles(aiProfiles, target)
+    }
+
+    fun addAiProfile(
+        preset: app.yuji.atlas.core.ai.AiProviderPreset = app.yuji.atlas.core.ai.AiProviderPreset.DEEPSEEK,
+    ): app.yuji.atlas.core.ai.AiEndpointProfile {
+        val existingIds = aiProfiles.map { it.id }.toSet()
+        var idx = aiProfiles.size + 1
+        var candidateId = "profile_${preset.name.lowercase()}_$idx"
+        while (candidateId in existingIds) {
+            idx++
+            candidateId = "profile_${preset.name.lowercase()}_$idx"
+        }
+        val created = app.yuji.atlas.core.ai.AiEndpointProfile.fromPreset(
+            id = candidateId,
+            preset = preset,
+            label = "${preset.labelZh} #$idx",
+        )
+        persistAiProfiles(aiProfiles + created, created)
+        return created
+    }
+
+    fun deleteAiProfile(profileId: String): Boolean {
+        if (aiProfiles.size <= 1) return false
+        val target = aiProfiles.firstOrNull { it.id == profileId } ?: return false
+        secretStore.clear(target.profileKeyId())
+        val remaining = aiProfiles.filterNot { it.id == profileId }
+        val nextActive = if (aiProfile.id == profileId) remaining.first() else aiProfile
+        persistAiProfiles(remaining, nextActive)
+        return true
+    }
+
+    fun currentAiToken(profile: app.yuji.atlas.core.ai.AiEndpointProfile = aiProfile): String? {
+        val perProfile = secretStore.get(profile.profileKeyId())?.takeIf { it.isNotBlank() }
+        if (perProfile != null) return perProfile
+        // 仅默认配置向下兼容 v0.2 旧键，避免多配置间误串密钥
+        return if (profile.id == "default") {
+            secretStore.get(app.yuji.atlas.core.SecretStore.LLM_API_KEY)?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    }
+
+    fun hasAiConfigured(profile: app.yuji.atlas.core.ai.AiEndpointProfile = aiProfile): Boolean {
+        val validEndpoint = profile.validate().isEmpty()
+        if (!validEndpoint) return false
+        return profile.preset == app.yuji.atlas.core.ai.AiProviderPreset.OLLAMA || !currentAiToken(profile).isNullOrBlank()
+    }
+
+    fun saveAiProfile(
+        next: app.yuji.atlas.core.ai.AiEndpointProfile,
+        newToken: String? = null,
+        clearToken: Boolean = false,
+    ) {
+        val updatedList = if (aiProfiles.any { it.id == next.id }) {
+            aiProfiles.map { if (it.id == next.id) next else it }
+        } else {
+            aiProfiles + next
+        }
+        persistAiProfiles(updatedList, next)
+        if (clearToken) {
+            secretStore.clear(next.profileKeyId())
+            if (next.id == "default") {
+                secretStore.clear(app.yuji.atlas.core.SecretStore.LLM_API_KEY)
+            }
+        } else if (!newToken.isNullOrBlank()) {
+            val trimmed = newToken.trim()
+            secretStore.put(next.profileKeyId(), trimmed)
+            if (next.id == "default") {
+                secretStore.put(app.yuji.atlas.core.SecretStore.LLM_API_KEY, trimmed)
+            }
+        }
+    }
+
+    fun createAiProvider(profile: app.yuji.atlas.core.ai.AiEndpointProfile = aiProfile): app.yuji.atlas.core.ai.OpenAiCompatibleLlmProvider =
+        app.yuji.atlas.core.ai.OpenAiCompatibleLlmProvider(
+            profile = profile,
+            credentialProvider = { currentAiToken(profile) },
+        )
+
+    fun createAiOrchestrator(): app.yuji.atlas.core.ai.AiOrchestrator {
+        val corePkg = object : app.yuji.atlas.core.ai.AtlasToolPackage {
+            override val id = "core-atlas"
+            override fun tools() = app.yuji.atlas.core.ai.AtlasQueryTools(repo).all()
+        }
+        val tools = app.yuji.atlas.core.ai.ToolPackageRegistry(
+            listOf(corePkg, app.yuji.atlas.core.ai.NarrativeToolPackage()),
+        ).buildRegistry(
+            setOf(
+                app.yuji.atlas.core.pack.Dimension.EVENTS,
+                app.yuji.atlas.core.pack.Dimension.PERSONS,
+                app.yuji.atlas.core.pack.Dimension.RELATIONS,
+                app.yuji.atlas.core.pack.Dimension.WORLD_SYNC,
+            ),
+        )
+        val provider: app.yuji.atlas.core.ai.LlmProvider =
+            if (hasAiConfigured()) createAiProvider() else app.yuji.atlas.core.ai.NoLlm
+        val validator = app.yuji.atlas.core.ai.AnchorValidator { kind, id ->
+            when (kind) {
+                app.yuji.atlas.core.ai.CitationKind.EVENT -> repo.bundleForMeta().lore.events.any { it.id == id }
+                app.yuji.atlas.core.ai.CitationKind.PERSON -> repo.findPerson(id) != null
+                app.yuji.atlas.core.ai.CitationKind.PLACE -> repo.findPlace(id) != null
+                app.yuji.atlas.core.ai.CitationKind.CITY -> repo.cities().any { it.modern == id }
+                app.yuji.atlas.core.ai.CitationKind.PASS -> repo.passes().any { it.key == id }
+                app.yuji.atlas.core.ai.CitationKind.POLITY -> repo.bundleForMeta().lore.polities.any { it.key == id }
+                app.yuji.atlas.core.ai.CitationKind.SNAPSHOT -> repo.snapshots().any { it.name == id }
+            }
+        }
+        return app.yuji.atlas.core.ai.AiOrchestrator(
+            registry = tools,
+            provider = provider,
+            anchorValidator = validator,
+        )
+    }
+
+    fun openAiGuide(context: app.yuji.atlas.core.ai.GuideContext, initialQuestion: String = "") {
+        val packHints = app.yuji.atlas.data.NarrativeIndex.guideHintsFor(context.dynastyKey.orEmpty())
+        val mergedHints = (context.guideHints + packHints).distinct()
+        openDetail(Sheet.AiGuide(context.copy(locale = locale.tag, guideHints = mergedHints), initialQuestion))
+    }
+
+    fun jumpToCitation(citation: app.yuji.atlas.core.ai.Citation) {
+        citation.year?.let { y ->
+            if (y in repo.yearRange()) timeline.seek(y)
+        }
+        when (citation.kind) {
+            app.yuji.atlas.core.ai.CitationKind.EVENT -> openDetail(Sheet.Event(citation.id))
+            app.yuji.atlas.core.ai.CitationKind.PERSON -> openPerson(citation.id)
+            app.yuji.atlas.core.ai.CitationKind.CITY -> openDetail(Sheet.City(citation.id))
+            app.yuji.atlas.core.ai.CitationKind.PLACE -> searchPlace(citation.id)
+            app.yuji.atlas.core.ai.CitationKind.PASS -> openDetail(Sheet.PassDetail(citation.id))
+            app.yuji.atlas.core.ai.CitationKind.POLITY -> openPolity(citation.id)
+            app.yuji.atlas.core.ai.CitationKind.SNAPSHOT -> clearDetail()
+        }
     }
 
     /** 按当前界面文字转一段写死的简体文案。 */

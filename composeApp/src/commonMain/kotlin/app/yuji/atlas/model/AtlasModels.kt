@@ -100,6 +100,8 @@ data class PersonProfile(
     @SerialName("dynastyKey") val dynastyKey: String = "",
     val span: List<Int> = emptyList(),
     val aliases: List<String> = emptyList(),
+    /** 跨包同人对齐外部标识（如 `["wikidata:Q7214"]`），用于合并去重；旧数据缺省为空。 */
+    @SerialName("sameAs") val sameAs: List<String> = emptyList(),
     @SerialName("evCount") val evCount: Int = 0,
     /** 事件行迹（点事溯局）与人物共用 PERSON_PROFILES；isStory=true 时 stops/camps 才是主体。 */
     @SerialName("isStory") val isStory: Boolean = false,

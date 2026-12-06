@@ -2,7 +2,9 @@ package app.yuji.atlas.data
 
 import app.yuji.atlas.core.AssetSource
 import app.yuji.atlas.core.pack.DynastyKeys
+import app.yuji.atlas.core.pack.PackSchema
 import app.yuji.atlas.core.pack.PackEvents
+import app.yuji.atlas.core.pack.PackPersons
 import app.yuji.atlas.core.pack.PackOverlay
 import app.yuji.atlas.core.LambdaAssetSource
 import app.yuji.atlas.generated.resources.Res
@@ -41,7 +43,7 @@ class AtlasRepository(
         const val MAX_CACHED_SNAPSHOTS = 4
 
         /** base 数据 schema；manifest.json 里的 schemaVersion 与之不符即拒绝加载。 */
-        const val BASE_SCHEMA_VERSION = 3
+        const val BASE_SCHEMA_VERSION = PackSchema.BASE_VERSION
     }
 
     private suspend fun readAsset(path: String): ByteArray =
@@ -152,10 +154,13 @@ class AtlasRepository(
         layerCache.clear()
         cityIndex.clear()
         personIndex.clear()
+        personKeyAliases.clear()
         yearIndex.clear()
         placeNames = null
         eventSources = emptyMap()
         dynastyBriefs = emptyList()
+        packEvents = emptyList()
+        packPersons = emptyList()
     }
 
     /** 按需加载单个快照的几何（地图按年份调用，带缓存）。 */
@@ -242,17 +247,73 @@ class AtlasRepository(
     fun snapshotCovering(year: Int): Snapshot? =
         index.firstOrNull { (it.fromYear ?: Int.MIN_VALUE) <= year && year <= (it.toYear ?: Int.MIN_VALUE) }
 
+    /** 跨包同人去重后保留的次要 key 别名表（确保另一包中引用旧 key 的事件/关系不断链）。 */
+    private val personKeyAliases = mutableMapOf<String, PersonProfile>()
+
+    /**
+     * 全部人物画像 = base `PERSON_PROFILES` + 已装载包的 PERSONS 维度（按 priority 从低到高叠加）。
+     * 同 key 按 [app.yuji.atlas.core.pack.MergeMode] 合并；不同 key 但共享 `sameAs` 外部标识（如
+     * `wikidata:Q...`）的跨包人物自动去重并保留 key 别名映射，防止多包叠加出现双份人物卡。
+     */
+    private fun mergeAllPersons(): Pair<List<PersonProfile>, Map<String, PersonProfile>> {
+        val base = requireLore().persons
+        if (packPersons.isEmpty()) return base to emptyMap()
+        val acc = base.toMutableList()
+        val aliases = mutableMapOf<String, PersonProfile>()
+
+        for (pack in packPersons.sortedBy { it.manifest.priority }) {
+            if (pack.persons.isEmpty()) continue
+            if (pack.manifest.merge == app.yuji.atlas.core.pack.MergeMode.REPLACE) {
+                acc.clear()
+                acc.addAll(pack.persons)
+                aliases.clear()
+                continue
+            }
+            for (incoming in pack.persons) {
+                val incomingTags = incoming.sameAs.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+                val matchIdx = acc.indexOfFirst { existing ->
+                    existing.key == incoming.key ||
+                        (incomingTags.isNotEmpty() && existing.sameAs.any { it.trim().lowercase() in incomingTags })
+                }
+                if (matchIdx < 0) {
+                    acc += incoming
+                } else {
+                    val existing = acc[matchIdx]
+                    val mergedAliases = (existing.aliases + incoming.aliases).distinct()
+                    val mergedSameAs = (existing.sameAs + incoming.sameAs).distinct()
+                    val canonical = when (pack.manifest.merge) {
+                        app.yuji.atlas.core.pack.MergeMode.OVERLAY -> existing.copy(
+                            aliases = mergedAliases,
+                            sameAs = mergedSameAs,
+                        )
+                        app.yuji.atlas.core.pack.MergeMode.OVERRIDE -> incoming.copy(
+                            aliases = mergedAliases,
+                            sameAs = mergedSameAs,
+                        )
+                        app.yuji.atlas.core.pack.MergeMode.REPLACE -> incoming
+                    }
+                    acc[matchIdx] = canonical
+                    if (incoming.key != canonical.key) aliases[incoming.key.lowercase()] = canonical
+                    if (existing.key != canonical.key) aliases[existing.key.lowercase()] = canonical
+                }
+            }
+        }
+        return acc to aliases
+    }
+
+    private fun allPersons(): List<PersonProfile> = mergeAllPersons().first
+
     /** 人物列表不混入事件故事：它们没有生卒/行迹，混排会让「人物档案」出现「安史之乱」。 */
-    fun persons(): List<PersonProfile> = requireLore().persons.filter { !it.isStory }
+    fun persons(): List<PersonProfile> = allPersons().filter { !it.isStory }
 
     /** 事件行迹（点事溯局）：5 条双阵营沙盘，数据与人物共用 PERSON_PROFILES。 */
-    fun stories(): List<PersonProfile> = requireLore().persons.filter { it.isStory && it.stops.isNotEmpty() }
+    fun stories(): List<PersonProfile> = allPersons().filter { it.isStory && it.stops.isNotEmpty() }
     fun story(key: String): PersonProfile? =
-        requireLore().persons.firstOrNull { it.isStory && it.key == key && it.stops.isNotEmpty() }
+        allPersons().firstOrNull { it.isStory && it.key == key && it.stops.isNotEmpty() }
 
     fun findPerson(query: String): PersonProfile? {
         val q = query.trim().lowercase()
-        return personIndex[q] ?: persons().firstOrNull { p ->
+        return personIndex[q] ?: personKeyAliases[q] ?: persons().firstOrNull { p ->
             p.zh == query.trim() || p.aliases.any { it.contains(query.trim(), ignoreCase = true) }
         }
     }
@@ -262,9 +323,26 @@ class AtlasRepository(
     /** 已装载的扩展包事件（启动时一次读入；空表示没装包）。 */
     private var packEvents: List<PackEvents> = emptyList()
 
+    /** 已装载的扩展包人物（PERSONS 维度；空表示没装包）。 */
+    private var packPersons: List<PackPersons> = emptyList()
+
     /** 装/换扩展包：由 AppState 在数据就绪后调用；传空列表即卸载。 */
     fun installPackEvents(entries: List<PackEvents>) {
         packEvents = entries
+    }
+
+    /**
+     * 装/换扩展包人物：立刻重建 personIndex（key / 中文名 / 别名 / sameAs / 跨包去重别名），
+     * 传空列表即整体回退到 base 人物表（不残留半装状态）。
+     */
+    fun installPackPersons(entries: List<PackPersons>) {
+        packPersons = entries
+        if (lore != null) {
+            val (merged, aliases) = mergeAllPersons()
+            personKeyAliases.clear()
+            personKeyAliases.putAll(aliases)
+            rebuildPersonIndex(merged)
+        }
     }
 
     /**
@@ -371,7 +449,7 @@ class AtlasRepository(
                 g.aliases.any { it.contains(q, ignoreCase = true) }
         }.take(limitPerGroup)
 
-        val persons = l.persons.filter { p ->
+        val persons = allPersons().filter { p ->
             !p.isStory && (
                 p.zh.contains(q, ignoreCase = true) ||
                     p.en.contains(q, ignoreCase = true) ||
@@ -507,13 +585,22 @@ class AtlasRepository(
 
     fun englishStringsJson(): String = englishTable
 
-    private fun buildIndex(l: Lore) {
+    /** 重建人物索引（key / 中文名 / 别名 / sameAs / 跨包去重别名，全部小写归一）。base 装载与包装卸共用。 */
+    private fun rebuildPersonIndex(persons: List<PersonProfile>) {
         personIndex.clear()
-        for (p in l.persons) {
+        for (p in persons) {
             personIndex[p.key.lowercase()] = p
             personIndex[p.zh.lowercase()] = p
             p.aliases.forEach { personIndex[it.lowercase()] = p }
+            p.sameAs.forEach { tag -> tag.trim().lowercase().takeIf { it.isNotEmpty() }?.let { personIndex[it] = p } }
         }
+        for ((aliasKey, target) in personKeyAliases) {
+            if (aliasKey !in personIndex) personIndex[aliasKey] = target
+        }
+    }
+
+    private fun buildIndex(l: Lore) {
+        rebuildPersonIndex(l.persons)
         cityIndex.clear()
         yearIndex.clear()
         for (e in l.events) {

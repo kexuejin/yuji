@@ -37,7 +37,7 @@ class PackStore(
         const val INDEX_SCHEMA_VERSION = 1
     }
 
-    suspend fun load(): PackLoadResult {
+    suspend fun load(baseSchema: Int = PackSchema.BASE_VERSION): PackLoadResult {
         val indexBytes = assets.read(INDEX_PATH)
             ?: return PackLoadResult(emptyList(), emptyList())
 
@@ -101,7 +101,7 @@ class PackStore(
                 if (manifest.id != entry.id) {
                     add("清单 id=${manifest.id} 与索引 id=${entry.id} 不一致")
                 }
-                addAll(PackResolver.validate(manifest))
+                addAll(PackResolver.validate(manifest, baseSchema))
             }
             if (reasons.isEmpty()) packs += manifest else rejected += PackRejection(manifestPath, reasons)
         }

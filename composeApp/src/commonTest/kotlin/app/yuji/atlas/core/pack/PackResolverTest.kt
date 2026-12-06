@@ -87,4 +87,66 @@ class PackResolverTest {
         assertTrue(decision is PackResolver.Decision.Reject)
         assertTrue((decision as PackResolver.Decision.Reject).reason.isNotBlank())
     }
+
+    // ---- v0.3 新维度（RELATIONS/RESOURCES/WORLD_SYNC）冲突判定：正反都要有 ----
+
+    @Test
+    fun `新维度全域覆盖包同优先级被判冲突`() {
+        // WORLD_SYNC 是全时段全朝代对照轨，空 dynasties 视为全域；同优先级两个覆盖包必须报冲突，
+        // 否则运行期 select 随机胜出，用户看到哪份数据全凭装载顺序。
+        val a = manifest(
+            "ws-a", kind = PackKind.CONTENT, merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = emptyList(), dimensions = listOf(Dimension.WORLD_SYNC)),
+            reviewedBy = "alice",
+        )
+        val b = manifest(
+            "ws-b", kind = PackKind.CONTENT, merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = emptyList(), dimensions = listOf(Dimension.WORLD_SYNC)),
+            reviewedBy = "bob",
+        )
+        val conflicts = PackResolver.conflicts(listOf(a, b))
+        assertTrue(conflicts.isNotEmpty(), "全域 WORLD_SYNC 覆盖包冲突必须被报出")
+        assertTrue("同优先级" in conflicts.single(), conflicts.single())
+    }
+
+    @Test
+    fun `维度不同不误报冲突`() {
+        val rel = manifest(
+            "rel", kind = PackKind.CONTENT, merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = listOf("tang"), dimensions = listOf(Dimension.RELATIONS)),
+            reviewedBy = "alice",
+        )
+        val res = manifest(
+            "res", kind = PackKind.CONTENT, merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = listOf("tang"), dimensions = listOf(Dimension.RESOURCES)),
+            reviewedBy = "bob",
+        )
+        assertTrue(PackResolver.conflicts(listOf(rel, res)).isEmpty(), "不同维度不应报冲突")
+    }
+
+    @Test
+    fun `年份不重叠不误报冲突`() {
+        val early = manifest(
+            "early", merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = listOf("tang"), from = 618, to = 700, dimensions = listOf(Dimension.EVENTS)),
+            reviewedBy = "alice",
+        )
+        val late = manifest(
+            "late", merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = listOf("tang"), from = 701, to = 907, dimensions = listOf(Dimension.EVENTS)),
+            reviewedBy = "bob",
+        )
+        assertTrue(PackResolver.conflicts(listOf(early, late)).isEmpty(), "年份不重叠不应报冲突")
+    }
+
+    @Test
+    fun `RELATIONS 与 WORLD_SYNC 互不冲突且 OVERLAY 不报`() {
+        val overlay = manifest("overlay", priority = 20, scope = PackScope(dynasties = listOf("tang"), dimensions = listOf(Dimension.WORLD_SYNC)))
+        val rel = manifest(
+            "rel", merge = MergeMode.OVERRIDE, priority = 20,
+            scope = PackScope(dynasties = listOf("tang"), dimensions = listOf(Dimension.RELATIONS)),
+            reviewedBy = "alice",
+        )
+        assertTrue(PackResolver.conflicts(listOf(overlay, rel)).isEmpty(), "OVERLAY 不参与冲突且维度不同")
+    }
 }

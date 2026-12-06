@@ -40,6 +40,14 @@ enum class Dimension {
     POLITIES,
     GEOMETRY,
     TEXT,
+    /** v0.3.0（M8）：人物关系网边。 */
+    RELATIONS,
+    /** v0.3.0（M8）：书影音、诗词、成语等延伸资源。 */
+    RESOURCES,
+    /** v0.3.0（M9）：同期世界史对照节点。 */
+    WORLD_SYNC,
+    /** v0.4.0：朝代/专题兴衰脉络阶段（arcs.json.gz）。 */
+    ARCS,
 }
 
 /**
@@ -88,6 +96,9 @@ data class PackManifest(
     val priority: Int = 20,
     val merge: MergeMode = MergeMode.OVERLAY,
     val reviewedBy: String? = null,
-    val requiresBaseSchema: Int = 3,
+    // 默认跟随 [PackSchema.BASE_VERSION]，避免新建清单默认声明过期 schema（v0.4.0 起为 4）。
+    val requiresBaseSchema: Int = PackSchema.BASE_VERSION,
     val files: List<PackFile> = emptyList(),
+    /** 可选声明式导游提示（零可执行代码）：装包后自动注入 AI 导游的叙事视角与开场引导。 */
+    val guideHints: List<String> = emptyList(),
 )

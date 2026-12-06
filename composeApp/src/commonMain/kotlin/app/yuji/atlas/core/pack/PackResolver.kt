@@ -16,9 +16,14 @@ object PackResolver {
     }
 
     /** 清单自身的合法性（构建期同样调用这份规则）。 */
-    fun validate(manifest: PackManifest): List<String> {
+    fun validate(manifest: PackManifest, baseSchema: Int = PackSchema.BASE_VERSION): List<String> {
         val errors = mutableListOf<String>()
         if (manifest.id.isBlank()) errors += "id 不能为空"
+        // 包里声明的 base schema 比当前应用更新 → 数据可能缺字段，明确拒绝而不是「装了没效果」；
+        // 反向（旧包声明的 schema 更旧）必须放行，否则每次升 base 都要重发全部内容包。
+        if (manifest.requiresBaseSchema > baseSchema) {
+            errors += "包需要 base schema ${manifest.requiresBaseSchema}，当前为 $baseSchema；请先更新数据包"
+        }
         if (manifest.version < 1) errors += "version 必须 ≥ 1"
         if (manifest.priority < 0) errors += "priority 不能为负"
         if (manifest.kind == PackKind.GEOMETRY && manifest.merge != MergeMode.REPLACE) {
@@ -75,22 +80,45 @@ object PackResolver {
         }
     }
 
-    /** 找出同 (朝代, 年份, 维度) 下互相竞争的包，供管理界面与门禁报告。 */
+    /**
+     * 找出同 (朝代, 年份, 维度) 下互相竞争的包，供管理界面与门禁报告。
+     * 空 dynasties/dimensions 视为全域，null 年份边界视为无界，避免 WORLD_SYNC 等全域包冲突漏检。
+     */
     fun conflicts(packs: List<PackManifest>): List<String> {
         val out = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         for (a in packs) {
             for (b in packs) {
                 if (a.id >= b.id) continue
-                val overlap = a.scope.dynasties.intersect(b.scope.dynasties.toSet())
-                if (overlap.isEmpty()) continue
                 if (a.merge == MergeMode.OVERLAY && b.merge == MergeMode.OVERLAY) continue
-                val key = "${overlap.sorted()}:${a.priority}:${b.priority}"
-                if (a.priority == b.priority && seen.add(key)) {
-                    out += "包 ${a.id} 与 ${b.id} 在 ${overlap.sorted()} 同优先级(${a.priority})竞争"
+                if (a.priority != b.priority) continue
+
+                val dynOverlap = scopesOverlap(a.scope.dynasties, b.scope.dynasties)
+                val dimOverlap = scopesOverlap(a.scope.dimensions, b.scope.dimensions)
+                val yearOverlap = yearsOverlap(a.scope.from, a.scope.to, b.scope.from, b.scope.to)
+                if (!dynOverlap || !dimOverlap || !yearOverlap) continue
+
+                val label = when {
+                    a.scope.dynasties.isEmpty() && b.scope.dynasties.isEmpty() -> "全域"
+                    a.scope.dynasties.isEmpty() -> b.scope.dynasties.sorted().joinToString(",")
+                    b.scope.dynasties.isEmpty() -> a.scope.dynasties.sorted().joinToString(",")
+                    else -> a.scope.dynasties.intersect(b.scope.dynasties.toSet()).sorted().joinToString(",")
+                }
+                val key = "${a.id}:${b.id}:${a.priority}"
+                if (seen.add(key)) {
+                    out += "包 ${a.id} 与 ${b.id} 在 [$label] 同优先级(${a.priority})竞争"
                 }
             }
         }
         return out
+    }
+
+    private fun <T> scopesOverlap(a: List<T>, b: List<T>): Boolean =
+        a.isEmpty() || b.isEmpty() || a.any { it in b }
+
+    private fun yearsOverlap(aFrom: Int?, aTo: Int?, bFrom: Int?, bTo: Int?): Boolean {
+        val lo = maxOf(aFrom ?: Int.MIN_VALUE, bFrom ?: Int.MIN_VALUE)
+        val hi = minOf(aTo ?: Int.MAX_VALUE, bTo ?: Int.MAX_VALUE)
+        return lo <= hi
     }
 }

@@ -1,11 +1,23 @@
 package app.yuji.atlas.core.pack
 
 import app.yuji.atlas.model.LandmarkEvent
+import app.yuji.atlas.model.PersonProfile
 
 /** 已装载的包事件：清单 + 包内事件（启动时一次读入，事件层很小）。 */
 data class PackEvents(
     val manifest: PackManifest,
     val events: List<LandmarkEvent>,
+)
+
+/**
+ * 已装载的包人物画像（PERSONS 维度）。
+ *
+ * 与 [PackEvents] 分开是因为人物索引是「实体表」而不是「按年切片」：它不进 eventsForYear，
+ * 而是在装载时并进 `AtlasRepository.personIndex`，卸载时整体重建回退。
+ */
+data class PackPersons(
+    val manifest: PackManifest,
+    val persons: List<PersonProfile>,
 )
 
 /**

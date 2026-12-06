@@ -321,24 +321,23 @@ private fun MapDetailWithOverlay(state: AppState) {
 
         // 选中地标的详情浮层（半透明卡片，贴右侧，不遮住整张地图）
         val sel = state.selection
-        // 多人并看/选人面板比地标卡宽得多（N 色图例 + 站点列表 + 三个按钮），
-        // 280dp 会把图例折成好几行、按钮挤成竖排；单独放宽到 400dp，地图仍然露得出来。
-        // 人物行迹同理：播放/上一站/下一站三个按钮加站点列表，280dp 里会竖排。
-        // 城市沿革也放宽：一行要装下「汉（郡国并行）+ 西汉 · 前 202—175 + 看版图」，
-        // 280dp 里政权名会被挤成四行（iPad 实测）。
-        val panelWidth = when (sel) {
-            is Selection.MultiJourney, Selection.MultiSelect -> 400.dp
-            is Selection.Person, is Selection.City -> 340.dp
+        val activeAiSheet = state.sheet as? app.yuji.atlas.ui.Sheet.AiGuide
+        val panelWidth = when {
+            activeAiSheet != null -> 380.dp
+            sel is Selection.MultiJourney || sel == Selection.MultiSelect -> 400.dp
+            sel is Selection.Person || sel is Selection.City -> 340.dp
             else -> 280.dp
         }.coerceAtMost((paneMaxWidth - 24.dp).coerceAtLeast(160.dp))
-        if (sel != Selection.None) {
+        if (activeAiSheet != null || sel != Selection.None) {
             Card(
                 Modifier.align(Alignment.TopEnd).width(panelWidth).padding(12.dp)
                     .onGloballyPositioned { chromeRects["detail"] = it.boundsInRoot() },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
             ) {
                 Box(Modifier.padding(12.dp)) {
-                    when (sel) {
+                    if (activeAiSheet != null) {
+                        AiGuideSheet(state, activeAiSheet.context, activeAiSheet.initialQuestion)
+                    } else when (sel) {
                         // 批次 H5：城市卡与其它详情不同——它有三段（沿革 / 十几期归属 / 大事），
                         // 340dp 宽的浮层一屏装不下。走 expanded 分支（可滚 + 大事默认折成一行），
                         // 手机那种整页 LazyColumn 在这里只会被卡底硬切，看不出还能滚。

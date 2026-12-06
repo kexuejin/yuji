@@ -69,7 +69,8 @@ object TimelineWindow {
 
     /** 菜单内容：全部 + 14 朝。 */
     fun entries(global: IntRange): List<WindowEntry> =
-        listOf(WindowEntry("全部", global, global.first)) +
+        // name 渲染处（Sheets.kt / ExpandedPanes.kt）走会翻译的 Text，门禁按 WindowEntry 认领。
+        listOf(WindowEntry(name = "全部", global, global.first)) +
             ChronicleData.dynasties.indices.map { i ->
                 WindowEntry(
                     name = ChronicleData.dynasties[i].name,

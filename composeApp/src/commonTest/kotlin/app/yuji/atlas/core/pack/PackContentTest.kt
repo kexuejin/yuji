@@ -36,6 +36,26 @@ class PackContentTest {
     }
 
     @Test
+    fun reads_gzipped_persons_inside_pack() = runTest {
+        val json = """[{"key":"own_xihan_pe_jingdi","zh":"汉景帝","en":"Emperor Jing","dynastyKey":"xihan","span":[-188,-141],"aliases":["刘启"]}]"""
+        val gz = KFlate.compress(json.encodeToByteArray(), Gzip())
+        val assets = InMemoryAssetSource(
+            "test",
+            mapOf("files/atlas/packs/xihan-extra/persons.json.gz" to gz),
+        )
+        val persons = PackContent(assets).persons(manifest("xihan-extra"))
+        assertEquals(1, persons.size)
+        assertEquals("汉景帝", persons.single().zh)
+        assertEquals(listOf(-188, -141), persons.single().span)
+    }
+
+    @Test
+    fun missing_persons_file_is_empty_not_crash() = runTest {
+        val assets = InMemoryAssetSource("test", emptyMap())
+        assertTrue(PackContent(assets).persons(manifest("absent")).isEmpty())
+    }
+
+    @Test
     fun missing_events_file_is_empty_not_crash() = runTest {
         val assets = InMemoryAssetSource("test", emptyMap())
         assertTrue(PackContent(assets).events(manifest("absent")).isEmpty())

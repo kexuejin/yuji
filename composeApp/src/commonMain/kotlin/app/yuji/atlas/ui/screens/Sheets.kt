@@ -145,6 +145,9 @@ fun TimelineSheet(state: AppState) {
             }
         }
 
+        // M9（WP-28）：同期世界史轻量对照胶囊（离线可用，空区间自动隐藏）
+        app.yuji.atlas.ui.components.WorldSyncCapsule(state = state, year = current, modifier = Modifier.fillMaxWidth())
+
         // 当前快照说明
         state.timeline.currentSnapshot()?.let { snap ->
             Card(Modifier.fillMaxWidth()) {
@@ -696,6 +699,23 @@ fun PersonSheet(
                 if (profile.descZh.isNotBlank()) {
                     Text(state.text(profile.descZh), style = bookProseStyle(MaterialTheme.typography.bodyMedium))
                 }
+                // M8（WP-24）：微型人物关系图与延伸书影音（离线/无 Key 全可用）
+                val rels = remember(profile.key) { app.yuji.atlas.data.NarrativeIndex.relationsForPerson(profile.key, profile.zh) }
+                if (rels.isNotEmpty()) {
+                    app.yuji.atlas.ui.components.RelationGraphCard(
+                        state = state,
+                        centerKey = profile.key,
+                        centerZh = profile.zh,
+                        relations = rels,
+                        onPersonClick = { targetKey -> state.openPerson(targetKey) },
+                    )
+                }
+                val media = remember(profile.key, profile.dynastyKey) {
+                    app.yuji.atlas.data.NarrativeIndex.resourcesFor(dynastyKey = profile.dynastyKey, personKey = profile.key)
+                }
+                if (media.isNotEmpty()) {
+                    app.yuji.atlas.ui.components.MediaResourcesCard(state = state, resources = media)
+                }
                 val related = state.repo.eventsForPerson(profile.key)
                 if (profile.span.size >= 2) {
                     // 用 related.size 而不是 evCount：后者是上游总计数，含未打人物标签的事件，
@@ -800,6 +820,41 @@ fun PersonSheet(
                 }
             }
         }
+
+        // M8（WP-24）+ M7：有正式行迹的人物同样展示微型关系图、延伸书影音与 AI 导游入口
+        val personProfile = remember(key) { state.repo.findPerson(key) }
+        val personZh = personProfile?.zh ?: journey.shortZh.ifBlank { journey.titleZh }
+        val journeyRels = remember(key, personZh) { app.yuji.atlas.data.NarrativeIndex.relationsForPerson(key, personZh) }
+        if (journeyRels.isNotEmpty()) {
+            app.yuji.atlas.ui.components.RelationGraphCard(
+                state = state,
+                centerKey = key,
+                centerZh = personZh,
+                relations = journeyRels,
+                onPersonClick = { targetKey -> state.openPerson(targetKey) },
+            )
+        }
+        val journeyMedia = remember(key, journey.dynastyKey) {
+            app.yuji.atlas.data.NarrativeIndex.resourcesFor(dynastyKey = journey.dynastyKey, personKey = key)
+        }
+        if (journeyMedia.isNotEmpty()) {
+            app.yuji.atlas.ui.components.MediaResourcesCard(state = state, resources = journeyMedia)
+        }
+        OutlinedButton(
+            onClick = {
+                state.openAiGuide(
+                    context = app.yuji.atlas.core.ai.GuideContext(
+                        year = state.journey.currentStop()?.year ?: state.timeline.year(),
+                        dynastyKey = journey.dynastyKey,
+                        entityKind = app.yuji.atlas.core.ai.CitationKind.PERSON,
+                        entityId = key,
+                        entityLabel = personZh,
+                    ),
+                    initialQuestion = "讲讲「$personZh」的一生行迹、身边好友与时代背景",
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(state.text("用 AI 导游讲活「$personZh」")) }
 
         // 深链（分享这条行迹）：显示可复制的链接文本
         val stops = state.journey.allStops()
@@ -1327,13 +1382,25 @@ fun EventSheet(state: AppState, id: String) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // review P1-12：返回上级（当年大事列表）
                 OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回")) }
                 // review P1-6：跳年份必须同时关抽屉，否则用户看不到地图变化
                 Button(onClick = { state.jumpToYear(ev.year) }, enabled = ev.year <= maxYear) {
                     Text(state.text("跳到这一年"))
                 }
+                OutlinedButton(onClick = {
+                    state.openAiGuide(
+                        context = app.yuji.atlas.core.ai.GuideContext(
+                            year = ev.year,
+                            dynastyKey = ev.dynastyKey,
+                            entityKind = app.yuji.atlas.core.ai.CitationKind.EVENT,
+                            entityId = ev.id,
+                            entityLabel = state.eventBody(ev).take(24),
+                        ),
+                        initialQuestion = "讲讲公元 ${ev.year} 年「${state.eventBody(ev)}」的来龙去脉与关键人物",
+                    )
+                }) { Text(state.text("讲活这段")) }
             }
         }
     }
@@ -1380,8 +1447,17 @@ fun PolitySheet(state: AppState, key: String) {
         if (p.summaryZh.isNotBlank()) {
             Text(p.summaryZh, style = bookProseStyle(MaterialTheme.typography.bodyMedium))
         }
+        // M8（WP-24）：朝代兴衰四阶段与延伸书影音（离线可用）
+        val arc = remember(p.key, p.zh) { app.yuji.atlas.data.NarrativeIndex.arcForPolity(p.key, p.zh) }
+        if (arc.isNotEmpty()) {
+            app.yuji.atlas.ui.components.RiseFallArcCard(state = state, stages = arc)
+        }
+        val media = remember(p.key) { app.yuji.atlas.data.NarrativeIndex.resourcesFor(dynastyKey = p.key) }
+        if (media.isNotEmpty()) {
+            app.yuji.atlas.ui.components.MediaResourcesCard(state = state, resources = media)
+        }
         val focus = state.polityFocusYear(key)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回")) }
             if (focus != null) {
                 val maxYear = state.repo.yearRange().last
@@ -1389,9 +1465,21 @@ fun PolitySheet(state: AppState, key: String) {
                 Button(onClick = { state.jumpToYear(focus) },
                     enabled = focus in minYear..maxYear) {
                     // 用短年份：长形「公元前 354 年」会把按钮撑到换行（真机基准里就是两行）
-                    Text(state.text("在舆图上定位（${yearShortLabel(focus)}）"), maxLines = 1)
+                    Text(state.text("定位（${yearShortLabel(focus)}）"), maxLines = 1)
                 }
             }
+            OutlinedButton(onClick = {
+                state.openAiGuide(
+                    context = app.yuji.atlas.core.ai.GuideContext(
+                        year = focus,
+                        dynastyKey = p.key,
+                        entityKind = app.yuji.atlas.core.ai.CitationKind.POLITY,
+                        entityId = p.key,
+                        entityLabel = p.zh.ifBlank { p.key },
+                    ),
+                    initialQuestion = "讲讲「${p.zh.ifBlank { p.key }}」是如何走向鼎盛又如何衰落的",
+                )
+            }) { Text(state.text("讲兴衰")) }
         }
     }
 }

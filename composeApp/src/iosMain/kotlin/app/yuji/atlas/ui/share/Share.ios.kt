@@ -3,6 +3,7 @@ package app.yuji.atlas.ui.share
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIViewController
+import platform.UIKit.popoverPresentationController
 
 actual fun platformShare(text: String) {
     val root: UIViewController = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return

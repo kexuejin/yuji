@@ -22,4 +22,8 @@ sealed interface Sheet {
     data object Cities : Sheet
     data object Events : Sheet
     data class Polity(val key: String) : Sheet
+    data class AiGuide(
+        val context: app.yuji.atlas.core.ai.GuideContext,
+        val initialQuestion: String = "",
+    ) : Sheet
 }
