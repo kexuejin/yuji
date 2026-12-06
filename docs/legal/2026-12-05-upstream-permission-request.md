@@ -2,7 +2,7 @@
 
 对象：DeanChensj/jiangshan-map（GPL-3.0）
 事项：GPLv3 §7 附加许可，允许含上游数据的 iOS 版本通过 App Store / TestFlight 分发
-状态：已发送 2026-12-05 → https://github.com/DeanChensj/jiangshan-map/issues/709（回复存档到本目录）
+状态：已发送 2026-12-05 → https://github.com/DeanChensj/jiangshan-map/issues/709 ；2026-12-06 已获部分授权（仅限 `DeanChensj` 个人独立版权部分），答复存档见 [upstream-appstore-permission.md](upstream-appstore-permission.md)
 
 ---
 

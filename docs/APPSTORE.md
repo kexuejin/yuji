@@ -6,11 +6,16 @@
 
 - [x] 本项目贡献者的 §7 商店例外：`LICENSE-EXCEPTION-APPSTORE.md`
 - [x] 贡献者 CLA：`CONTRIBUTOR-LICENSE-AGREEMENT.md`（现在只有单人作者，越早越好）
-- [ ] **上游书面许可（阻塞项）**：App 里 214 个快照与沿革数据来自
-      `DeanChensj/jiangshan-map`（GPL-3.0）。商店分发会给接收者加额外限制，
-      只有上游权利人能就这部分放弃追究。需要一封邮件/issue 回复，写明
-      「允许含本项目数据的衍生作品经 App Store 分发，源码仍 GPL-3.0」。
-      拿到后存进 `docs/legal/upstream-appstore-permission.md`。
+- [x] **上游作者个人书面许可（部分完成）**：已于 2026-12-06 在
+      `DeanChensj/jiangshan-map#709` 取得 `DeanChensj` 个人独立版权部分的 GPLv3 §7
+      App Store / TestFlight 书面例外，并存档于
+      [`docs/legal/upstream-appstore-permission.md`](legal/upstream-appstore-permission.md)
+      （要求：保持源码 GPL-3.0、应用内与文档/商店简介保留可见署名与非官方声明、不含 CHGIS/DataV）。
+- [ ] **剩余第三方 GPL-3.0 版权边界（阻塞项）**：`DeanChensj` 的许可**不覆盖**
+      `aourednik/historical-basemaps`（`polity` 政权轮廓上游，GPL-3.0）及
+      `jiangshan-map` 其余二十余位未签 CLA 社区贡献者的修订。上架前需先处理：
+      最干净的方案是 App Store 构建版不随 IPA 内置上游 GPL 数据包（仅内置自有代码与自有数据），
+      安装后由用户通过 `PackInstaller` 从 GitHub Releases 按需拉取基础包。
 - [x] 源码可得：商店描述里放仓库地址；Release 里放对应 tag 的源码包。
 
 ## 2. 中国区地图合规（未处理，可能是真正的墙）

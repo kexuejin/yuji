@@ -17,8 +17,10 @@
 >    `DATA_PROVENANCE.md` 与许可文本。
 >
 > 本许可仅覆盖本项目贡献者的版权。凡属第三方（尤其是上游
-> `DeanChensj/jiangshan-map` 的 GPL-3.0 数据）的部分，需另行取得其权利人许可；
-> 本许可不代为授予，也不表示已取得。
+> `DeanChensj/jiangshan-map` 及其上游 `aourednik/historical-basemaps` 与社区贡献者）
+> 的 GPL-3.0 数据，需取得对应权利人许可，或从商店分发包中剥离；本许可不代为授予。
+> 其中 `DeanChensj` **个人独立持有版权部分**的书面例外已于 2026-12-06 取得并存档于
+> `docs/legal/upstream-appstore-permission.md`。
 
 ## 为什么需要它
 
@@ -32,5 +34,9 @@ GPL-3.0 与 App Store 条款存在结构性冲突：FairPlay 使接收者无法�
 
 - 只对 App Store 分发有效；其他渠道本来就无需此例外，仍按 GPL-3.0。
 - 撤回此许可只对**之后**的分发有效，已发出的版本权利不回溯。
-- 上游数据在 App Store 版里是否可用，取决于上游作者是否给出同类书面许可；
-  未取得前，App Store 版本属于**法律风险自负**，不是「已合规」。
+- 上游数据在 App Store 版里是否可用，取决于**全部相关权利人**的授权范围：
+  目前仅取得 `DeanChensj` 个人独立版权部分的书面例外（见
+  `docs/legal/upstream-appstore-permission.md`），**不包含**
+  `aourednik/historical-basemaps`（`polity` 轮廓上游）及 `jiangshan-map`
+  其余二十余位未签 CLA 的社区贡献者。若未完成上述第三方边界处理（例如在 App Store
+  分发包中剥离上游 GPL 数据改为按需下载），直接打包上游数据上架仍存在未授权风险。

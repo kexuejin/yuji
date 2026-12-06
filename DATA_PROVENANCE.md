@@ -2,9 +2,10 @@
 
 ## 上游
 
-- 仓库：https://github.com/DeanChensj/jiangshan-map
+- 主仓库：https://github.com/DeanChensj/jiangshan-map （江山时序 Jiangshan Atlas）
 - 钉住的提交：`7debb31912ba3105205983a238b0318ceb8ec2e8`（`tools/build-data/fetch_vendor.sh` 校验）
-- 许可：整仓 GPL-3.0；**例外两层不可再分发**（见 NOTICE）。
+- 政权轮廓上游：`polity` 轮廓派生自 https://github.com/aourednik/historical-basemaps （GPL-3.0）
+- 许可：整仓 GPL-3.0；**例外两层不可再分发**（见 NOTICE）。App Store / TestFlight 的 GPLv3 §7 附加许可答复（仅覆盖 `DeanChensj` 个人独立版权部分）存档见 `docs/legal/upstream-appstore-permission.md`。
 
 ## 当前产物
 

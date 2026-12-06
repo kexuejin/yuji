@@ -105,5 +105,5 @@ git status                        # 工作区干净
 
 ## 已知阻塞（对外发布前解决）
 
-- 上游 DeanChensj 的 App Store 书面许可（`LICENSE-EXCEPTION-APPSTORE.md` 只能覆盖本项目版权）
+- 剩余第三方上游版权边界：`DeanChensj` 个人独立版权部分的 App Store §7 例外已取得（见 `docs/legal/upstream-appstore-permission.md`），但仍未覆盖 `aourednik/historical-basemaps` 及 `jiangshan-map` 非 CLA 社区贡献者；在 IPA 剥离上游 GPL 数据或解决授权前，勿将含上游数据包的构建上架 App Store
 - 中国区上架需审图号（建议中国区不上架）
