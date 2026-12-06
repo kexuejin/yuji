@@ -60,15 +60,17 @@ fun AtlasApp(
                 LaunchedEffect(state) { state.loadPacks() }
                 // 外部深链：数据就绪后自动跳转一次（deepLink 为 null 时不触发）
                 LaunchedEffect(deepLink) {
-                    if (deepLink != null) {
-                        val ok = state.applyDeepLink(deepLink)
-                        if (ok) {
-                            // 深链是有明确目的的访问：跳过新手引导，避免遮住刚跳到的详情
-                            state.introShown = true
-                        } else {
-                            // 交互 M3：失败时确保停在年谱主视图，让错误横幅可见
-                            state.screen = AtlasScreen.Chronicle
-                        }
+                    if (deepLink == null) return@LaunchedEffect
+                    // 深链可能指向扩展包声明的人物（own_<朝代>_pe_*）：这类人物要等
+                    // installPackPersons 建好索引后才可查，否则冷启动会撞「人物不存在」竞态。
+                    while (!state.packsLoaded) kotlinx.coroutines.delay(50)
+                    val ok = state.applyDeepLink(deepLink)
+                    if (ok) {
+                        // 深链是有明确目的的访问：跳过新手引导，避免遮住刚跳到的详情
+                        state.introShown = true
+                    } else {
+                        // 交互 M3：失败时确保停在年谱主视图，让错误横幅可见
+                        state.screen = AtlasScreen.Chronicle
                     }
                 }
                 androidx.compose.runtime.CompositionLocalProvider(

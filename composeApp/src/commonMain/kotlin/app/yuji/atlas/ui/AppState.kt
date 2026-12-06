@@ -42,6 +42,7 @@ import app.yuji.atlas.voice.TtsController
 
 /** 集中持有所有引擎实例，供各屏幕共享（单一数据源）。 */
 class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
+
     val timeline: TimelineEngine by lazy { TimelineEngine(repo) }
     val journey: JourneyPlayer by lazy { JourneyPlayer(repo) }
     /** 多人并看：独立状态机，避免与单人播放器共用 index 互相踩。 */
@@ -59,6 +60,14 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
 
     /** 每次装包/换包/启停后递增，触发首屏与平板地图在同一年份下自动重绘。 */
     var packRevision: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * 首轮扩展包是否已装载完（深链等待用）。
+     * 包内声明的人物要在 installPackPersons 建好索引后才能 openPerson，
+     * 冷启动时深链与装包是并发的，不等这个标志会撞「人物不存在」。
+     */
+    var packsLoaded by mutableStateOf(false)
         private set
 
     suspend fun loadPacks() {
@@ -144,6 +153,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         repo.installPackGeometries(loaded.geometries)
         TranslationOverlay.install(loaded.translations)
         packRevision++
+        packsLoaded = true
     }
 
     /** 语言包实际覆盖的界面条目数（设置页展示用）。 */
@@ -448,6 +458,8 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     }
 
     private companion object {
+        /** 首次引导是否已看过（一次性的，跨进程记住；v0.4 首屏体验收口）。 */
+        const val INTRO_SEEN_KEY = "ui.introSeen"
         const val LOCALE_KEY = "ui.locale"
         const val PACK_CATALOG_URL_KEY = "packs.catalog.url"
         const val AI_PROFILE_KEY = "ai.profile.v1"
@@ -896,8 +908,18 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         if (loadedCorridors != null) corridors = loadedCorridors
     }
 
-    // UX H0-b：引导是否已展示提升到 AppState，切页签（MapScreen 退出组合）后不重弹
-    var introShown: Boolean by mutableStateOf(false)
+    // UX H0-b：引导是否已展示提升到 AppState，切页签（MapScreen 退出组合）后不重弹。
+    // v0.4 性能/体验收口：引导是「第一次使用」的一次性提示，持久化到偏好里——
+    // 真机每次冷启动都弹会盖住地图首屏（深链进入还要等它让位），属于首屏体验问题。
+    var introShown: Boolean by mutableStateOf(
+        app.yuji.atlas.data.Preferences.getString(INTRO_SEEN_KEY) == "1",
+    )
+
+    /** 关闭首次引导：同时写偏好，下次冷启动不再弹。 */
+    fun dismissIntro() {
+        introShown = true
+        app.yuji.atlas.data.Preferences.putString(INTRO_SEEN_KEY, "1")
+    }
 
     /**
      * 批次 G3：当前是否「宽屏」布局（平板 / 折叠展开 = 选中驱动右栏，而非手机抽屉栈）。

@@ -67,7 +67,7 @@ fun MapScreen(state: AppState) {
     // 竖屏为默认布局。用 BoxWithConstraints 判据，零新增依赖。
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val isLandscape = maxWidth > maxHeight
-        MapScreenContent(state, showIntro, { state.introShown = true }, isLandscape)
+        MapScreenContent(state, showIntro, { state.dismissIntro() }, isLandscape)
     }
 }
 
