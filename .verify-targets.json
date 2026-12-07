@@ -1,0 +1,69 @@
+{
+  "project": "yuji",
+  "env_checks": {
+    "atlas_bundle_present": "composeApp/src/commonMain/composeResources/files/atlas/atlas.json.gz"
+  },
+  "targets": {
+    "jvm_test": {
+      "description": "Run Kotlin/JVM engine unit tests (:composeApp:jvmTest). Supports optional test_filter.",
+      "timeout": 600,
+      "commands": [["./gradlew", ":composeApp:jvmTest", "--console=plain"]],
+      "supports_test_filter": true,
+      "filter_flag": "--tests"
+    },
+    "android_debug": {
+      "description": "Build Android debug APK (:androidApp:assembleDebug).",
+      "timeout": 900,
+      "commands": [["./gradlew", ":androidApp:assembleDebug", "--console=plain"]]
+    },
+    "ios_framework": {
+      "description": "Link iOS Simulator arm64 Kotlin framework (:composeApp:linkDebugFrameworkIosSimulatorArm64).",
+      "timeout": 900,
+      "commands": [["./gradlew", ":composeApp:linkDebugFrameworkIosSimulatorArm64", "--console=plain"]]
+    },
+    "check_all": {
+      "description": "Run the full local gate script (bash scripts/check.sh).",
+      "timeout": 1200,
+      "commands": [["bash", "scripts/check.sh"]]
+    },
+    "python_tests": {
+      "description": "Run Python unit tests under tools/ingest/tests.",
+      "timeout": 120,
+      "commands": [["{python}", "-m", "unittest", "discover", "-s", "tools/ingest/tests", "-q"]]
+    },
+    "i18n_and_packs": {
+      "description": "Run all i18n and expansion-pack verification gates from scripts/check.sh.",
+      "timeout": 180,
+      "commands": [
+        ["{python}", "tools/build-data/extract_strings.py", "--self-test"],
+        ["{python}", "tools/build-data/extract_strings.py", "--check"],
+        ["{python}", "tools/build-data/build_english_strings.py", "--check"],
+        ["{python}", "tools/build-data/verify_packs.py", "--self-test"],
+        ["{python}", "tools/build-data/verify_packs.py"],
+        ["{python}", "tools/build-data/build_packs.py", "--self-test"],
+        ["{python}", "tools/build-data/build_xihan_pack.py", "--check"],
+        ["{python}", "tools/build-data/build_tang_dao_pack.py", "--check"]
+      ]
+    },
+    "verify_split": {
+      "description": "Verify base snapshot/layer split files against baseline (tools/build-data/verify_split.py).",
+      "timeout": 120,
+      "commands": [["{python}", "tools/build-data/verify_split.py"]]
+    },
+    "check_equivalence": {
+      "description": "Run data ingest equivalence self-test (tools/ingest/check_equivalence.py --self-test).",
+      "timeout": 120,
+      "commands": [["{python}", "tools/ingest/check_equivalence.py", "--self-test"]]
+    },
+    "verify_bundle": {
+      "description": "Verify assembled atlas bundle (tools/build-data/verify_bundle.py).",
+      "timeout": 120,
+      "commands": [["{python}", "tools/build-data/verify_bundle.py"]]
+    },
+    "test_gate": {
+      "description": "Run data test gate (tools/build-data/test_gate.py).",
+      "timeout": 120,
+      "commands": [["{python}", "tools/build-data/test_gate.py"]]
+    }
+  }
+}

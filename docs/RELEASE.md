@@ -114,12 +114,12 @@ git tag -a v0.3.0 -m "禹迹 0.3.0" && git push origin main v0.3.0
 
 - push / PR：`.github/workflows/ci.yml` → jvmTest、assembleDebug、ingest 单测、发布包自测
 - 数据门禁：仓库 Variables 配 `ATLAS_URL`（数据包下载地址）才会真跑；未配时输出 `::notice:: SKIP（未验证，不等于通过）`
-- golden / 性能门禁需要真机，只在本地 `scripts/accept.sh` 跑（无设备时 SKIP）
+- golden / 性能门禁需要真机，只在本地 `scripts/accept.sh` 跑（无设备时 SKIP）；平板 golden 另需 `TABLET_SERIAL` 指定录基线时的测试设备（`--fresh` 会清应用数据，别指向日常用机）
 
 ## 发布前检查
 
 ```bash
-bash scripts/accept.sh            # 11 项门禁全 PASS 或写明 SKIP 原因
+bash scripts/accept.sh            # 各项门禁全 PASS 或写明 SKIP 原因
 git status                        # 工作区干净
 ```
 

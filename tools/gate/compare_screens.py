@@ -38,10 +38,26 @@ def main() -> int:
     meta_path = base / "metadata.json"
     crop_top = 0
     crop_bottom = 0
+    base_meta = {}
     if meta_path.exists():
-        meta = json.loads(meta_path.read_text())
-        crop_top = int(meta.get("cropTop", 0))
-        crop_bottom = int(meta.get("cropBottom", 0))
+        base_meta = json.loads(meta_path.read_text())
+        crop_top = int(base_meta.get("cropTop", 0))
+        crop_bottom = int(base_meta.get("cropBottom", 0))
+
+    # 采集环境不一致时不是「验坏了」，而是「没验到」：不同设备/分辨率/密度/locale 下
+    # 逐像素比对只会得到满屏红，看不出任何真实回归。三态门禁里这该是 SKIP。
+    cur_meta_path = cur / "metadata.json"
+    if base_meta and cur_meta_path.exists():
+        cur_meta = json.loads(cur_meta_path.read_text())
+        for key in ("device", "size", "density", "locale"):
+            want = base_meta.get(key)
+            got = cur_meta.get(key)
+            if want not in (None, "", "unknown") and got not in (None, "", "unknown") and str(want) != str(got):
+                print(
+                    f"SKIP 采集环境与基线不一致（{key}: 基线 {want} ≠ 当前 {got}）",
+                    file=sys.stderr,
+                )
+                return 2
 
     rows = []
     failed = 0

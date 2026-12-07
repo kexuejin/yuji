@@ -30,6 +30,28 @@ run_gate() {
   rm -f "$tmp"
 }
 
+# 与 run_gate 相同，但把退出码 2 当作 SKIP（脚本用 2 表示「没验到」，不是失败）。
+run_gate_optional() {
+  local name="$1"
+  shift
+  local tmp rc
+  tmp="$(mktemp)"
+  "$@" >"$tmp" 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf 'PASS  %s\n' "$name"
+    PASS=$((PASS + 1))
+  elif [ "$rc" -eq 2 ]; then
+    printf 'SKIP  %s（%s）\n' "$name" "$(tail -1 "$tmp")"
+    SKIP=$((SKIP + 1))
+  else
+    printf 'FAIL  %s\n' "$name"
+    tail -20 "$tmp" | sed 's/^/      /'
+    FAIL=$((FAIL + 1))
+  fi
+  rm -f "$tmp"
+}
+
 skip_gate() {
   printf 'SKIP  %s（%s）\n' "$1" "$2"
   SKIP=$((SKIP + 1))
@@ -73,6 +95,15 @@ if adb devices 2>/dev/null | awk 'NR>1 && $2=="device"' | grep -q .; then
 else
   skip_gate "golden 截图回归" "没有在线的 adb 设备"
   skip_gate "冷启动性能" "没有在线的 adb 设备"
+fi
+
+# 平板 golden：基线绑定特定设备参数（1600x1000、160dpi），且 --fresh 会清应用数据，
+# 所以只在显式指定 TABLET_SERIAL（测试机/模拟器）时才跑，不拿别的设备冒充验证。
+if [ -n "${TABLET_SERIAL:-}" ]; then
+  run_gate_optional "平板 golden 截图回归" bash scripts/golden.sh verify \
+    --device "$TABLET_SERIAL" --baseline tests/golden/baselines-tablet --crop-top 24 --fresh
+else
+  skip_gate "平板 golden 截图回归" "未设置 TABLET_SERIAL（需指定录基线时的测试设备）"
 fi
 
 if [ "$WITH_CLONE" -eq 1 ]; then
