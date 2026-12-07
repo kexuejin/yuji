@@ -1,8 +1,13 @@
 package app.yuji.atlas.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +21,7 @@ import app.yuji.atlas.model.*
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.Sheet
 import app.yuji.atlas.ui.text.Text
+import app.yuji.atlas.ui.theme.AtlasColors
 
 /**
  * M8（WP-24）：朝代兴衰四阶段卡片（离线可用）。
@@ -27,43 +33,63 @@ fun RiseFallArcCard(
     modifier: Modifier = Modifier,
 ) {
     if (stages.isEmpty()) return
-    var selected by remember(stages) { mutableIntStateOf(if (stages.size > 1) 1 else 0) }
-    val cur = stages[selected.coerceIn(stages.indices)]
 
+    // 原型 .arc-item：四段纵向全列，徽标按阶段着色（兴起玉/鼎盛金/转折朱砂/衰落墨灰），
+    // 不再用 FilterChip 只显示一段。
     JacketFrame(modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             JacketSectionTitle(state.text("兴衰脉络"), state.text("离线精编"), horizontalPadding = 2.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                stages.forEachIndexed { idx, s ->
-                    FilterChip(
-                        selected = idx == selected,
-                        onClick = { selected = idx },
-                        label = { Text(state.text(s.stage.labelZh), style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.weight(1f),
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                stages.forEach { s ->
+                    val (badgeBg, badgeFg) = when (s.stage) {
+                        ArcStageKind.RISE -> AtlasColors.Jade.copy(alpha = 0.16f) to AtlasColors.Jade
+                        ArcStageKind.PEAK -> AtlasColors.Gold.copy(alpha = 0.18f) to AtlasColors.Gold
+                        ArcStageKind.TURNING -> AtlasColors.Cinnabar.copy(alpha = 0.14f) to AtlasColors.Cinnabar
+                        ArcStageKind.DECLINE -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f) to
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = badgeBg,
+                            modifier = Modifier.heightIn(min = 18.dp),
+                        ) {
+                            Text(
+                                state.text(s.stage.labelZh),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeFg,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "${state.dataText(s.titleZh, s.titleEn.ifBlank { null })}（${state.spanLine(s.fromYear, s.toYear)}）",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val body = listOfNotNull(
+                                s.policyZh.takeIf { it.isNotBlank() }?.let { state.text("核心政策：$it") },
+                                s.causeZh.takeIf { it.isNotBlank() }?.let { state.text(it) },
+                            ).joinToString(" ")
+                            if (body.isNotBlank()) {
+                                Text(
+                                    body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            Text(
-                "${cur.titleZh}（${state.spanLine(cur.fromYear, cur.toYear)}）",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (cur.policyZh.isNotBlank()) {
-                Text(
-                    state.text("核心政策：${cur.policyZh}"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (cur.causeZh.isNotBlank()) {
-                Text(
-                    state.text(cur.causeZh),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -111,46 +137,55 @@ fun MediaResourcesCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             JacketSectionTitle(state.text("延伸书影音与典故"), state.text("离线推荐"), horizontalPadding = 2.dp)
-            resources.forEach { res ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            // 原型 .media-row：横向滑动的卡，不再是一条条纵列。
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(resources) { res ->
+                    Surface(
+                        shape = RoundedCornerShape(11.dp),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.width(190.dp),
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = MaterialTheme.shapes.extraSmall,
+                        Column(
+                            Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.extraSmall,
+                            ) {
+                                Text(
+                                    state.text(res.kind.labelZh),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                             Text(
-                                state.text(res.kind.labelZh),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                state.dataText(res.titleZh, res.titleEn.ifBlank { null }),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
                             )
+                            if (res.reasonZh.isNotBlank()) {
+                                Text(
+                                    state.dataText(res.reasonZh, res.reasonEn.ifBlank { null }),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                )
+                            }
                         }
-                        Text(
-                            state.dataText(res.titleZh, res.titleEn.ifBlank { null }),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    if (res.reasonZh.isNotBlank()) {
-                        Text(
-                            state.dataText(res.reasonZh, res.reasonEn.ifBlank { null }),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
 }
 
 /**
- * M9（WP-28）：轻量级「同期世界」对照胶囊与展开卡片。
- * 若当前年份 ±50 年内无匹配世界史锚点，自动隐藏不占空间。
+ * M9（WP-28）→ v2.0：常驻「同期世界」对照胶囊。
+ * 原型里胶囊始终在底座上（无锚点时也占位），点击打开同期世界抽屉，而不是就地展开。
  */
 @Composable
 fun WorldSyncCapsule(
@@ -159,82 +194,38 @@ fun WorldSyncCapsule(
     modifier: Modifier = Modifier,
 ) {
     val events = remember(year) { NarrativeIndex.worldSyncForYear(year, maxCount = 2) }
-    if (events.isEmpty()) return
-    var expanded by remember(year) { mutableStateOf(false) }
-    val primary = events.first()
+    val primary = events.firstOrNull()
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
-            modifier = Modifier.clickable { expanded = !expanded },
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+        modifier = modifier.clickable { state.openSheet(Sheet.World) },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    state.text("同期世界"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-                Text(
-                    state.dataText(primary.titleZh, primary.titleEn.ifBlank { null }),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    if (expanded) "▴" else "▾",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-
-        if (expanded) {
-            JacketFrame(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    events.forEach { ev ->
-                        val span = ev.endYear?.let { state.spanLine(ev.fromYear, it) } ?: state.yearText(ev.fromYear)
-                        Text(
-                            "${state.dataText(ev.titleZh, ev.titleEn.ifBlank { null })}（$span · ${ev.region.labelZh}）",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        if (ev.summaryZh.isNotBlank()) {
-                            Text(
-                                state.dataText(ev.summaryZh, ev.summaryEn.ifBlank { null }),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        if (ev.contrastZh.isNotBlank()) {
-                            Text(
-                                state.text("中西反差：${ev.contrastZh}"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            expanded = false
-                            state.openAiGuide(
-                                context = GuideContext(year = year, entityLabel = primary.titleZh),
-                                initialQuestion = "对比公元 $year 年前后中国与同期世界「${primary.titleZh}」的发展格局",
-                            )
-                        },
-                    ) {
-                        Text(state.text("用 AI 深度对比同期世界"))
-                    }
-                }
-            }
+            Text(
+                state.text("同期世界"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Text(
+                text = primary?.let { state.dataText(it.titleZh, it.titleEn.ifBlank { null }) }
+                    ?: state.text("暂无同期对照"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = state.text("对照 ›"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

@@ -138,6 +138,8 @@ fun AtlasMapView(
     chromeObstacles: List<androidx.compose.ui.geometry.Rect> = emptyList(),
     // 并看图版：带子太矮（约 110dp），＋/－/全图 会盖住路线且没有操作意义，由调用方关掉。
     showControls: Boolean = true,
+    /** 比例尺单独开关：调用方把缩放控件移到自绘工具列时，仍要保留左下比例尺。 */
+    showScale: Boolean = true,
     /** 右侧缩放轨距底留白：滑轨卡片在横屏多一行朝代横带，要让开它。 */
     controlsBottom: androidx.compose.ui.unit.Dp = 104.dp,
     /** 右侧缩放轨距右缘留白：平板浮动工作台展开时需向左避让。 */
@@ -147,6 +149,10 @@ fun AtlasMapView(
     fitToken: Int = 0,
     // 批次B3：长按地图回传（命中地标则带 marker，否则经纬度），由屏幕层弹小卡片。
     onLongPress: ((MapLongPress) -> Unit)? = null,
+    // 寻址揭晓叠加：落针点与目标点（经度, 纬度）。两者都有时画虚线 + 双圈，
+    // 只在答题后出现，默认 null 不影响其它页面。
+    quizPin: Pair<Double, Double>? = null,
+    quizTarget: Pair<Double, Double>? = null,
 ) {
     val internalCamera = remember { MapCameraState() }
     val cam = camera ?: internalCamera
@@ -763,6 +769,25 @@ fun AtlasMapView(
                 }
             }
 
+            // 寻址揭晓：落针 → 目标虚线（朱砂），落针点（水色）与目标圈（朱砂）。
+            if (quizPin != null && quizTarget != null) {
+                val pinPt = vp.toScreen(quizPin.first, quizPin.second).let { Offset(it.first, it.second) }
+                val targetPt = vp.toScreen(quizTarget.first, quizTarget.second).let { Offset(it.first, it.second) }
+                val dashed = Path().apply {
+                    moveTo(pinPt.x, pinPt.y)
+                    lineTo(targetPt.x, targetPt.y)
+                }
+                drawPath(
+                    dashed,
+                    AtlasColors.Cinnabar,
+                    style = Stroke(width = 1.8f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))),
+                )
+                drawCircle(AtlasColors.Paper, radius = 8f, center = pinPt)
+                drawCircle(AtlasColors.Water, radius = 5.5f, center = pinPt)
+                drawCircle(AtlasColors.Paper, radius = 9f, center = targetPt)
+                drawCircle(AtlasColors.Cinnabar, radius = 6f, center = targetPt)
+            }
+
             // 多人并看：N 轨分色折线 + 图钉；交汇站画金色双圈，当前站放大。
             // 颜色统一取主题 token，人数超过色板时循环。
             if (journeyTracks.size >= 2) {
@@ -1017,7 +1042,7 @@ fun AtlasMapView(
         // 批次 H20：比例尺。网页版左下角有一条 `500 km |----|`，移动端此前完全没有——
         // 「这块疆域有多大」只能靠对地名的熟悉程度猜。等距投影下 1°≈111.32 km，
         // 东西向再乘 cos(中心纬度)，刻度取 1/2/5 的十次幂（见 ScaleBar）。
-        if (showControls) {
+        if (showScale) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val maxBarPx = with(density) { 88.dp.toPx() }
             val (barPx, barKm) = ScaleBar.fit(maxBarPx, vp.pixelsPerDegree, vp.centerLat)

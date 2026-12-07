@@ -1,7 +1,12 @@
 package app.yuji.atlas.ui.screens
 
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -28,6 +33,7 @@ import app.yuji.atlas.ui.adaptive.AdaptiveSpec
 import app.yuji.atlas.ui.components.GuqinMiniBar
 import app.yuji.atlas.ui.components.JacketSheetScaffold
 import app.yuji.atlas.ui.components.PaperIsland
+import kotlinx.coroutines.launch
 
 /**
  * 主框架：按窗口尺寸分两种布局。
@@ -75,6 +81,8 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
     // 图版被顶到屏幕中部、上方看着空一片。给它单独一个「不允许半高」的状态。
     // 其余抽屉保持半高起步的老手感（列表类抽屉可以往上拖）。
     val fullSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 原型：抽屉把手上点一下即可在半屏/全屏之间切换（不只靠拖）。
+    val sheetScope = rememberCoroutineScope()
     val isMultiJourney = state.sheet is Sheet.MultiJourney
     // 城市沿革在 F2 之后有「沿革 + 历代归属 + 此地大事」三段，半高抽屉会把它裁在
     // 屏幕外（真机实测：三国那一行直接看不见，且半高态下滚不动）。让它直接全高开，
@@ -84,30 +92,44 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
     // 抽屉里连一张卡都放不下，用户还得先往上拖。这类窗口一律全高开。
     val forceFull = isTallSheet || shortHeight
 
-    Scaffold(
-        bottomBar = { if (!rail) BottomNav(state.screen, onSelect = { navigateTo(state, it) }, translate = state::text) },
-    ) { padding ->
+    // 原型：4-Tab 是悬浮玻璃胶囊（左右 12、高 56、圆角 20），压在内容之上而不是通栏底栏。
+    // 因此不再占用 Scaffold.bottomBar；二级页自己留出 76dp 底部安全区，舆图页由底部底座让位。
+    Scaffold { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             if (rail) NavRail(state.screen, onSelect = { navigateTo(state, it) }, translate = state::text)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 // 并看图版页独占整屏：底下的整屏舆图既看不见，还会被并看轨道取景改掉主地图视野
-                if (state.sheet !is Sheet.MultiJourney) ScreenContent(state)
-                // v0.4 全局古琴悬浮微播条：贴底安全区悬浮，避免压住搜索展开态或二级页 Tab
+                Box(
+                    Modifier.fillMaxSize().padding(
+                        bottom = if (rail || state.screen == AtlasScreen.Chronicle) 0.dp else 76.dp,
+                    )
+                ) {
+                    if (state.sheet !is Sheet.MultiJourney) ScreenContent(state)
+                }
+                // v0.4 全局古琴悬浮微播条：原型在舆图页浮于顶部（top 112、右侧让开工具列），
+                // 其余页面贴底；净图模式下与全部 chrome 一起隐藏。
                 androidx.compose.animation.AnimatedVisibility(
                     visible = state.guqinBarVisible && !state.bareMap,
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(140)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = 12.dp,
-                            end = if (state.screen == AtlasScreen.Chronicle) 68.dp else 12.dp,
-                            bottom = when {
-                                state.screen != AtlasScreen.Chronicle -> 10.dp
-                                shortHeight -> 118.dp
-                                else -> 192.dp
-                            },
-                        ),
+                    modifier = if (!rail && state.screen == AtlasScreen.Chronicle) {
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 12.dp, end = 56.dp, top = 112.dp)
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = 12.dp,
+                                end = if (rail) 12.dp else 12.dp,
+                                bottom = when {
+                                    rail -> 10.dp
+                                    state.screen != AtlasScreen.Chronicle -> 76.dp
+                                    shortHeight -> 118.dp
+                                    else -> 192.dp
+                                },
+                            )
+                    },
                 ) {
                     GuqinMiniBar(state = state, onDismiss = { state.toggleGuqinBar(false) })
                 }
@@ -117,6 +139,27 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
                         // 同上：抽屉默认 surfaceContainerLow 也是基线淡紫，压一层宣纸色
                         containerColor = MaterialTheme.colorScheme.surface,
                         sheetState = if (forceFull) fullSheetState else sheetState,
+                        dragHandle = {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                                    .clickable(enabled = !forceFull) {
+                                        sheetScope.launch {
+                                            if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
+                                                sheetState.expand()
+                                            } else {
+                                                sheetState.partialExpand()
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier.width(32.dp).height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                                )
+                            }
+                        },
                         // 并看页要整屏：抽屉高度由内容决定，内容里的 fillMaxSize 在「不限高」测量下会折叠成内容高度，
                         // 只在并看这一种抽屉上显式撑满（其余抽屉保持「按内容高度」的常规抽屉手感）。
                         modifier = if (isMultiJourney) {
@@ -137,6 +180,14 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
                         } else SheetContent(state, shortHeight)
                     }
                 }
+                if (!rail && !state.bareMap) {
+                    BottomNav(
+                        current = state.screen,
+                        onSelect = { navigateTo(state, it) },
+                        translate = state::text,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
     }
@@ -146,56 +197,16 @@ private fun CompactShell(state: AppState, rail: Boolean = false, shortHeight: Bo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpandedShell(state: AppState, size: androidx.compose.material3.windowsizeclass.WindowSizeClass) {
+    // AI 导游的协程挂在外壳上而不是页签内容上：切页签 / 收起工作台不该取消正在生成的回答。
+    val guideScope = rememberCoroutineScope()
     val isMapScreen = state.screen == AtlasScreen.Chronicle || state.screen == AtlasScreen.Persons
     val isBare = state.bareMap && isMapScreen
-    Row(Modifier.fillMaxSize()) {
-        if (!isBare) NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-            navItems().forEach { item ->
-                NavigationRailItem(
-                    selected = state.screen == item.screen,
-                    onClick = {
-                        navigateTo(state, item.screen)
-                        if (item.screen == AtlasScreen.Persons) {
-                            state.toggleExplorePane(true)
-                        }
-                    },
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    icon = { androidx.compose.material3.Icon(item.icon, contentDescription = null) },
-                    label = { Text(state.text(item.label)) },
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            NavigationRailItem(
-                selected = state.guqinBarVisible,
-                onClick = { state.toggleGuqinBar() },
-                icon = { androidx.compose.material3.Icon(Lucide.Music2, contentDescription = null) },
-                label = { Text(state.text("古琴")) },
-            )
-            NavigationRailItem(
-                selected = !state.listPaneCollapsed,
-                onClick = { state.toggleListPane() },
-                icon = { androidx.compose.material3.Icon(Lucide.PanelLeft, contentDescription = null) },
-                label = { Text(state.text("列表")) },
-            )
-            NavigationRailItem(
-                selected = state.explorePaneOpen,
-                onClick = { state.toggleExplorePane() },
-                icon = { androidx.compose.material3.Icon(Lucide.Sparkles, contentDescription = null) },
-                label = { Text(state.text("工作台")) },
-            )
-            NavigationRailItem(
-                selected = state.bareMap,
-                onClick = { state.toggleBareMap() },
-                icon = { androidx.compose.material3.Icon(Lucide.Maximize2, contentDescription = null) },
-                label = { Text(state.text("净图")) },
-            )
-        }
+    // 平板真机实测：本分支不经过 Scaffold，状态栏那一整条里的按钮点不到——
+    // 探索工作台头部的「沙盘推演」「收起 ✕」、年份徽章、搜索框都被系统状态栏窗口吃掉触摸。
+    // 单栏分支由 Scaffold 的 contentWindowInsets 自动让位，这里必须显式补上。
+    // review P2：此前只有 statusBarsPadding()，内容会压到系统导航条/手势条下面。
+    Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        if (!isBare) TabletRail(state)
         Row(Modifier.fillMaxSize()) {
             if (!isBare && !state.listPaneCollapsed) {
                 Box(Modifier.width(AdaptiveSpec.listPaneWidth(size)).fillMaxHeight()) {
@@ -219,13 +230,11 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                     visible = state.guqinBarVisible && !isBare,
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(140)),
+                    // 原型平板把古琴条放在左下、底部底座之上。
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(
-                            start = 16.dp,
-                            top = if (state.screen == AtlasScreen.Chronicle) 92.dp else 16.dp,
-                        )
-                        .widthIn(max = 310.dp),
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, bottom = 156.dp)
+                        .widthIn(max = 290.dp),
                 ) {
                     GuqinMiniBar(state = state, onDismiss = { state.toggleGuqinBar(false) })
                 }
@@ -235,15 +244,116 @@ private fun ExpandedShell(state: AppState, size: androidx.compose.material3.wind
                             .align(Alignment.CenterEnd)
                             .width(exploreWidth)
                             .fillMaxHeight()
-                            .padding(12.dp),
+                            .padding(16.dp),
                         shape = RoundedCornerShape(20.dp),
                         elevation = 8.dp,
                     ) {
-                        ExploreWorkbenchPane(state)
+                        ExploreWorkbenchPane(state, guideScope = guideScope)
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 原型平板左轨：68dp 窄轨，顶部「禹」印章，四项主入口，底部放古琴 / 工作台 / 净图（列表开关作为附加项保留）。
+ * 不用 Material 的 NavigationRail：它的 80dp 宽度与指示器形态跟原型差一截。
+ */
+@Composable
+private fun TabletRail(state: AppState) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxHeight().width(AdaptiveSpec.RailWidth),
+    ) {
+        // 高度只有一格的窗口（1600×480 实测）里 8 个入口放不下，此前 Column 直接溢出、
+        // 「净图」「列表」被裁掉且无法滚到。这里按可用高度切换紧凑 + 可滚模式。
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxHeight < 600.dp
+            val itemPad = if (compact) 3.dp else 6.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 10.dp)
+                    .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(if (compact) 24.dp else 30.dp).clip(RoundedCornerShape(7.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "禹",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+                Spacer(Modifier.height(if (compact) 4.dp else 10.dp))
+                navItems().forEach { item ->
+                    TabletRailItem(
+                        selected = state.screen == item.screen,
+                        onClick = {
+                            navigateTo(state, item.screen)
+                            if (item.screen == AtlasScreen.Persons) state.toggleExplorePane(true)
+                        },
+                        icon = item.icon,
+                        label = state.text(item.label),
+                        verticalPadding = itemPad,
+                    )
+                }
+                if (compact) {
+                    Spacer(Modifier.height(6.dp))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                TabletRailItem(state.guqinBarVisible, { state.toggleGuqinBar() }, Lucide.Music2, state.text("古琴"), itemPad)
+                TabletRailItem(state.explorePaneOpen, { state.toggleExplorePane() }, Lucide.Sparkles, state.text("工作台"), itemPad)
+                TabletRailItem(state.bareMap, { state.toggleBareMap() }, Lucide.Maximize2, state.text("净图"), itemPad)
+                TabletRailItem(!state.listPaneCollapsed, { state.toggleListPane() }, Lucide.PanelLeft, state.text("列表"), itemPad)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabletRailItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    verticalPadding: androidx.compose.ui.unit.Dp = 6.dp,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = verticalPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else androidx.compose.ui.graphics.Color.Transparent,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -264,7 +374,7 @@ private fun navItems(): List<NavItem> = listOf(
     NavItem(AtlasScreen.Chronicle, "舆图", Lucide.Map),
     NavItem(AtlasScreen.Persons, "探索", Lucide.Compass),
     NavItem(AtlasScreen.Quiz, "寻址", Lucide.Crosshair),
-    NavItem(AtlasScreen.Settings, "典藏", Lucide.Settings),
+    NavItem(AtlasScreen.Settings, "典藏", Lucide.LayoutGrid),
 )
 
 /**
@@ -293,29 +403,51 @@ private fun NavRail(current: AtlasScreen, onSelect: (AtlasScreen) -> Unit, trans
     }
 }
 
+/**
+ * 手机 4-Tab 悬浮玻璃胶囊（原型 `.m-nav-bar`：左右 12、高 56、圆角 20、选中项朱砂淡底 pill）。
+ * 不再是 Material 通栏底栏——原型里它浮在舆图与二级页之上。
+ */
 @Composable
-private fun BottomNav(current: AtlasScreen, onSelect: (AtlasScreen) -> Unit, translate: (String) -> String = { it }) {
-    // 显式 containerColor：不写时取 surfaceContainer，2026-12-03 用户真机截图指出
-    // 「底部导航配色不对」——那一圈淡紫不是我们的 token，是 Material 基线色。
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        navItems().forEach { item ->
-            NavigationBarItem(
-                selected = current == item.screen,
-                onClick = { onSelect(item.screen) },
-                // 批次 C：显式给足四种颜色。Material3 的默认值里选中文字走 onSecondaryContainer、
-                // 指示器走 secondaryContainer —— 不覆盖时真机上是「朱砂图标 + 绿色文字 + 淡紫药丸」
-                // 三种色系打架（截图实测文字 (74,124,89) = Jade）。这里统一成朱砂 + 朱砂淡底。
-                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                // 视觉精修：印章式矢量图标（朱砂色跟随选中态），不再是无信息量的圆点
-                icon = { androidx.compose.material3.Icon(item.icon, contentDescription = null) },
-                label = { Text(translate(item.label)) },
-            )
+private fun BottomNav(
+    current: AtlasScreen,
+    onSelect: (AtlasScreen) -> Unit,
+    translate: (String) -> String = { it },
+    modifier: Modifier = Modifier,
+) {
+    PaperIsland(
+        modifier = modifier.padding(horizontal = 12.dp).height(56.dp),
+        shape = RoundedCornerShape(20.dp),
+        elevation = 8.dp,
+    ) {
+        Row(Modifier.fillMaxSize().padding(4.dp)) {
+            navItems().forEach { item ->
+                val selected = current == item.screen
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onSelect(item.screen) },
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.Icon(
+                        item.icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        translate(item.label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -371,9 +503,13 @@ private fun SheetContent(state: AppState, shortHeight: Boolean = false) {
                             is Sheet.Event -> EventSheet(state, sheet.id)
                             is Sheet.EventStory -> EventJourneySheet(state, sheet.key)
                             Sheet.Events -> EventsOverview(state)
+                            Sheet.World -> WorldSheet(state)
                             is Sheet.PassDetail -> PassDetailSheet(state, sheet.key)
                             is Sheet.Polity -> PolitySheet(state, sheet.key)
-                            is Sheet.AiGuide -> AiGuideSheet(state, sheet.context, sheet.initialQuestion)
+                            is Sheet.AiGuide -> AiGuideSheet(
+                                state, sheet.context, sheet.initialQuestion,
+                                onClose = { state.closeSheet() },
+                            )
                             Sheet.Passes -> PassesSheet(state)
                             Sheet.MarkerList -> MarkerListSheet(state)
                             Sheet.Cities -> CitiesSheet(state)

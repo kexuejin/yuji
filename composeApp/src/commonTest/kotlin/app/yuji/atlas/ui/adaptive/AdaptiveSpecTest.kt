@@ -3,6 +3,7 @@ package app.yuji.atlas.ui.adaptive
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -84,5 +85,24 @@ class AdaptiveSpecTest {
             exploreOpen = true,
         )
         assertTrue(tabletRatio >= 0.55f, "平板 1024dp 主地图占比应 ≥ 55%: $tabletRatio")
+    }
+
+    @Test
+    fun `主地图占比有上界与精确值，不只是下界`() {
+        // 全收：只剩侧轨的占比是精确值，而不是「随便大于 0.55」
+        val closed = AdaptiveSpec.mapRemainingRatio(1024f, wide, listCollapsed = true, exploreOpen = false)
+        assertEquals((1024f - AdaptiveSpec.RailWidth.value) / 1024f, closed, 0.0001f)
+
+        // 开任何一栏都必须严格变小：恒返回 1.0f 的实现会在这两条上红
+        val exploreOnly = AdaptiveSpec.mapRemainingRatio(1024f, wide, listCollapsed = true, exploreOpen = true)
+        val listOnly = AdaptiveSpec.mapRemainingRatio(1024f, wide, listCollapsed = false, exploreOpen = false)
+        assertTrue(exploreOnly < closed)
+        assertTrue(listOnly < closed)
+        assertTrue(exploreOnly <= listOnly)
+
+        // 退化输入：零宽、极窄都不会出现负数或大于 1
+        assertEquals(0f, AdaptiveSpec.mapRemainingRatio(0f, wide, listCollapsed = false, exploreOpen = true), 0.0001f)
+        assertEquals(0f, AdaptiveSpec.mapRemainingRatio(300f, medium, listCollapsed = false, exploreOpen = true), 0.0001f)
+        assertTrue(AdaptiveSpec.mapRemainingRatio(8000f, wide, listCollapsed = true, exploreOpen = false) <= 1f)
     }
 }

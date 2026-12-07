@@ -39,6 +39,28 @@ class MapCameraState {
     fun reset() { zoom = -1f; panX = 0f; panY = 0f; userMoved = false }
 
     /**
+     * 工具列放大/缩小：与地图自带控制轨同一算法——缩放围绕画布中心，pan 同比放大，
+     * 否则一缩放视野就整体漂移。zoom 尚未由地图初始化时（-1f）不做任何事。
+     */
+    fun zoomBy(factor: Float) {
+        if (zoom <= 0f) return
+        val next = (zoom * factor).coerceIn(0.5f, 8f)
+        val k = next / zoom
+        zoom = next
+        panX *= k
+        panY *= k
+        userMoved = true
+    }
+
+    /** 工具列「复位全图」：等价于地图自带控制轨的「全图」按钮。 */
+    fun resetView() {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        userMoved = false
+    }
+
+    /**
      * 批次5.2：平移钳制——等比投影下疆域内容尺寸 contentW/H = span*s0*zoom，
      * pan 只能在超出视口的部分内移动，避免拖出纸底留白。内容小于视口时钳到 0（自动回中）。
      * bbox=[minLon,minLat,maxLon,maxLat]，w/h 为视口像素。

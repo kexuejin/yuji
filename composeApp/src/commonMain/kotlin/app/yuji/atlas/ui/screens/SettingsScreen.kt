@@ -52,109 +52,6 @@ fun SettingsScreen(state: AppState) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // v0.4 古琴雅乐入口：一键呼出全局悬浮伴读条，或进入完整五曲页
-            PaperCard(Modifier.fillMaxWidth()) {
-                val tracks = state.repo.guqin()
-                val audio = app.yuji.atlas.ui.LocalAudioState.current
-                val playingTitle = audio.current?.zh ?: tracks.firstOrNull()?.zh ?: "流水"
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            state.text("古琴"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            "$playingTitle · ${state.text("读图时不打断")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalButton(
-                            onClick = { state.toggleGuqinBar(true) },
-                        ) { Text(state.text("伴读")) }
-                        OutlinedButton(
-                            onClick = { state.screen = app.yuji.atlas.ui.AtlasScreen.Audio },
-                        ) { Text(state.text("曲目")) }
-                    }
-                }
-            }
-
-            // 打开深链（应用内闭环：粘贴 → 解析 → 跳年份 + 打开地点）
-            PaperCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    JacketSectionTitle(tr("打开深链"), "应用内闭环", horizontalPadding = 8.dp)
-                    Text(
-                        "粘贴 yuji://atlas?year=…&place=… 链接，跳到对应年份与地点",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    JacketField(
-                        value = linkInput,
-                        onValueChange = { linkInput = it; linkError = null },
-                        placeholder = "yuji://atlas?year=1644&place=北京",
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Button(onClick = {
-                            if (!state.applyDeepLink(linkInput)) {
-                                linkError = "链接格式无法识别，请检查 year 与 place 是否一一对应"
-                            }
-                        }) { Text(state.text("跳转")) }
-                        if (linkError != null) {
-                            Text(
-                                state.text(linkError!!),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 批次 H22：界面文字。只有两档——英文要另配一整套界面词表，不是转码能得到的，
-            // 与其先做一个半中半英的「English」按钮，不如等词表齐了再开。
-            PaperCard(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    JacketSectionTitle(state.text("文字"), state.text("简繁对照"), horizontalPadding = 8.dp)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (option in AppLocale.entries.filter { it != AppLocale.En || Strings.englishReady }) {
-                            FilterChip(
-                                selected = state.locale == option,
-                                onClick = { state.chooseLocale(option) },
-                                label = { Text(option.label) },
-                            )
-                        }
-                    }
-                    Text(
-                        state.text("繁体按简繁对照表转换（含「皇后」「于阗」这类历史专名的例外）。"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                }
-            }
-
             // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/在线校验与原子更新/被拒原因）。
             PaperCard(Modifier.fillMaxWidth()) {
                 val packScope = rememberCoroutineScope()
@@ -544,6 +441,132 @@ fun SettingsScreen(state: AppState) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
+                }
+            }
+
+            // v0.4 古琴雅乐入口：一键呼出全局悬浮伴读条，或进入完整五曲页
+            PaperCard(Modifier.fillMaxWidth()) {
+                val tracks = state.repo.guqin()
+                val audio = app.yuji.atlas.ui.LocalAudioState.current
+                val playingTitle = audio.current?.zh ?: tracks.firstOrNull()?.zh ?: "流水"
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            state.text("古琴"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "$playingTitle · ${state.text("读图时不打断")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(
+                            onClick = { state.toggleGuqinBar(true) },
+                        ) { Text(state.text("伴读")) }
+                        OutlinedButton(
+                            onClick = { state.screen = app.yuji.atlas.ui.AtlasScreen.Audio },
+                        ) { Text(state.text("曲目")) }
+                    }
+                }
+            }
+
+            // 打开深链（应用内闭环：粘贴 → 解析 → 跳年份 + 打开地点）
+            PaperCard(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    JacketSectionTitle(tr("打开深链"), "应用内闭环", horizontalPadding = 8.dp)
+                    Text(
+                        "粘贴 yuji://atlas?year=…&place=… 链接，跳到对应年份与地点",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    JacketField(
+                        value = linkInput,
+                        onValueChange = { linkInput = it; linkError = null },
+                        placeholder = "yuji://atlas?year=1644&place=北京",
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Button(onClick = {
+                            if (!state.applyDeepLink(linkInput)) {
+                                linkError = "链接格式无法识别，请检查 year 与 place 是否一一对应"
+                            }
+                        }) { Text(state.text("跳转")) }
+                        if (linkError != null) {
+                            Text(
+                                state.text(linkError!!),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 批次 H22：界面文字。只有两档——英文要另配一整套界面词表，不是转码能得到的，
+            // 与其先做一个半中半英的「English」按钮，不如等词表齐了再开。
+            PaperCard(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    JacketSectionTitle(state.text("文字"), state.text("简繁对照"), horizontalPadding = 8.dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (option in AppLocale.entries.filter { it != AppLocale.En || Strings.englishReady }) {
+                            FilterChip(
+                                selected = state.locale == option,
+                                onClick = { state.chooseLocale(option) },
+                                label = { Text(option.label) },
+                            )
+                        }
+                    }
+                    Text(
+                        state.text("繁体按简繁对照表转换（含「皇后」「于阗」这类历史专名的例外）。"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+            }
+
+            // 原型「深色墨韵」开关：跟随系统 / 浅色宣纸 / 深色墨韵三档。
+            PaperCard(Modifier.fillMaxWidth()) {
+                val themeMode = app.yuji.atlas.ui.theme.LocalThemeMode.current
+                JacketSectionTitle(state.text("外观"), state.text("宣纸 / 墨韵"), horizontalPadding = 8.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf<Pair<Boolean?, String>>(
+                        null to "跟随系统",
+                        false to "浅色宣纸",
+                        true to "深色墨韵",
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = themeMode?.value == value,
+                            onClick = { themeMode?.value = value },
+                            enabled = themeMode != null,
+                            label = { Text(state.text(label)) },
+                        )
+                    }
                 }
             }
 

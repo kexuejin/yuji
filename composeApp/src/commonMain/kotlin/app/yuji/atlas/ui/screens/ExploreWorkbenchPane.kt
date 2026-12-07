@@ -16,9 +16,11 @@ import app.yuji.atlas.ui.Selection
 import app.yuji.atlas.ui.Sheet
 import app.yuji.atlas.ui.components.InteractiveRelationGraphCard
 import app.yuji.atlas.ui.components.MediaResourcesCard
+import app.yuji.atlas.ui.components.PaperSubTabs
 import app.yuji.atlas.ui.components.RiseFallArcCard
 import app.yuji.atlas.ui.components.WorldSyncCapsule
 import app.yuji.atlas.ui.text.Text
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
 /**
@@ -30,7 +32,7 @@ import kotlinx.coroutines.delay
  * - AI 导游：独立挂载导游会话，拖动左侧时间轴时**绝不清空对话**，仅在底部显示轻量同步条。
  */
 @Composable
-fun ExploreWorkbenchPane(state: AppState) {
+fun ExploreWorkbenchPane(state: AppState, guideScope: CoroutineScope = rememberCoroutineScope()) {
     val liveYear = state.timeline.year()
     var debouncedYear by remember { mutableIntStateOf(liveYear) }
     LaunchedEffect(liveYear) {
@@ -54,20 +56,26 @@ fun ExploreWorkbenchPane(state: AppState) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 6.dp),
             )
-            TextButton(onClick = { state.toggleExplorePane(false) }) {
-                Text(state.text("收起 ✕"), style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 原型工作台头部的「沙盘推演」：直接进入第一条事件行迹的逐站推演。
+                TextButton(onClick = {
+                    state.repo.stories().firstOrNull()?.let { state.openEventStory(it.key) }
+                }) {
+                    Text(state.text("沙盘推演"), style = MaterialTheme.typography.labelMedium)
+                }
+                TextButton(onClick = { state.toggleExplorePane(false) }) {
+                    Text(state.text("收起 ✕"), style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
 
-        PrimaryTabRow(selectedTabIndex = state.exploreTab.ordinal) {
-            AppState.ExploreTab.entries.forEach { tab ->
-                Tab(
-                    selected = state.exploreTab == tab,
-                    onClick = { state.exploreTab = tab },
-                    text = { Text(state.text(tab.labelZh), style = MaterialTheme.typography.labelMedium) },
-                )
-            }
-        }
+        // 原型工作台用宣纸小页签胶囊，不是 Material PrimaryTabRow。
+        PaperSubTabs(
+            labels = AppState.ExploreTab.entries.map { state.text(it.labelZh) },
+            selectedIndex = state.exploreTab.ordinal,
+            onSelect = { state.exploreTab = AppState.ExploreTab.entries[it] },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        )
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.exploreTab) {
@@ -82,6 +90,11 @@ fun ExploreWorkbenchPane(state: AppState) {
                     val hints = remember(anchorDynasty, rev) { NarrativeIndex.guideHintsFor(anchorDynasty) }
                     AiGuideSheet(
                         state = state,
+                        // 工作台没有「收起 sheet」语义：收起工作台由头部按钮负责。
+                        onClose = null,
+                        // 切页签 / 收起工作台不该取消正在生成的回答（会话本身已上提到 AppState）。
+                        cancelOnLeave = false,
+                        scope = guideScope,
                         context = GuideContext(
                             year = aiAnchorYear,
                             dynastyKey = anchorDynasty.ifBlank { null },
@@ -140,6 +153,8 @@ internal fun StoryArcContent(
     state: AppState,
     year: Int,
     contentPadding: androidx.compose.ui.unit.Dp = 16.dp,
+    // 原型手机探索页不显示同期世界胶囊（入口在舆图底座），平板工作台保留。
+    includeWorld: Boolean = true,
     onOpenGuide: (dynastyKey: String) -> Unit,
 ) {
     val rev = NarrativeIndex.revision
@@ -158,7 +173,9 @@ internal fun StoryArcContent(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary,
         )
-        WorldSyncCapsule(state = state, year = year, modifier = Modifier.fillMaxWidth())
+        if (includeWorld) {
+            WorldSyncCapsule(state = state, year = year, modifier = Modifier.fillMaxWidth())
+        }
         if (arc.isNotEmpty()) {
             RiseFallArcCard(state = state, stages = arc)
         }

@@ -26,7 +26,12 @@ fun AtlasApp(
     // 批次 H21：朗读引擎由平台入口注入（Android/iOS 各一份），默认空实现。
     speaker: app.yuji.atlas.voice.Speaker = app.yuji.atlas.voice.NoSpeaker,
 ) {
-    AtlasTheme {
+    // 原型「深色墨韵」开关：null 跟随系统，设置页可手动覆盖。
+    val themeMode = remember { mutableStateOf<Boolean?>(null) }
+    AtlasTheme(darkTheme = themeMode.value ?: androidx.compose.foundation.isSystemInDarkTheme()) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            app.yuji.atlas.ui.theme.LocalThemeMode provides themeMode,
+        ) {
         // review P1-7：播放器在 App 顶层持有，切页签不 release
         ProvideAudioState {
         var loadState by remember { mutableStateOf<LoadState>(LoadState.Loading) }
@@ -81,6 +86,7 @@ fun AtlasApp(
             }
         }
         } // ProvideAudioState
+        } // CompositionLocalProvider(LocalThemeMode)
     }
 }
 

@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Sparkles
 import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.data.NarrativeIndex
 import app.yuji.atlas.engine.GraphFocus
@@ -30,13 +33,14 @@ import app.yuji.atlas.ui.components.JacketSectionTitle
 import app.yuji.atlas.ui.components.JacketTabHeader
 import app.yuji.atlas.ui.components.MediaResourcesCard
 import app.yuji.atlas.ui.components.PaperCard
+import app.yuji.atlas.ui.components.PaperSubTabs
 import app.yuji.atlas.ui.components.RiseFallArcCard
-import app.yuji.atlas.ui.components.WorldSyncCapsule
 
+/** 顺序对齐原型 sub-tabs：兴衰脉络 / 人物关系 / 行迹沙盘。 */
 private enum class ExploreSection(val labelZh: String) {
-    Journeys(labelZh = "行迹沙盘"),
     Arc(labelZh = "兴衰脉络"),
     Relations(labelZh = "人物关系"),
+    Journeys(labelZh = "行迹沙盘"),
 }
 
 /**
@@ -45,27 +49,50 @@ private enum class ExploreSection(val labelZh: String) {
  */
 @Composable
 fun PersonsScreen(state: AppState) {
-    var activeSection by remember { mutableStateOf(ExploreSection.Journeys) }
+    // 原型默认停在「兴衰脉络」。
+    var activeSection by remember { mutableStateOf(ExploreSection.Arc) }
     val year = state.timeline.year()
 
     Column(Modifier.fillMaxSize()) {
-        JacketTabHeader(
-            tr("探索"),
-            "${state.yearText(year)} · ${state.text("脉络、关系与行迹")}",
-            "探",
-        )
-        PrimaryTabRow(
-            selectedTabIndex = activeSection.ordinal,
-            containerColor = MaterialTheme.colorScheme.background,
-        ) {
-            ExploreSection.entries.forEach { sec ->
-                Tab(
-                    selected = activeSection == sec,
-                    onClick = { activeSection = sec },
-                    text = { Text(state.text(sec.labelZh), style = MaterialTheme.typography.labelLarge) },
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(Modifier.weight(1f)) {
+                JacketTabHeader(
+                    tr("探索 · 脉络与行迹"),
+                    "${state.text("当前锚定：")}${state.yearText(year)}",
+                    "探",
                 )
             }
+            // 原型页头右上的 AI 星形快捷入口
+            Surface(
+                onClick = {
+                    state.openAiGuide(
+                        GuideContext(
+                            year = year,
+                            entityLabel = state.yearText(year),
+                            locale = state.locale.tag,
+                        ),
+                    )
+                },
+                modifier = Modifier.padding(top = 12.dp, end = 12.dp).size(34.dp),
+                shape = RoundedCornerShape(11.dp),
+                color = MaterialTheme.colorScheme.primary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Lucide.Sparkles,
+                        contentDescription = state.text("AI 导游"),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
+        PaperSubTabs(
+            labels = ExploreSection.entries.map { state.text(it.labelZh) },
+            selectedIndex = activeSection.ordinal,
+            onSelect = { activeSection = ExploreSection.entries[it] },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
         when (activeSection) {
             ExploreSection.Journeys -> JourneysAndSandboxTab(state)
             ExploreSection.Arc -> StoryArcTab(state, year)
@@ -186,6 +213,8 @@ private fun StoryArcTab(state: AppState, year: Int) {
         state = state,
         year = year,
         contentPadding = 16.dp,
+        // 原型手机兴衰脉络不塞同期世界胶囊（世界史入口在舆图底座）。
+        includeWorld = false,
         onOpenGuide = { dynastyKey ->
             state.openAiGuide(
                 GuideContext(

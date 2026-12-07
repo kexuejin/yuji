@@ -1,6 +1,8 @@
 package app.yuji.atlas.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -162,6 +164,12 @@ fun Modifier.paperFibers(): Modifier {
         }
     }
 }
+
+/**
+ * 手动主题覆盖（null=跟随系统，true=深色墨韵，false=浅色宣纸）。
+ * 由 AtlasApp 持有并注入，设置页读写；不落盘，重启回到跟随系统。
+ */
+val LocalThemeMode = staticCompositionLocalOf<MutableState<Boolean?>?> { null }
 
 @Composable
 fun AtlasTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

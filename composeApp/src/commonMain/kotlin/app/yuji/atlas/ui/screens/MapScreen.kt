@@ -48,13 +48,17 @@ import app.yuji.atlas.map.MapLayers
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.Sheet
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.composables.icons.lucide.Crosshair
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.List
+import com.composables.icons.lucide.Minus
+import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize2
 import com.composables.icons.lucide.Music2
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Sparkles
+import com.composables.icons.lucide.X
 import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.ui.yearLabel
 import app.yuji.atlas.ui.yearShortLabel
@@ -220,8 +224,11 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             },
             // 地标层关掉后，长按/单击不能再命中「看不见的地标」——否则卡片报一个屏上没有的城名
             showMarkers = state.mapLayers.markers,
-            // 竖屏底部底座叠加同期世界史 + 朝代大势 + 比例编年尺，缩放轨与比例尺需整体抬高避让
+            // 竖屏底部底座叠加同期世界史 + 朝代大势 + 比例编年尺，比例尺需整体抬高避让。
+            // 缩放控件改由右侧工具列自绘（原型没有地图右下那条竖轨），这里只留比例尺。
             controlsBottom = if (isLandscape) 118.dp else 192.dp,
+            showControls = false,
+            showScale = !state.bareMap,
             // UX H3：单人行迹叠加；多人并看抽屉打开时改画 N 条分色轨道（两者互斥，避免叠两套线）
             journeyStops = if (state.sheet is Sheet.MultiJourney || eventStory != null) emptyList()
                 else state.journey.allStops(),
@@ -242,14 +249,16 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             modifier = Modifier.fillMaxSize(),
             chromeObstacles = chromeRects.values.toList(),
             onLongPress = { longPress = it },
-            // 长按卡片是浮层：点到地图别处应当收起，而不是只能等 4 秒自然消散
-            onMapClick = { _, _ -> longPress = null },
+            // 原型：单击地图空白即「点地溯源」，卡片常驻到点 ✕；长按仍保留同一张卡。
+            onMapClick = { lon, lat ->
+                longPress = MapLongPress(x = 0f, y = 0f, marker = null, lon = lon, lat = lat)
+            },
         )
 
         // v0.4：移除左缘常驻竖带（比例尺度完整迁移至底部真实比例朝代编年尺），解放地图左缘与比例尺
 
-        // 批次B3：长按结果小卡。位置跟随按压点，但不许出屏（右侧/底部会压边就翻到左侧/上方）。
-        // 用「出现即淡入 + 轻微上浮」而不是弹窗——长按是探询动作，不该打断地图浏览。
+        // 点地溯源卡：原型固定在顶部浮岛下方、左右 14dp、全宽常驻，点 ✕ 关闭。
+        // 单击地图空白或长按都能打开；用「出现即淡入 + 轻微上浮」而不是弹窗。
         longPress?.let { lp ->
             // 批次 H4 真机：卡片是同年份卡/图例/搜索同一层 Box 的兄弟，后写的浮层画在上面，
             // 于是展开后那一排期正好被「地标/图层/事件」和搜索框压穿。卡片虽小，但它是
@@ -260,35 +269,16 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
                 label = "longPressCard",
             )
-            // 展开「历代归属」后不再自动消散：用户正在读/点年份，卡自己跑掉就是抢操作。
-            // 收起状态下仍 4s 自散（长按是探询动作，不该长期占屏）。
-            LaunchedEffect(lp, histOpen) {
-                if (histOpen) return@LaunchedEffect
-                kotlinx.coroutines.delay(4000)
-                longPress = null
-            }
-            // 展开历代时卡片放宽到接近整屏：232dp 的窄卡里三枚 chip 就被切掉半枚，
-            // 看着像布局坏了；宽卡能并排 3–4 期，剩下的仍可横滑。
-            val cardWidth = if (histOpen) (maxWidth - 24.dp).coerceAtMost(420.dp) else 232.dp
+            // 原型：溯源卡左右各留 14dp、常驻显示，直到用户点 ✕ 或打开别的抽屉；
+            // 不再计时自动消散，也不随按压点漂移。
+            val cardWidth = maxWidth - 28.dp
             // 批次 H7：把「此处」变成一条可以转给别人的链接。坐标本来就只由按压点决定，
             // 而 H5 加的 ?probe= 已经能把这张卡原样打开——用户拿得到，它才算真的有用。
             // 批次 H8：动作本体（写剪贴板 + 1.6s 复原）抽进 CopyLinkText，城市卡共用同一套口径；
             // 这里只剩「复制什么」——buildProbe(经度, 纬度, 当前年)，年份必须跟着走。
-            val density = LocalDensity.current
-            val offsetX = with(density) {
-                val px = lp.x.toDp()
-                val maxX = maxWidth - cardWidth - 12.dp
-                // 展开态改成居中：宽度已接近整屏，跟着手指走会一侧贴边一侧留白
-                if (histOpen) ((maxWidth - cardWidth) / 2).coerceAtLeast(12.dp)
-                else px.coerceIn(12.dp, maxX.coerceAtLeast(12.dp))
-            }
-            val offsetY = with(density) {
-                val px = lp.y.toDp()
-                // 卡片行数：题名 / 归属 / 就近 / 大事（收起时约 168dp）；
-                // 展开历代后多一行标题 + 一行 chip，按 232dp 让位，否则卡片底部会出屏
-                val maxY = maxHeight - (if (histOpen) 232.dp else 168.dp)
-                (px - 96.dp).coerceIn(120.dp, maxY.coerceAtLeast(120.dp))
-            }
+            val offsetX = 14.dp
+            // 原型 top:122px：正好落在顶部时空浮岛下方。
+            val offsetY = 122.dp
             // 局部展开可空结果：when 里的 null 判断不会给 probe 本身做智能转换
             val nearest = probe?.nearest
             val firstEvent = probe?.nearbyEvents?.firstOrNull()
@@ -297,6 +287,7 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 modifier = Modifier
                     .offset(x = offsetX, y = offsetY)
                     .width(cardWidth)
+                    .heightIn(max = maxHeight - 140.dp)
                     .graphicsLayer {
                         alpha = appear
                         translationY = (1f - appear) * -10.dp.toPx()
@@ -318,7 +309,7 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
                 shadowElevation = 6.dp,
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val m = lp.marker
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -339,6 +330,14 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                             )
                             ShareLink(
                                 link = { DeepLinkParser.buildProbe(lp.lon, lp.lat, year) },
+                            )
+                        }
+                        IconButton(onClick = { longPress = null }, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                Lucide.X,
+                                contentDescription = tr("关闭"),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -561,7 +560,13 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f).clickable { state.openSheet(Sheet.Timeline) },
+                        modifier = Modifier.weight(1f).clickable {
+                            // 原型：点年份主体打开当前朝代都城的沿革页；无都城数据时退回时间轴抽屉。
+                            val seat = state.repo.dynastyBriefFor(year)?.seat.orEmpty()
+                                .substringBefore("→").substringBefore("->").trim()
+                            val city = seat.takeIf { it.isNotBlank() }?.let { state.repo.resolveCityName(it) }
+                            state.openSheet(if (city != null) Sheet.City(city) else Sheet.Timeline)
+                        },
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Row(
@@ -600,25 +605,31 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                         }
                     }
 
-                    // 搜索按钮
-                    FilledTonalIconButton(
+                    // 搜索按钮（原型 34×34、圆角 11、细边）
+                    Surface(
                         onClick = {
                             showSearchPanel = !showSearchPanel
                             if (showSearchPanel) { showLayerPanel = false; showCatalogPanel = false }
                         },
-                        modifier = Modifier.size(40.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (showSearchPanel) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                            contentColor = if (showSearchPanel) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                        modifier = Modifier.size(34.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        color = if (showSearchPanel) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
                     ) {
-                        Icon(Lucide.Search, contentDescription = state.text("搜索"), modifier = Modifier.size(18.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Lucide.Search,
+                                contentDescription = state.text("搜索"),
+                                modifier = Modifier.size(16.dp),
+                                tint = if (showSearchPanel) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
-                    // AI 历史导游按钮
-                    FilledIconButton(
+                    // AI 历史导游按钮（朱砂实底，原型 accent 样式）
+                    Surface(
                         onClick = {
                             state.openAiGuide(
                                 GuideContext(
@@ -628,13 +639,18 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                                 ),
                             )
                         },
-                        modifier = Modifier.size(40.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                        modifier = Modifier.size(34.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        color = MaterialTheme.colorScheme.primary,
                     ) {
-                        Icon(Lucide.Sparkles, contentDescription = state.text("AI 导游"), modifier = Modifier.size(18.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Lucide.Sparkles,
+                                contentDescription = state.text("AI 导游"),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                 }
             }
@@ -743,7 +759,8 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                 }
             }
 
-            // 竖排极简图标栈
+            // 竖排极简图标栈 + 缩放栈（原型右侧两枚小浮岛，缩放不再画在地图右下）
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PaperIsland(shape = RoundedCornerShape(14.dp), elevation = 4.dp) {
                 Column(
                     modifier = Modifier.padding(4.dp),
@@ -795,6 +812,23 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
                     }
                 }
             }
+            PaperIsland(shape = RoundedCornerShape(14.dp), elevation = 4.dp) {
+                Column(
+                    modifier = Modifier.padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(onClick = { state.mapCamera.zoomBy(1.4f) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Lucide.Plus, contentDescription = state.text("放大"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { state.mapCamera.zoomBy(1f / 1.4f) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Lucide.Minus, contentDescription = state.text("缩小"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { state.mapCamera.resetView() }, modifier = Modifier.size(40.dp)) {
+                        Icon(Lucide.Crosshair, contentDescription = state.text("复位全图"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            }
         }
 
         // 底部一体化时空底座：沙盘推演激活时切换为 SandboxDock，否则展示同期世界史 + 朝代大势 + 编年尺
@@ -803,6 +837,9 @@ private fun MapScreenContent(state: AppState, showIntro: Boolean, onIntroDismiss
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                // 原型 m-bottom-dock bottom:76px，给悬浮 4-Tab 胶囊（bottom 12 + 高 56）让位；
+                // 横屏走左侧轨，不需要让。
+                .padding(bottom = if (isLandscape) 0.dp else 76.dp)
                 .onGloballyPositioned { chromeRects["timeline"] = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

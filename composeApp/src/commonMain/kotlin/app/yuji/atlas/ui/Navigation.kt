@@ -21,6 +21,8 @@ sealed interface Sheet {
     data object MarkerList : Sheet
     data object Cities : Sheet
     data object Events : Sheet
+    /** 同期世界史对照抽屉（原型「同期世界 · 对照 ›」）。 */
+    data object World : Sheet
     data class Polity(val key: String) : Sheet
     data class AiGuide(
         val context: app.yuji.atlas.core.ai.GuideContext,

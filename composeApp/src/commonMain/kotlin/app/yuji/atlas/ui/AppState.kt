@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.async
 import app.yuji.atlas.core.pack.InstallResult
@@ -281,14 +282,16 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 平板三栏的左列表可折叠：320dp 固定列在 1024dp 屏上吃掉近四成宽度，
      * 而平板的主角是地图（用户反馈「太占地方」）。折叠状态放这里，切页签不丢。
      */
-    var listPaneCollapsed: Boolean by mutableStateOf(false)
+    // 原型平板首屏没有左列表：默认收起，需要时再从侧轨打开。
+    var listPaneCollapsed: Boolean by mutableStateOf(true)
 
     /**
      * M9（WP-27）：平板右侧持久化探索工作台（360dp）。
      * 严格与左列表互斥：打开右栏自动收起左栏，展开左栏自动收起右栏，
      * 保证 1024dp 横屏地图恒占 ≥ 55% 视口宽度。
      */
-    var explorePaneOpen: Boolean by mutableStateOf(false)
+    // 原型平板首屏右侧工作台是展开的。
+    var explorePaneOpen: Boolean by mutableStateOf(true)
         private set
     var exploreTab: ExploreTab by mutableStateOf(ExploreTab.Story)
 
@@ -481,6 +484,13 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     var aiProfile: app.yuji.atlas.core.ai.AiEndpointProfile by mutableStateOf(resolveInitialActiveProfile())
         private set
 
+    /**
+     * review P1：AI 导游会话不再挂在组合的 `remember` 上。
+     * 切页签 / 收起工作台 / 缩到单栏都会让 AI 页离开组合，此前对话与生成中的回答一起丢失；
+     * 现在三个宿主（平板工作台、平板浮层、手机抽屉）共用这一份会话。
+     */
+    val aiGuide = AiGuideConversation()
+
     private fun loadAiProfiles(): List<app.yuji.atlas.core.ai.AiEndpointProfile> {
         val rawList = app.yuji.atlas.data.Preferences.getString(AI_PROFILES_KEY)
         if (!rawList.isNullOrBlank()) {
@@ -645,6 +655,9 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     }
 
     fun jumpToCitation(citation: app.yuji.atlas.core.ai.Citation) {
+        // 平板右栏是「替换」栈：从 AI 对话点引用跳走后，返回只剩空栏、回不到对话。
+        // 记下这段对话，返回/收起时先回到它（手机本来就是压栈，不需要锚点）。
+        val anchor = if (wideLayout) sheet as? Sheet.AiGuide else null
         citation.year?.let { y ->
             if (y in repo.yearRange()) timeline.seek(y)
         }
@@ -657,6 +670,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
             app.yuji.atlas.core.ai.CitationKind.POLITY -> openPolity(citation.id)
             app.yuji.atlas.core.ai.CitationKind.SNAPSHOT -> clearDetail()
         }
+        if (anchor != null) aiReturnAnchor = anchor
     }
 
     /** 按当前界面文字转一段写死的简体文案。 */
@@ -954,6 +968,13 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     val sheet: Sheet get() = sheetStack.lastOrNull() ?: Sheet.None
 
     /**
+     * review P2：AI 对话里点引用跳转后，返回该回到的那段对话。
+     * 平板右栏是替换栈（[openDetail] 里 `listOf(s)`），没有这个锚点，返回只能落到空栏。
+     * 任何普通导航都会把它清掉（[openDetail]），只有 [jumpToCitation] 自己会重新设上。
+     */
+    private var aiReturnAnchor by mutableStateOf<Sheet.AiGuide?>(null)
+
+    /**
      * 非舆图页的选中（古琴曲目、设置子页）：它们不在地图详情栈里，右栏就地渲染。
      * 一旦打开舆图详情就被 [openDetail] 清空——否则关掉详情后会「想起」上一次的曲目页。
      */
@@ -1003,6 +1024,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 容器语义只在这里分一次，其余入口一律调它——这是「两套状态收敛」的落点。
      */
     fun openDetail(s: Sheet) {
+        aiReturnAnchor = null
         stopJourneys()
         eventReturnKey = null
         cityPeek = false
@@ -1021,6 +1043,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     fun select(s: Selection) {
         val d = s.asDetail()
         if (d != null) { openDetail(d); return }
+        aiReturnAnchor = null
         if (sheetStack.isNotEmpty()) sheetStack = emptyList()
         pageSelection = s
         cityPeek = false
@@ -1042,6 +1065,13 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     fun replaceSheet(s: Sheet) = openDetail(s)
 
     fun closeSheet() {
+        aiReturnAnchor?.let { anchor ->
+            if (sheet != anchor) {
+                aiReturnAnchor = null
+                openDetail(anchor)
+                return
+            }
+        }
         if (sheetStack.isNotEmpty()) {
             val next = sheetStack.dropLast(1)
             sheetStack = next
@@ -1059,6 +1089,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
 
     /** 收起全部详情（手机抽屉关闭 / 平板右栏回空态）。 */
     fun clearDetail() {
+        aiReturnAnchor = null
         sheetStack = emptyList()
         pageSelection = Selection.None
         cityPeek = false
@@ -1082,7 +1113,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 从没接到返回键上，而且它的口径**正是这个 bug 的成因**——「栈深 1」不等于「没有可退的东西」。
      */
     fun handlesSystemBack(): Boolean =
-        if (sheet != Sheet.None) wideLayout else screen != AtlasScreen.Chronicle
+        bareMap || if (sheet != Sheet.None) wideLayout else screen != AtlasScreen.Chronicle
 
     /**
      * 消费一次系统返回，返回是否吃掉。
@@ -1092,8 +1123,20 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 留着是为了「谁调都不出错」——它是栈语义的唯一实现，不该因为一处入口的取舍而分叉。
      */
     fun systemBack(): Boolean {
+        // 净图模式是一层「看得见的模式」：这一下键先退出它，而不是直接关 App。
+        if (bareMap) {
+            bareMap = false
+            return true
+        }
         if (sheet != Sheet.None) {
-            if (wideLayout) clearDetail() else closeSheet()
+            if (wideLayout) {
+                // 从 AI 对话跳出去的，这一下先回到对话；否则才是清空右栏。
+                val anchor = aiReturnAnchor
+                aiReturnAnchor = null
+                if (anchor != null) openDetail(anchor) else clearDetail()
+            } else {
+                closeSheet()
+            }
             return true
         }
         if (screen != AtlasScreen.Chronicle) {
@@ -1265,16 +1308,69 @@ private data class PackLoadBundle(
     val translations: Map<String, String>,
 )
 
+/**
+ * 跨 Activity 重建（旋转 / 分屏缩放）保活的骨架状态。
+ *
+ * 此前只保年份：转一下屏，页签、左右栏、工作台页签、净图全回到默认值。
+ * 抽屉栈不在此列（Sheet 形态太多，保活代价大于收益），但「我看的是哪一页、哪几栏」应当保留。
+ */
+private data class ShellUiState(
+    val screen: AtlasScreen,
+    val listCollapsed: Boolean,
+    val exploreOpen: Boolean,
+    val exploreTab: Int,
+    val bareMap: Boolean,
+)
+
+private val ShellUiStateSaver = listSaver<ShellUiState, Any>(
+    save = { listOf(it.screen, it.listCollapsed, it.exploreOpen, it.exploreTab, it.bareMap) },
+    restore = {
+        ShellUiState(
+            screen = it[0] as AtlasScreen,
+            listCollapsed = it[1] as Boolean,
+            exploreOpen = it[2] as Boolean,
+            exploreTab = it[3] as Int,
+            bareMap = it[4] as Boolean,
+        )
+    },
+)
+
 @Composable
 fun rememberAppState(repo: AtlasRepository, speaker: Speaker = NoSpeaker): AppState {
     // review P1-10：年份跨旋转保活（重建 TimelineEngine 后恢复）
     val savedYear = rememberSaveable { mutableStateOf<Int?>(null) }
+    val savedShell = rememberSaveable(stateSaver = ShellUiStateSaver) {
+        mutableStateOf(
+            ShellUiState(
+                screen = AtlasScreen.Chronicle,
+                listCollapsed = true,
+                exploreOpen = true,
+                exploreTab = AppState.ExploreTab.Story.ordinal,
+                bareMap = false,
+            ),
+        )
+    }
     return remember(repo, speaker) {
         AppState(repo, speaker).also { state ->
             savedYear.value?.let { state.timeline.seek(it) }
+            val shell = savedShell.value
+            state.screen = shell.screen
+            // 先工作台再左列表：toggleExplorePane(true) 会强制收起左列表，
+            // 反过来会被 toggleListPane(false) 又把工作台关掉。
+            state.toggleExplorePane(shell.exploreOpen)
+            state.toggleListPane(shell.listCollapsed)
+            state.exploreTab = AppState.ExploreTab.entries[shell.exploreTab]
+            if (shell.bareMap != state.bareMap) state.toggleBareMap()
         }
     }.also { state ->
-        // 每次重组同步当前年份到 saveable 容器
+        // 每次重组同步当前状态到 saveable 容器
         savedYear.value = state.timeline.year()
+        savedShell.value = ShellUiState(
+            screen = state.screen,
+            listCollapsed = state.listPaneCollapsed,
+            exploreOpen = state.explorePaneOpen,
+            exploreTab = state.exploreTab.ordinal,
+            bareMap = state.bareMap,
+        )
     }
 }

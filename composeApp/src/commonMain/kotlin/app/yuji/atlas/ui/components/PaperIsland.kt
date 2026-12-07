@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -89,6 +91,47 @@ fun PaperCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
+    }
+}
+
+/**
+ * 宣纸小页签胶囊（原型 `.sub-tabs`）：纸深底、内衬 3dp，选中项回到宣纸面。
+ * 手机探索页与平板探索工作台共用，替代 Material 的 PrimaryTabRow。
+ */
+@Composable
+fun PaperSubTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selectedIndex
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -286,12 +329,18 @@ fun SandboxDock(
     } else {
         personJourney?.titleZh?.ifBlank { personJourney.shortZh }.orEmpty()
     }
+    // 原型沙盘条：站点标题行（年份 · 标题 · [阵营]）+ 一段说明，再是上一站/下一站。
+    val eventStop = if (isEvent) state.eventJourney.currentStop() else null
+    val eventCamp = eventStop?.let { st ->
+        val label = state.eventJourney.camps().firstOrNull { it.key == st.camp }?.zh
+        label?.takeIf { it.isNotBlank() } ?: st.camp
+    }
     val stopTitle = if (isEvent) {
-        val st = state.eventJourney.currentStop()
         listOfNotNull(
-            st?.year?.let { state.yearText(it) },
-            st?.ancientZh?.ifBlank { st.modernZh }?.takeIf { it.isNotBlank() },
-            st?.actZh?.takeIf { it.isNotBlank() },
+            eventStop?.year?.let { state.yearText(it) },
+            eventStop?.titleZh?.takeIf { it.isNotBlank() }
+                ?: eventStop?.ancientZh?.ifBlank { eventStop.modernZh }?.takeIf { it.isNotBlank() },
+            eventCamp?.takeIf { it.isNotBlank() }?.let { "[$it]" },
         ).joinToString(" · ")
     } else {
         val st = state.journey.currentStop()
@@ -348,6 +397,25 @@ fun SandboxDock(
                 }
             }
 
+            if (isEvent) {
+                Text(
+                    text = stopTitle.ifBlank { state.text("沙盘推演") },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                eventStop?.descZh?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -395,14 +463,16 @@ fun SandboxDock(
                 ) {
                     Icon(Lucide.SkipForward, contentDescription = state.text("下一站"), modifier = Modifier.size(16.dp))
                 }
-                Text(
-                    text = stopTitle.ifBlank { state.text("点击播放逐步推演行迹") },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (!isEvent) {
+                    Text(
+                        text = stopTitle.ifBlank { state.text("点击播放逐步推演行迹") },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

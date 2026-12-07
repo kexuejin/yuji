@@ -2,6 +2,7 @@
   "device": "Pixel 6",
   "api": 35,
   "size": "1080x2400",
-  "cropTop": 72,
-  "capturedAt": "2026-12-06T14:44:20Z"
+  "density": 420,
+  "locale": "zh-Hans-CN",
+  "cropTop": 72
 }

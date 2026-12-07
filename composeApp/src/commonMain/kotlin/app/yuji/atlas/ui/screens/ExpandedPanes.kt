@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,12 +27,16 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Crosshair
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Minus
+import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
 import kotlinx.coroutines.launch
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.AtlasScreen
+import app.yuji.atlas.ui.Sheet
 import app.yuji.atlas.ui.Selection
 import app.yuji.atlas.ui.toSelection
 import app.yuji.atlas.ui.components.TimelineWindow
@@ -39,6 +44,7 @@ import app.yuji.atlas.ui.yearLabel
 import app.yuji.atlas.ui.yearSpanLabel
 import app.yuji.atlas.ui.yearShortLabel
 import app.yuji.atlas.ui.theme.AtlasColors
+import kotlin.math.roundToInt
 
 /**
  * 平板 Expanded 布局的左列表面板：按当前页签显示可选项，点击设置 state.selection。
@@ -71,12 +77,74 @@ fun ListPane(state: AppState) {
     }
 }
 
+/** 平板主视图区可承载的「列表类抽屉」标题；null 表示这不是本宿主管的内容。 */
+internal fun tabletSheetTitle(sheet: Sheet): String? = when (sheet) {
+    Sheet.Timeline -> "时间轴"
+    Sheet.World -> "同期世界 · 对照"
+    Sheet.Events -> "大事总览"
+    Sheet.Cities -> "城市"
+    Sheet.Passes -> "关隘"
+    Sheet.MarkerList -> "地标"
+    is Sheet.Polity -> "政权档案"
+    else -> null
+}
+
+/**
+ * 平板上的列表类抽屉宿主。
+ *
+ * 手机上这些内容走 ModalBottomSheet（MainShell 的 SheetContent）；平板分支没有抽屉宿主，
+ * 于是「时间轴 ⋮」「同期世界胶囊」「AI 答案里的政权引用」都成了点了没反应的死入口
+ * （1600×1000 模拟器实测前两个）。这里把它们就地渲染成主视图区的一页，并给明确的收起按钮。
+ */
+@Composable
+private fun TabletSheetPane(state: AppState) {
+    val sheet = state.sheet
+    val title = tabletSheetTitle(sheet) ?: return
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                state.text(title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            // 收起按钮贴着标题放，不贴右缘：右侧浮动工作台会盖住主视图区右端，
+            // 放在最右边时按钮虽在树里却点不到（1600×1000 模拟器实测）。
+            TextButton(onClick = { state.closeSheet() }) { Text(state.text("收起 ✕")) }
+            Spacer(Modifier.weight(1f))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+        Box(Modifier.weight(1f).widthIn(max = 640.dp).align(Alignment.CenterHorizontally)) {
+            when (sheet) {
+                // 这几个自带滚动 / 懒列：只需要一个有界高度。
+                Sheet.Timeline -> TimelineSheet(state)
+                Sheet.Events -> EventsOverview(state)
+                Sheet.Cities -> CitiesSheet(state)
+                Sheet.Passes -> PassesSheet(state)
+                Sheet.MarkerList -> MarkerListSheet(state)
+                Sheet.World -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    WorldSheet(state)
+                }
+                is Sheet.Polity -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    PolitySheet(state, sheet.key)
+                }
+                else -> {}
+            }
+        }
+    }
+}
+
 /** 平板 Expanded 布局的右详情面板：观察 state.selection 渲染对应详情。 */
 @Composable
 fun DetailPane(
     state: AppState,
     explorePaneWidth: androidx.compose.ui.unit.Dp = app.yuji.atlas.ui.adaptive.AdaptiveSpec.ExplorePaneWidth,
 ) {
+    // 列表类抽屉在平板上没有 ModalBottomSheet 宿主：此前点「时间轴设置」「同期世界」
+    // 「政权引用」都是点了没反应（1600×1000 模拟器实测）。就地渲染成主视图区的一页。
+    if (tabletSheetTitle(state.sheet) != null) {
+        TabletSheetPane(state)
+        return
+    }
     // 事件行迹整栏上下分：地图在上、详情在下。
     // 不能再塞 400dp 浮层卡——右栏总宽约 527dp，卡片吃掉 400dp 后地图只剩一条 127dp 的竖缝，
     // 双色行军线全挤在缝里（iPad 真机截图实证）。
@@ -166,7 +234,8 @@ private fun EventStoryPane(state: AppState, key: String) {
             )
             TextButton(
                 onClick = { state.select(Selection.None) },
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                // 贴左而不是贴右：右侧浮动工作台会盖住 TopEnd 的按钮（review P2，静态定位）。
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             ) { Text(state.text("返回地图")) }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -221,6 +290,8 @@ private fun MapDetailWithOverlay(
         val paneMaxWidth = maxWidth
         // v0.4 动态按 AdaptiveSpec 宽度避让浮动工作台（不再写死 372dp）
         val rightReserve = if (!state.bareMap && state.explorePaneOpen) explorePaneWidth + 24.dp else 16.dp
+        // 原型平板长按探询微卡：命中地标给名字与沿革入口，空白处给经纬度。
+        var tabletProbe by remember { mutableStateOf<app.yuji.atlas.map.MapLongPress?>(null) }
         app.yuji.atlas.map.AtlasMapView(
             snapshot = snapshot,
             ghost = null,
@@ -238,15 +309,80 @@ private fun MapDetailWithOverlay(
             activeJourneyStep = if (state.selection is Selection.MultiJourney) state.multiJourney.index() else -1,
             controlsBottom = if (state.bareMap) 16.dp else 152.dp,
             controlsEnd = rightReserve,
+            // 底座右侧的缩放胶囊直接操作这份相机状态。
+            camera = state.mapCamera,
             year = year,
             layers = state.mapLayers,
             hydro = state.hydro,
             corridors = state.corridors,
             chromeObstacles = chromeRects.values.toList(),
+            onLongPress = { tabletProbe = it },
             modifier = Modifier.fillMaxSize(),
         )
 
-        var showLayerPanel by remember { mutableStateOf(false) }
+        // 原型平板长按探询微卡（不抢选中详情，点 ✕ 收起）。
+        tabletProbe?.let { probe ->
+            app.yuji.atlas.ui.components.PaperIsland(
+                modifier = Modifier.align(Alignment.TopStart)
+                    .padding(start = 16.dp, top = 150.dp)
+                    .widthIn(max = 300.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = 8.dp,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            probe.marker?.label?.takeIf { it.isNotBlank() } ?: state.text("地图坐标"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "✕",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable { tabletProbe = null }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    val lon1 = (probe.lon * 10).roundToInt() / 10.0
+                    val lat1 = (probe.lat * 10).roundToInt() / 10.0
+                    Text(
+                        "$lon1°E · $lat1°N",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val detail = probe.marker?.detail.orEmpty()
+                    if (detail.isNotBlank()) {
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    probe.marker?.let { m ->
+                        TextButton(
+                            onClick = { state.select(m.id.toSelection()); tabletProbe = null },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        ) { Text(state.text("查看沿革 →"), style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+            }
+        }
+
+        // 原型平板把图层 chips 常驻在时空浮岛里，不再收进图标按钮。
+        var showLayerPanel by remember { mutableStateOf(true) }
         var showSearchPanel by remember { mutableStateOf(false) }
 
         if (state.bareMap) {
@@ -272,7 +408,6 @@ private fun MapDetailWithOverlay(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 16.dp, top = 14.dp, end = rightReserve)
-                .widthIn(max = 540.dp)
                 .onGloballyPositioned { chromeRects["yearCard"] = it.boundsInRoot() },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -325,36 +460,27 @@ private fun MapDetailWithOverlay(
 
                     VerticalDivider(modifier = Modifier.height(26.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                    FilledTonalIconButton(
-                        onClick = {
-                            showLayerPanel = !showLayerPanel
-                            if (showLayerPanel) showSearchPanel = false
-                        },
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (showLayerPanel) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                            contentColor = if (showLayerPanel) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                    // 原型 .t-search-box：搜索框常驻，点击展开检索面板。
+                    Surface(
+                        onClick = { showSearchPanel = !showSearchPanel },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                        modifier = Modifier.widthIn(min = 170.dp, max = 250.dp).height(34.dp),
                     ) {
-                        Icon(Lucide.Layers, contentDescription = state.text("图层"), modifier = Modifier.size(17.dp))
-                    }
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            showSearchPanel = !showSearchPanel
-                            if (showSearchPanel) showLayerPanel = false
-                        },
-                        modifier = Modifier.size(36.dp),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (showSearchPanel) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                            contentColor = if (showSearchPanel) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(Lucide.Search, contentDescription = state.text("搜索"), modifier = Modifier.size(17.dp))
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Lucide.Search, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                state.text("搜城池、古人、大事…"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -396,12 +522,24 @@ private fun MapDetailWithOverlay(
                 }
             }
 
-            AnimatedVisibility(
-                visible = showSearchPanel,
-                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(140)) + fadeOut(tween(140)),
+        }
+
+        // 原型平板居中轻浮窗：搜索不再挤在顶部浮岛下方，而是盖在地图中央。
+        if (showSearchPanel) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
+                    .clickable { showSearchPanel = false },
+                contentAlignment = Alignment.Center,
             ) {
-                SearchPanel(state)
+                app.yuji.atlas.ui.components.PaperIsland(
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(0.62f)
+                        .clickable(enabled = false) {},
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = 10.dp,
+                ) {
+                    Box(Modifier.padding(14.dp)) { SearchPanel(state) }
+                }
             }
         }
 
@@ -418,11 +556,38 @@ private fun MapDetailWithOverlay(
             if (sandboxActive) {
                 app.yuji.atlas.ui.components.SandboxDock(state = state)
             } else {
-                app.yuji.atlas.ui.components.WorldSyncCapsule(
-                    state = state,
-                    year = year,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    app.yuji.atlas.ui.components.WorldSyncCapsule(
+                        state = state,
+                        year = year,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 原型平板底座右侧的缩放小胶囊（＋ / － / 复位）
+                    app.yuji.atlas.ui.components.PaperIsland(
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = 4.dp,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = { state.mapCamera.zoomBy(1.14f) }, modifier = Modifier.size(28.dp)) {
+                                Icon(Lucide.Plus, contentDescription = state.text("放大"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { state.mapCamera.zoomBy(1f / 1.14f) }, modifier = Modifier.size(28.dp)) {
+                                Icon(Lucide.Minus, contentDescription = state.text("缩小"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { state.mapCamera.reset() }, modifier = Modifier.size(28.dp)) {
+                                Icon(Lucide.Crosshair, contentDescription = state.text("复位全图"), modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 MapScrubber(
                     state = state,
                     showDynastyRail = true,
@@ -470,7 +635,10 @@ private fun MapDetailWithOverlay(
             ) {
                 Box(Modifier.padding(12.dp)) {
                     if (activeAiSheet != null) {
-                        AiGuideSheet(state, activeAiSheet.context, activeAiSheet.initialQuestion)
+                        AiGuideSheet(
+                            state, activeAiSheet.context, activeAiSheet.initialQuestion,
+                            onClose = { state.closeSheet() },
+                        )
                     } else when (sel) {
                         // 批次 H5：城市卡与其它详情不同——它有三段（沿革 / 十几期归属 / 大事），
                         // 340dp 宽的浮层一屏装不下。走 expanded 分支（可滚 + 大事默认折成一行），
@@ -719,6 +887,67 @@ private fun QuizMapPane(state: AppState) {
             showMarkers = false,
             modifier = Modifier.fillMaxSize(),
         )
+        // 原型平板寻址顶部浮条：题号 · 年号 / 题面 / 提示行。
+        if (!quiz.isFinished()) {
+            app.yuji.atlas.ui.components.PaperIsland(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+                    .widthIn(max = 640.dp).fillMaxWidth(0.9f),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val era = state.timeline.currentEra()
+                        val eraSuffix = era?.era?.takeIf { it.isNotBlank() }
+                            ?.let { " · ${state.text(it)} (${state.timeline.year()})" }.orEmpty()
+                        Text(
+                            state.text("舆图寻址 · 第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题") + eraSuffix,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            state.text("退出寻址"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable { state.screen = AtlasScreen.Chronicle }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    val prompt = quiz.current()?.prompt.orEmpty()
+                    val promptTitle = prompt.lineSequence().firstOrNull().orEmpty()
+                    val promptClue = prompt.lineSequence().drop(1).joinToString(" ")
+                    Text(
+                        state.text("请扎针定址：") + "「$promptTitle」",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (promptClue.isNotBlank()) {
+                        Text(
+                            promptClue,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        answer?.let {
+                            state.text("落针距目标约 ${it.distanceKm.toInt()} km · 本题 +${it.points} 分 · 点「下一题」继续")
+                        } ?: state.text("地名已隐藏 · 凭山河线索，在地图上轻点落针"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         answer?.let {
             Card(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,

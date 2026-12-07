@@ -1,5 +1,5 @@
 {
- "coverage": 1.0,
+ "coverage": 0.944,
  "routing": 1.0,
  "strings": {
   " · 同年片 ": " · same-year slice ",
@@ -213,6 +213,7 @@
   "同年片读取失败 · 可展开看历代归属": "Same-year slice failed · expand for historical allegiance",
   "同时期世界其他地方在发生什么？": "What else was happening in the world?",
   "同期世界": "World at the time",
+  "同期世界 · 对照": "World at the time · Compare",
   "同步上下文": "Sync context",
   "同途交汇": "Paths meet",
   "唐": "Tang",
@@ -251,6 +252,7 @@
   "多人并看（选 2 人及以上）": "Compare people (pick 2 or more)",
   "多模型 · 自带密钥": "Multi-model · bring your own key",
   "大事": "Events",
+  "大事总览": "Events overview",
   "大事编年": "Event chronicle",
   "大事（$eventCount）": "Events ($eventCount)",
   "大事（${results.events.size}）": "Events (${results.events.size})",
@@ -356,6 +358,7 @@
   "收起列表": "Collapse list",
   "放大时间轴": "Zoom in timeline",
   "政区": "Provinces",
+  "政权档案": "Polity archive",
   "政权档案不存在": "Polity record not found",
   "政权沿革": "Regime histories",
   "政权轮廓上游": "Polity outlines",
@@ -367,6 +370,7 @@
   "无载": "No record",
   "时代切片": "Era Slice",
   "时间视窗 · 拖两端、滑轨捏合或选朝代 · 双击复位": "Window · drag the ends, pinch the slider, or pick a dynasty · double-tap to reset",
+  "时间轴": "Timeline",
   "时间轴设置": "Timeline settings",
   "明": "Ming",
   "晋": "Jin",
@@ -576,6 +580,6 @@
   "📄 数据归属与许可": "📄 Data provenance & licence",
   "🔗 打开深链": "🔗 Open link"
  },
- "table": 1.0,
+ "table": 0.944,
  "version": 1
 }

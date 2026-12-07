@@ -16,7 +16,7 @@ import app.yuji.atlas.ui.components.JacketField
 import app.yuji.atlas.ui.components.JacketFrame
 import app.yuji.atlas.ui.components.JacketSectionTitle
 import app.yuji.atlas.ui.text.Text
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -32,30 +32,28 @@ fun AiGuideSheet(
     state: AppState,
     context: GuideContext,
     initialQuestion: String = "",
+    // 协程由宿主给：手机抽屉用抽屉自己的 scope（关闭即取消，防止离开后白烧额度），
+    // 平板工作台用外壳的 scope（切页签不取消）。
+    scope: CoroutineScope = rememberCoroutineScope(),
+    // 宿主自己有「收起」语义时才显示收起按钮；在工作台里 closeSheet() 是错的（会误关别的 sheet）。
+    onClose: (() -> Unit)? = null,
+    cancelOnLeave: Boolean = true,
 ) {
-    val scope = rememberCoroutineScope()
     val hasKey = state.hasAiConfigured()
-    // Review 修复（P1）：仅在切换 AI 端点配置时重建会话，切换年份/同步上下文不清空已有对话
-    val session = remember(state.aiProfile) {
-        AiSession(state.createAiOrchestrator())
-    }
-    var turns by remember(session) { mutableStateOf<List<AiSession.TurnRecord>>(emptyList()) }
-    var input by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var statusHint by remember { mutableStateOf<String?>(null) }
-    var streamingPreview by remember { mutableStateOf("") }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var activeJob by remember { mutableStateOf<Job?>(null) }
+    // review P1：会话、轮次与输入都放在 AppState 里，离开组合不再丢对话。
+    val convo = state.aiGuide
+    // 仅在切换 AI 端点配置时重建会话，切换年份/同步上下文不清空已有对话
+    val session = remember(state.aiProfile) { convo.sessionFor(state) }
 
     fun sendQuestion(raw: String) {
         val q = raw.trim()
-        if (q.isEmpty() || loading) return
-        errorMsg = null
-        statusHint = null
-        streamingPreview = ""
-        loading = true
-        activeJob?.cancel()
-        activeJob = scope.launch {
+        if (q.isEmpty() || convo.loading) return
+        convo.errorMsg = null
+        convo.statusHint = null
+        convo.streamingPreview = ""
+        convo.loading = true
+        convo.activeJob?.cancel()
+        convo.activeJob = scope.launch {
             try {
                 val outcome = session.ask(
                     question = q,
@@ -64,39 +62,39 @@ fun AiGuideSheet(
                     onProgress = { progress ->
                         when (progress) {
                             is GuideProgress.CallingTool -> {
-                                statusHint = "正在翻检本地载籍（${toolLabelZh(progress.toolId)}）…"
+                                convo.statusHint = "正在翻检本地载籍（${toolLabelZh(progress.toolId)}）…"
                             }
                             is GuideProgress.StreamingText -> {
-                                statusHint = null
-                                streamingPreview = progress.preview
+                                convo.statusHint = null
+                                convo.streamingPreview = progress.preview
                             }
                         }
                     },
                 )
                 when (outcome) {
                     is AiOrchestrator.Outcome.Ok -> {
-                        turns = session.history()
+                        convo.turns = session.history()
                     }
                     is AiOrchestrator.Outcome.Failed -> {
-                        errorMsg = outcome.reason
+                        convo.errorMsg = outcome.reason
                     }
                 }
             } finally {
-                loading = false
-                statusHint = null
-                streamingPreview = ""
+                convo.loading = false
+                convo.statusHint = null
+                convo.streamingPreview = ""
             }
         }
     }
 
     LaunchedEffect(session, initialQuestion, hasKey) {
-        if (hasKey && initialQuestion.isNotBlank() && turns.isEmpty()) {
+        if (hasKey && initialQuestion.isNotBlank() && convo.turns.isEmpty()) {
             sendQuestion(initialQuestion)
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { activeJob?.cancel() }
+    DisposableEffect(cancelOnLeave, convo) {
+        onDispose { if (cancelOnLeave) convo.cancel() }
     }
 
     Column(
@@ -115,8 +113,11 @@ fun AiGuideSheet(
                     horizontalPadding = 4.dp,
                 )
             }
-            TextButton(onClick = { state.closeSheet() }) {
-                Text(state.text("收起"))
+            // 只有宿主自己有「收起」语义时才给按钮：在工作台里 closeSheet() 会误关别的 sheet。
+            if (onClose != null) {
+                TextButton(onClick = onClose) {
+                    Text(state.text("收起"))
+                }
             }
         }
 
@@ -129,12 +130,12 @@ fun AiGuideSheet(
             Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 200.dp, max = 460.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (turns.isEmpty() && !loading) {
+            if (convo.turns.isEmpty() && !convo.loading) {
                 item {
                     StarterPromptsCard(state, context) { sendQuestion(it) }
                 }
             }
-            items(turns) { record ->
+            items(convo.turns) { record ->
                 GuideTurnCard(
                     state = state,
                     record = record,
@@ -145,7 +146,7 @@ fun AiGuideSheet(
                     },
                 )
             }
-            if (loading && streamingPreview.isNotBlank()) {
+            if (convo.loading && convo.streamingPreview.isNotBlank()) {
                 item {
                     JacketFrame(Modifier.fillMaxWidth()) {
                         Column(
@@ -158,7 +159,7 @@ fun AiGuideSheet(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                streamingPreview,
+                                convo.streamingPreview,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -166,7 +167,7 @@ fun AiGuideSheet(
                     }
                 }
             }
-            if (loading) {
+            if (convo.loading) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().padding(8.dp),
@@ -175,18 +176,18 @@ fun AiGuideSheet(
                     ) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(
-                            statusHint ?: state.text("正在结合本地载籍整理故事…"),
+                            convo.statusHint ?: state.text("正在结合本地载籍整理故事…"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { activeJob?.cancel(); loading = false }) {
+                        TextButton(onClick = { convo.cancel() }) {
                             Text(state.text("停止"))
                         }
                     }
                 }
             }
-            if (errorMsg != null) {
+            if (convo.errorMsg != null) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -194,7 +195,7 @@ fun AiGuideSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            errorMsg!!,
+                            convo.errorMsg!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(10.dp),
@@ -205,23 +206,24 @@ fun AiGuideSheet(
         }
 
         Row(
-            Modifier.fillMaxWidth(),
+            // review P2：输入框在右栏底部，键盘弹出时会被遮住。
+            Modifier.fillMaxWidth().imePadding(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             JacketField(
-                value = input,
-                onValueChange = { input = it },
+                value = convo.input,
+                onValueChange = { convo.input = it },
                 placeholder = state.text("继续追问人物、因果、诗词或同期世界…"),
                 modifier = Modifier.weight(1f),
             )
             Button(
                 onClick = {
-                    val q = input
-                    input = ""
+                    val q = convo.input
+                    convo.input = ""
                     sendQuestion(q)
                 },
-                enabled = !loading && input.isNotBlank(),
+                enabled = !convo.loading && convo.input.isNotBlank(),
             ) {
                 Text(state.text("追问"))
             }

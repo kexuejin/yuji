@@ -22,10 +22,10 @@ object AdaptiveSpec {
     val ListPaneWidthMedium = 232.dp
 
     /** 导航轨道宽度。 */
-    val RailWidth = 80.dp
+    val RailWidth = 68.dp
 
     /** 右侧探索工作台宽度（Expanded 平板：保证 1024dp 屏与左折叠条+侧轨并存时主地图 ≥ 55%）。 */
-    val ExplorePaneWidth = 348.dp
+    val ExplorePaneWidth = 362.dp
 
     /** 折叠屏/中宽窗口的探索工作台宽度——600dp 屏上若用 360dp 会把主地图压到不足三成。 */
     val ExplorePaneWidthMedium = 268.dp

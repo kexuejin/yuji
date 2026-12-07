@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -39,6 +40,9 @@ import app.yuji.atlas.ui.components.ChronicleData
 import app.yuji.atlas.ui.components.PaperIsland
 import app.yuji.atlas.ui.components.TimelineWindow
 import app.yuji.atlas.ui.theme.AtlasColors
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pause
+import com.composables.icons.lucide.Play
 import kotlin.math.roundToInt
 
 /**
@@ -68,6 +72,13 @@ fun MapScrubber(
 
     var dragging by remember { mutableStateOf(false) }
     var showDynastyDialog by remember { mutableStateOf(false) }
+    // 原型编年尺行首的播放键：逐年自动推进，到视窗右端自动停；拖动/点按滑轨即暂停。
+    var playing by remember { mutableStateOf(false) }
+    LaunchedEffect(playing, year, hi) {
+        if (!playing) return@LaunchedEffect
+        kotlinx.coroutines.delay(650)
+        if (year < hi) state.timeline.seek(year + 1) else playing = false
+    }
 
     val cursorWidth by animateFloatAsState(
         targetValue = if (dragging) 4f else 2.5f,
@@ -102,6 +113,21 @@ fun MapScrubber(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Surface(
+                    onClick = { playing = !playing },
+                    shape = CircleShape,
+                    color = secondaryContainer,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playing) Lucide.Pause else Lucide.Play,
+                            contentDescription = state.text(if (playing) "暂停时间轴" else "播放时间轴"),
+                            tint = primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
                 Surface(
                     onClick = { showDynastyDialog = true },
                     shape = RoundedCornerShape(8.dp),
@@ -215,6 +241,7 @@ fun MapScrubber(
                         detectDragGestures(
                             onDragStart = { off ->
                                 dragging = true
+                                playing = false
                                 state.timeline.seek(yearAt(off.x, size.width.toFloat(), lo, span))
                             },
                             onDrag = { change, _ ->
@@ -284,6 +311,7 @@ fun MapScrubber(
                                 }
                             },
                             onTap = { off ->
+                                playing = false
                                 state.timeline.seek(yearAt(off.x, size.width.toFloat(), lo, span))
                                 snapToNearestStation(state, stations, lo, span)
                             },

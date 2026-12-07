@@ -219,6 +219,8 @@ fun QuizScreen(state: AppState) {
                         answer = quiz.answer(listOf(lon, lat))
                     }} else null,
                     showMarkers = false,
+                    quizPin = lastPin,
+                    quizTarget = answeredTarget?.takeIf { it.size >= 2 }?.let { it[0] to it[1] },
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -240,8 +242,12 @@ fun QuizScreen(state: AppState) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val era = state.timeline.currentEra()
+                            val eraSuffix = era?.era?.takeIf { it.isNotBlank() }
+                                ?.let { " · ${state.text(it)} (${state.timeline.year()})" }
+                                .orEmpty()
                             Text(
-                                state.text("舆图寻址 · 第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题"),
+                                state.text("舆图寻址 · 第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题") + eraSuffix,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -254,10 +260,28 @@ fun QuizScreen(state: AppState) {
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
+                        val prompt = quiz.current()?.prompt.orEmpty()
+                        val promptTitle = prompt.lineSequence().firstOrNull().orEmpty()
+                        val promptClue = prompt.lineSequence().drop(1).joinToString(" ")
                         Text(
-                            text = quiz.current()?.prompt ?: "",
+                            text = state.text("请扎针定址：") + "「$promptTitle」",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (promptClue.isNotBlank()) {
+                            Text(
+                                text = promptClue,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // 原型 mQuizHint：落针前给操作口径，落针后同一行换成距离/得分回执。
+                        Text(
+                            text = answer?.let {
+                                state.text("落针距目标约 ${it.distanceKm.toInt()} km · 本题 +${it.points} 分 · 点「下一题」继续")
+                            } ?: state.text("地名已隐藏 · 凭山河线索，在地图上轻点落针"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

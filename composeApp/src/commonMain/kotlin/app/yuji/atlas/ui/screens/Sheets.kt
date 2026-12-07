@@ -3,6 +3,7 @@ package app.yuji.atlas.ui.screens
 import app.yuji.atlas.ui.theme.bookProseStyle
 import app.yuji.atlas.ui.text.tr
 import app.yuji.atlas.ui.text.Text
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +42,8 @@ import app.yuji.atlas.map.ownershipTransitions
 import app.yuji.atlas.map.rowForAnswer
 import app.yuji.atlas.ui.toSelection
 import app.yuji.atlas.engine.DeepLinkParser
+import app.yuji.atlas.data.NarrativeIndex
+import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.ui.components.CopyLinkText
 import app.yuji.atlas.ui.components.EventWhen
 import app.yuji.atlas.ui.components.PlaySpeed
@@ -1724,5 +1727,110 @@ private fun SpeedChip() {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
     ) {
         Text(PlaySpeed.label(), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/**
+ * 同期世界史抽屉（原型「同期世界 · 对照 ›」）。
+ *
+ * 胶囊常驻在编年尺上方，点开就是这一页：当前年份 ±50 年的世界史锚点，
+ * 每条给时间、区域、事件与「中西反差」，末尾直接把 AI 导游拉进同一段上下文。
+ */
+@Composable
+fun WorldSheet(state: AppState) {
+    val year = state.timeline.year()
+    val events = remember(year) { NarrativeIndex.worldSyncForYear(year, maxCount = 8) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                state.text("同期世界 · 对照"),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                "公元 ${state.yearText(year)} 前后 ±50 年",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (events.isEmpty()) {
+            Text(
+                state.text("这一时段暂无世界史锚点。拖动年份，或让 AI 导游做跨区域对照。"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            events.forEach { ev ->
+                val span = ev.endYear?.let { state.spanLine(ev.fromYear, it) } ?: state.yearText(ev.fromYear)
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                            ) {
+                                Text(
+                                    ev.region.labelZh,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                            Text(
+                                span,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            state.dataText(ev.titleZh, ev.titleEn.ifBlank { null }),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (ev.summaryZh.isNotBlank()) {
+                            Text(
+                                state.dataText(ev.summaryZh, ev.summaryEn.ifBlank { null }),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (ev.contrastZh.isNotBlank()) {
+                            Text(
+                                "中西反差 · ${state.dataText(ev.contrastZh, ev.contrastEn.ifBlank { null })}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                state.openAiGuide(
+                    GuideContext(
+                        year = year,
+                        entityLabel = events.firstOrNull()?.titleZh ?: state.yearText(year),
+                        locale = state.locale.tag,
+                    ),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(state.text("用 AI 深度对比同期世界"))
+        }
     }
 }
