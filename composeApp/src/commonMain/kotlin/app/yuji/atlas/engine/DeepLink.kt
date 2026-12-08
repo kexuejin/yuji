@@ -9,7 +9,7 @@ data class DeepLinkTarget(
     val years: List<Int>,
     val places: List<String>,
     val persons: List<String> = emptyList(),
-    /** 事件行迹（点事溯局）key：?event=qintongyi / chuhan / anshi / jingkang / changzheng。 */
+    /** 事件行迹（点事溯局）key：?event=qintongyi / chuhan / anshi / jingkang / changzheng / taiping / jingnan / chibi。 */
     val eventKey: String? = null,
     /** 单人深链 ?person=sushi；网页端同一参数也可带逗号多人，解析时归入 persons。 */
     val personKey: String? = null,

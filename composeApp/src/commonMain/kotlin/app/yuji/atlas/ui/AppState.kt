@@ -1188,7 +1188,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
             screen = AtlasScreen.Chronicle
             clearDetail()
             if (!openEventStory(key)) {
-                deepLinkNotice = "事件行迹不存在：$key（可用 qintongyi / chuhan / anshi / jingkang / changzheng）"
+                deepLinkNotice = "事件行迹不存在：$key（可用 ${repo.stories().joinToString(" / ") { it.key }}）"
                 return false
             }
             deepLinkNotice = "事件行迹：${eventJourney.story()?.zh ?: key} · ${eventJourney.size()} 站"

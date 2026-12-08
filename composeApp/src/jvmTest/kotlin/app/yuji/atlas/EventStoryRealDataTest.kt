@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** 真实数据包回归：5 条双阵营故事、每条 10 站、每站带阵营与行军几何。 */
+/** 真实数据包回归：事件行旅（双阵营）、每站带阵营与行军几何；站数按随包数据钉死。 */
 class EventStoryRealDataTest {
     private fun repo(): AtlasRepository {
         val candidates = listOf(
@@ -27,19 +27,25 @@ class EventStoryRealDataTest {
     }
 
     @Test
-    fun fiveStoriesAllHaveTenStopsAndTwoCamps() {
+    fun storiesPinStopsAndTwoCamps() {
         val r = repo()
         val stories = r.stories()
-        assertEquals(5, stories.size, "秦灭六国/楚汉/安史/靖康/长征")
+        // 上游 2026-12 把事件行旅从 5 条扩到 8 条（新增 太平天国 / 靖难 / 赤壁），站数也不再统一 10 站。
+        // 站数按随包数据钉死：上游再改数就在这里红，届时按「跟数据」或「查漏」逐条判断。
         assertEquals(
-            setOf("qintongyi", "chuhan", "anshi", "jingkang", "changzheng"),
-            stories.map { it.key }.toSet(),
+            mapOf(
+                "qintongyi" to 10, "chuhan" to 10, "anshi" to 10, "jingkang" to 10, "changzheng" to 10,
+                "taiping" to 10, "jingnan" to 7, "chibi" to 8,
+            ),
+            stories.associate { it.key to it.stops.size },
         )
         stories.forEach { s ->
-            assertEquals(10, s.stops.size, "${s.key} 应有 10 站")
             assertEquals(2, s.camps.size, "${s.key} 应有双阵营")
             assertTrue(s.stops.all { it.coord.size >= 2 }, "${s.key} 每站必须有坐标")
-            assertTrue(s.stops.count { it.fromCoord.isNotEmpty() } >= 8, "${s.key} 多数站点应有来路")
+            assertTrue(
+                s.stops.count { it.fromCoord.isNotEmpty() } >= s.stops.size - 2,
+                "${s.key} 除首尾外站点应有来路",
+            )
         }
     }
 

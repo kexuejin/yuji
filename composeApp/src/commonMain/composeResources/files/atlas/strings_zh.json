@@ -572,7 +572,7 @@
   "app/yuji/atlas/ui/AppState.kt#14": "?persons=甲,乙、?event=qintongyi、?pass=hangu 或 ?probe=经度,纬度",
   "app/yuji/atlas/ui/AppState.kt#15": "人物不存在：$key",
   "app/yuji/atlas/ui/AppState.kt#16": "人物行迹：${repo.findPerson(key)?.zh ?: key}",
-  "app/yuji/atlas/ui/AppState.kt#17": "事件行迹不存在：$key（可用 qintongyi / chuhan / anshi / jingkang / changzheng）",
+  "app/yuji/atlas/ui/AppState.kt#17": "事件行迹不存在：$key（可用 ${repo.stories().joinToString(\" / \") { it.key }}）",
   "app/yuji/atlas/ui/AppState.kt#18": "事件行迹：${eventJourney.story()?.zh ?: key} · ${eventJourney.size()} 站",
   "app/yuji/atlas/ui/AppState.kt#19": "并看失败：至少需要 2 人，且每人都要有行迹或史料事件",
   "app/yuji/atlas/ui/AppState.kt#2": "人物关系",
