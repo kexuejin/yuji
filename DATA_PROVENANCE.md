@@ -3,7 +3,7 @@
 ## 上游
 
 - 主仓库：https://github.com/DeanChensj/jiangshan-map （江山时序 Jiangshan Atlas）
-- 钉住的提交：`7debb31912ba3105205983a238b0318ceb8ec2e8`（`tools/build-data/fetch_vendor.sh` 校验）
+- 钉住的提交：`0c941e83aa93cc084839550205b334055953e703`（`tools/build-data/fetch_vendor.sh` 校验）
 - 政权轮廓上游：`polity` 轮廓派生自 https://github.com/aourednik/historical-basemaps （GPL-3.0）
 - 许可：整仓 GPL-3.0；**例外两层不可再分发**（见 NOTICE）。App Store / TestFlight 的 GPLv3 §7 附加许可答复（仅覆盖 `DeanChensj` 个人独立版权部分）存档见 `docs/legal/upstream-appstore-permission.md`。
 
@@ -11,11 +11,11 @@
 
 | 项 | 值 |
 |---|---|
-| 整包 | `atlas.json.gz`，15,575,256 字节 |
-| sha256 | `4502d5922f59abb8acf6af0ca621e3407f4da5dca725ed60be3e8d6822fd8b1a` |
-| 快照 | 214（战国 → 当代代表年份） |
+| 整包 | `atlas.json.gz`，16,809,270 字节 |
+| sha256 | `a2dbfd559f50202238b194fcbb675ce0ca20891bab43344c25ea27ff9c91e78a` |
+| 快照 | 223（战国 → 当代代表年份） |
 | 图层 | 7（河流/湖泊/水系标注/廊道/城邑/里程碑/邻国） |
-| 附属 | settlements 1407、milestones 527、neighbors 27、事件 757、人物档案 148 |
+| 附属 | settlements 1368、milestones 566、neighbors 27、地点 200、行旅 10、事件 899、人物档案 206 |
 
 产物不写入 git：`scripts/fetch-atlas.sh` 按 `data/atlas.manifest.json` 校验装配；
 发布时整包与分片作为 Release 资产（`data-v1`）分发，校验和以 manifest 为准。
@@ -29,7 +29,7 @@ python3 tools/build-data/sanitize_geojson.py --raw data/raw/geojson
 node tools/build-data/export_lore.js tools/vendor/jiangshan-map data/raw/lore
 python3 tools/build-data/build_data.py \
     --raw data/raw --out composeApp/src/commonMain/composeResources/files/atlas \
-    --vendor-commit 7debb31912ba3105205983a238b0318ceb8ec2e8
+    --vendor-commit 0c941e83aa93cc084839550205b334055953e703
 python3 tools/build-data/split_atlas.py --src <out>/atlas.json.gz --out <out>
 ```
 

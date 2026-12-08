@@ -10,7 +10,7 @@
 
 ## 我们用了什么
 
-- 数据取自贵仓库（钉在提交 `7debb31912ba3105205983a238b0318ceb8ec2e8`），经 `export_geojson.js` 导出后，剔除 prefecture（CHGIS）与 modern provinces（DataV）两层，只保留 polity / region 与 lore 等 GPL 数据，再重新打包为移动端格式。
+- 数据取自贵仓库（钉在提交 `0c941e83aa93cc084839550205b334055953e703`），经 `export_geojson.js` 导出后，剔除 prefecture（CHGIS）与 modern provinces（DataV）两层，只保留 polity / region 与 lore 等 GPL 数据，再重新打包为移动端格式。
 - 代码与自建数据以 GPL-3.0 发布，源码公开、可复算，没有闭源依赖。
 
 ## 我们如何署名

@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VENDOR="$ROOT/tools/vendor/jiangshan-map"
-COMMIT="7debb31912ba3105205983a238b0318ceb8ec2e8"
+COMMIT="0c941e83aa93cc084839550205b334055953e703"
 
 if [ -d "$VENDOR/.git" ]; then
   echo "vendor 已存在: $VENDOR"

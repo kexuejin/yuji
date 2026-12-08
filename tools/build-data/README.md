@@ -29,7 +29,7 @@ mkdir -p data/raw/audio && cp tools/vendor/jiangshan-map/assets/audio/*.mp3 data
 python3 tools/build-data/build_data.py \
   --raw data/raw \
   --out composeApp/src/commonMain/composeResources/files/atlas \
-  --vendor-commit 7debb31912ba3105205983a238b0318ceb8ec2e8
+  --vendor-commit 0c941e83aa93cc084839550205b334055953e703
 
 # 5. 拆分片（知识层 + 快照索引 + 每快照 gz + layers/*.json.gz），避免真机 OOM
 python3 tools/build-data/split_atlas.py
@@ -71,7 +71,7 @@ python3 tools/build-data/verify_split.py
   两条硬约束：① 包默认**不能裸引用人物**——`events.persons` 与关系端点只能取 base 已收录 key
   或本包 `persons` 声明（v0.4.0 declare-before-use，见下）；② 包不能新增朝代 key，两晋要拆成
   `xijin`/`dongjin` 两个包（base 没有合并的 `jin`）。
-- **新增人物（v0.4.0，PERSONS 维度）**：base 人物表（148 人）不是全史人物库，稀疏朝代必然
+- **新增人物（v0.4.0，PERSONS 维度）**：base 人物表（206 人）不是全史人物库，稀疏朝代必然
   缺主线人物。包可在顶层 `persons` 数组声明自有画像（0–8 位），声明后本包 events/relations
   才能引用，否则按悬空硬拦：
   `{key: "own_<dynasty>_pe_*", zh, en, dynastyKey, span: [生, 卒] 或 []（生卒不详）, aliases?, ruler?(君主填 true), _provenance: {source}}`。

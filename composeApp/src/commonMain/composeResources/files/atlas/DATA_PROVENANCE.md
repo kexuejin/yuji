@@ -1,51 +1,17 @@
-# 数据来源与复算
+# 数据来源与许可（DATA_PROVENANCE）
 
-## 上游
+生成日期：2026-12-09　数据版本：`0c941e83aa93cc084839550205b334055953e703` 
 
-- 主仓库：https://github.com/DeanChensj/jiangshan-map （江山时序 Jiangshan Atlas）
-- 钉住的提交：`7debb31912ba3105205983a238b0318ceb8ec2e8`（`tools/build-data/fetch_vendor.sh` 校验）
-- 政权轮廓上游：`polity` 轮廓派生自 https://github.com/aourednik/historical-basemaps （GPL-3.0）
-- 许可：整仓 GPL-3.0；**例外两层不可再分发**（见 NOTICE）。App Store / TestFlight 的 GPLv3 §7 附加许可答复（仅覆盖 `DeanChensj` 个人独立版权部分）存档见 `docs/legal/upstream-appstore-permission.md`。
+| 层 | 来源 | 许可 | 处置 |
+|---|---|---|---|
+| 疆域快照（snapshots） | 江山时序 `data/atlas/*.geojson` | GPL-3.0 | 经上游 `export_geojson.js`（**不带** `--with-prefectures`）合规导出 |
+| 知识层（lore） | 江山时序 `js/lore_*.js` → `ATLAS_LORE_DATA` | GPL-3.0 | Node vm 导出 |
+| 郡州府边界（prefectures） | CHGIS V6 / Hartwell | 学术非商用、不得再分发 | **已排除**（合规门禁强制） |
+| 动态水系（rivers/lakes/hydro_labels） | 江山时序 `data/modern/*.geojson` | GPL-3.0 | 按 appear/vanish 年份过滤 |
+| 廊道（corridors：长城/运河/丝路/海路） | 江山时序 `data/corridors.geojson` | GPL-3.0 | 按 from/to 年份过滤 |
+| 城邑/里程碑（settlements/milestones） | 江山时序 `data/*.geojson` | GPL-3.0 | 按年份过滤，点要素 |
+| 邻国（neighbors） | 江山时序 `data/neighbors.geojson` | GPL-3.0 | 静态面要素 |
+| 古琴音频 | Wikimedia Commons | public domain | 内置 |
+| 地形晕渲 | 上游 SRTM 派生图 | public domain / GPL | 可选内置 |
 
-## 当前产物
-
-| 项 | 值 |
-|---|---|
-| 整包 | `atlas.json.gz`，15,575,256 字节 |
-| sha256 | `4502d5922f59abb8acf6af0ca621e3407f4da5dca725ed60be3e8d6822fd8b1a` |
-| 快照 | 214（战国 → 当代代表年份） |
-| 图层 | 7（河流/湖泊/水系标注/廊道/城邑/里程碑/邻国） |
-| 附属 | settlements 1407、milestones 527、neighbors 27、事件 757、人物档案 148 |
-
-产物不写入 git：`scripts/fetch-atlas.sh` 按 `data/atlas.manifest.json` 校验装配；
-发布时整包与分片作为 Release 资产（`data-v1`）分发，校验和以 manifest 为准。
-
-## 复算路径
-
-```bash
-bash tools/build-data/fetch_vendor.sh              # 拉上游并校验提交号
-node tools/vendor/jiangshan-map/scripts/export_geojson.js data/raw/geojson
-python3 tools/build-data/sanitize_geojson.py --raw data/raw/geojson
-node tools/build-data/export_lore.js tools/vendor/jiangshan-map data/raw/lore
-python3 tools/build-data/build_data.py \
-    --raw data/raw --out composeApp/src/commonMain/composeResources/files/atlas \
-    --vendor-commit 7debb31912ba3105205983a238b0318ceb8ec2e8
-python3 tools/build-data/split_atlas.py --src <out>/atlas.json.gz --out <out>
-```
-
-## 剔除规则（为什么没有 CHGIS / DataV 层）
-
-- `export_geojson.js` 不传 `--with-prefectures`，从源头不导出郡州府层；
-- `sanitize_geojson.py` 用几何签名复核：同一批对象可能被 `regions[]` 引用，
-  仅按图层名过滤会漏；
-- `tools/build-data/chgis_layer_signatures.json` 是签名样本，
-  `test_gate.py` 里有「CHGIS 几何伪装成 region 层」的反例，必须判红；
-- `data-sources/registry.yaml` 里 `chgis`、`datav` 标 `redistribute: false`，
-  `tools/ingest/policy.py` 在产物级再拦一次。
-
-## 已知偏差
-
-- 事件与人物补丁（灭韩/灭楚、4 条人物标签、4 份小传）在本地
-  `tools/build-data/data/supplements/`，已在 2026-12-05 的回灌中并入整包；
-  复算时若不含补丁，整包 sha 会不同，`verify_split.py` 会判红。
-- 古琴音频暂不随包：Release 资产单独分发，App 内按需下载（待实现）。
+边界为示意性复原，非测绘成果，不得用于精确边界论证。转载须标注「江山时序 Jiangshan Atlas」及上游来源。

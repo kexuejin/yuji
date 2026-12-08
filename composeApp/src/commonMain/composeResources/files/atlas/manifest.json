@@ -1,24 +1,24 @@
 {
   "schemaVersion": 5,
   "atlas.json.gz": {
-    "sha256": "sha256:4502d5922f59abb8acf6af0ca621e3407f4da5dca725ed60be3e8d6822fd8b1a",
-    "bytes": 15575256,
-    "uncompressedBytes": 56502396
+    "sha256": "sha256:a2dbfd559f50202238b194fcbb675ce0ca20891bab43344c25ea27ff9c91e78a",
+    "bytes": 16809270,
+    "uncompressedBytes": 65221734
   },
   "counts": {
-    "snapshots": 214,
-    "features": 10064,
-    "persons": 148,
-    "events": 757,
-    "places": 189,
-    "journeys": 6,
+    "snapshots": 223,
+    "features": 10485,
+    "persons": 206,
+    "events": 899,
+    "places": 200,
+    "journeys": 10,
     "layers": {
       "rivers": 198,
       "lakes": 62,
-      "hydro_labels": 67,
+      "hydro_labels": 97,
       "corridors": 16,
-      "settlements": 1407,
-      "milestones": 527,
+      "settlements": 1368,
+      "milestones": 566,
       "neighbors": 27
     }
   }

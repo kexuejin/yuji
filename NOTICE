@@ -12,7 +12,7 @@ Copyright (C) 2026 禹迹 contributors
 ## 上游数据
 
 主体数据来自 DeanChensj/jiangshan-map（「江山时序 Jiangshan Atlas」，钉在提交
-7debb31912ba3105205983a238b0318ceb8ec2e8），该仓库代码与其自建数据以
+0c941e83aa93cc084839550205b334055953e703），该仓库代码与其自建数据以
 GPL-3.0 发布。其中 `polity` 政权轮廓派生自 `aourednik/historical-basemaps`
 （GPL-3.0），仓内亦包含社区贡献者在 GPL-3.0 下提交的修订。规则、聚落、水系、
 人物、事件、行旅等派生数据随本项目一并以 GPL-3.0 提供；来源、剔除规则与

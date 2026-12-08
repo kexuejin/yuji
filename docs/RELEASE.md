@@ -9,7 +9,7 @@
 ## 数据与音频资产（不进 git）
 
 ```bash
-# 数据包：214 段拆片 + 图层 + 知识层（约 51 MB）
+# 数据包：223 段拆片 + 图层 + 知识层（约 55 MB）
 python3 tools/release-data.py pack \
   --bundle composeApp/src/commonMain/composeResources/files/atlas \
   --version data-v1 --out dist

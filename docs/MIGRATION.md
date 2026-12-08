@@ -24,8 +24,8 @@
 ## 关键决定
 
 - **命名**：禹迹 / Tracks of Yu / `app.yuji.atlas` / `YujiKit` / `yuji://`。
-- **数据不进 git**：整包 15.5MB + 214 片 + 音频走 Release `data-v1`，`fetch-atlas.sh` 按 sha256 校验；
-  `data/raw` 由 `fetch_vendor.sh` 重建（上游钉在 `7debb31…`）。
+- **数据不进 git**：整包 16.8MB + 223 片 + 音频走 Release `data-v1`，`fetch-atlas.sh` 按 sha256 校验；
+  `data/raw` 由 `fetch_vendor.sh` 重建（上游钉在 `0c941e8…`）。
 - **CHGIS / DataV**：从源头不导出，再用几何签名复核；`data-sources/registry.yaml` 与
   `tools/ingest/policy.py` 双重拦截。
 - **地图层不依赖 UI 状态**：`Sheet` 抽到 `ui/Navigation.kt`；球面距离抽到 `GeoMath`，寻址引擎委托它。

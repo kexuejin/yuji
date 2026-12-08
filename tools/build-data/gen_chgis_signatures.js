@@ -62,7 +62,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       note: 'CHGIS-derived prefecture objects leaked into regions[] by identity; geometry signatures.',
-      source: 'DeanChensj/jiangshan-map fixed commit 7debb31912ba3105205983a238b0318ceb8ec2e8',
+      source: 'DeanChensj/jiangshan-map fixed commit 0c941e83aa93cc084839550205b334055953e703',
       uniqueObjects: leaked.size,
       signatures: sigs,
     },

@@ -16,7 +16,7 @@ sources:
     commercial: true
     attribution: "DeanChensj/jiangshan-map"
     url: https://github.com/DeanChensj/jiangshan-map
-    ref: 7debb31912ba3105205983a238b0318ceb8ec2e8
+    ref: 0c941e83aa93cc084839550205b334055953e703
     adapter: adapters/upstream_atlas.py
     enabled: true
     notes: >-
