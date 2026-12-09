@@ -115,6 +115,7 @@ jobs:
           echo "OK: 基线档案已打入 $APK"
 
       - name: 打包运行期数据（不含整包）
+        if: env.DRY_RUN != 'true' || vars.ATLAS_URL != ''
         run: |
           set -euo pipefail
           VER="${TAG_NAME}-data"
@@ -134,8 +135,10 @@ jobs:
           SUFFIX=""
           [ "$DRY_RUN" = "true" ] && SUFFIX="-unsigned-dryrun"
           cp "$APK" "dist/assets/yuji-${TAG_NAME#v}${SUFFIX}.apk"
-          cp "dist/atlas-${TAG_NAME}-data.zip" "dist/assets/"
-          cp "dist/atlas-${TAG_NAME}-data.manifest.json" "dist/assets/"
+          if [ -f "dist/atlas-${TAG_NAME}-data.zip" ]; then
+            cp "dist/atlas-${TAG_NAME}-data.zip" "dist/assets/"
+            cp "dist/atlas-${TAG_NAME}-data.manifest.json" "dist/assets/"
+          fi
           (cd dist/assets && sha256sum * > SHA256SUMS)
 
       - name: 上传构建产物（dry-run 用）
