@@ -18,6 +18,9 @@ GPL-3.0 发布。其中 `polity` 政权轮廓派生自 `aourednik/historical-bas
 人物、事件、行旅等派生数据随本项目一并以 GPL-3.0 提供；来源、剔除规则与
 复算方法见 DATA_PROVENANCE.md。
 
+地形晕渲（底图与 z5/6/7 瓦片）由上游用 AWS Terrain Tiles 渲染，该 DEM 数据集
+（SRTM / GMTED2010 / ETOPO1）属公有领域，渲染脚本与图片随上游以 GPL-3.0 发布。
+
 上游有两层数据不在 GPL 覆盖范围，本项目不包含、也不得包含它们：
 - prefecture / 郡州府层（CHGIS V6 + Hartwell）：学术非商用，禁止再分发；
 - modern provinces / 现代省界（DataV GeoAtlas）：受其使用条款约束。

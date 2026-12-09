@@ -21,6 +21,11 @@ python3 tools/build-data/build_tang_shi_pack.py --check
 python3 tools/build-data/build_tang_dao_pack.py --check
 python3 tools/build-data/test_pack_pipeline.py
 
+echo "== terrain tiles gate =="
+# 晕渲瓦片是二进制资产，没有别的门禁能发现「清单与包内不一致」；反向自测保证门禁自己会红
+python3 tools/build-data/vendor_relief_tiles.py --self-test
+python3 tools/build-data/vendor_relief_tiles.py --check
+
 echo "== android build =="
 ./gradlew :androidApp:assembleDebug --console=plain
 

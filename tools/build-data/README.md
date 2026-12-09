@@ -25,6 +25,12 @@ node tools/build-data/export_lore.js tools/vendor/jiangshan-map data/raw/lore
 # 3. 音频（public domain，从上游 assets 复制）
 mkdir -p data/raw/audio && cp tools/vendor/jiangshan-map/assets/audio/*.mp3 data/raw/audio/
 
+# 3b. 地形晕渲瓦片（283 片 z5/6/7 webp → bundle，逐片校验尺寸/格式并写清单）
+python3 tools/build-data/vendor_relief_tiles.py
+#   门禁（不需要 vendor）：逐片 sha+字节、缺失/多余、总字节；--self-test 反向自测 4 例
+python3 tools/build-data/vendor_relief_tiles.py --check
+python3 tools/build-data/vendor_relief_tiles.py --self-test
+
 # 4. 打包 + 门禁（gzip 压缩、计数校验、来源标注；含 7 个增强图层）
 python3 tools/build-data/build_data.py \
   --raw data/raw \

@@ -12,6 +12,7 @@
 | 城邑/里程碑（settlements/milestones） | 江山时序 `data/*.geojson` | GPL-3.0 | 按年份过滤，点要素 |
 | 邻国（neighbors） | 江山时序 `data/neighbors.geojson` | GPL-3.0 | 静态面要素 |
 | 古琴音频 | Wikimedia Commons | public domain | 内置 |
-| 地形晕渲 | 上游 SRTM 派生图 | public domain / GPL | 可选内置 |
+| 地形晕渲底图 | 上游 `assets/terrain_relief_mobile.webp`（墨卡托，预翘曲成等距经纬网格） | GPL-3.0 | 内置 `relief_warped.webp`（1410×900） |
+| 地形晕渲瓦片 | 上游 `assets/terrain/{z}/{x}/{y}.webp`，由 AWS Terrain Tiles（公有领域 SRTM/GMTED2010/ETOPO1）渲染的羊皮纸色调晕渲 | 图片 GPL-3.0；DEM 公有领域 | 内置 283 片（z5/6/7，512px），放大到 2× 以上按层级铺，清单见 `data/relief_tiles.manifest.json` |
 
 边界为示意性复原，非测绘成果，不得用于精确边界论证。转载须标注「江山时序 Jiangshan Atlas」及上游来源。
