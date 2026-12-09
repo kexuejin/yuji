@@ -14,6 +14,7 @@
 | AndroidContextProvider（同上，传递依赖） | 平台上下文 | MIT |
 | Material3 window-size-class (dev.chrisbanes) | 自适应断点 | Apache-2.0 |
 | Lucide 图标 | 界面图标 | ISC |
+| Hearth (`io.github.kexuejin:hearth`，可选) | Rust/KMP Sans-IO AI 导游会话引擎（禁用时回退 `:atlasCore` 纯 Kotlin `AiSession`） | MIT OR Apache-2.0 |
 
 ## 字体
 

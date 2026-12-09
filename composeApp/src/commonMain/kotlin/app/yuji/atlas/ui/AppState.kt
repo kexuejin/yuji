@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import app.yuji.atlas.core.ai.AiEndpointProfile
+import app.yuji.atlas.core.ai.AiGuideSession
 import app.yuji.atlas.core.ai.AiOrchestrator
 import app.yuji.atlas.core.ai.AiProviderPreset
 import app.yuji.atlas.core.ai.AnchorValidator
@@ -20,7 +21,6 @@ import app.yuji.atlas.core.ai.GuideContext
 import app.yuji.atlas.core.ai.HttpTransport
 import app.yuji.atlas.core.ai.OpenAiCompatibleLlmProvider
 import app.yuji.atlas.core.ai.ToolRegistry
-import app.yuji.atlas.core.ai.YujiHearthSession
 import app.yuji.atlas.core.ai.platformHttpTransport
 import app.yuji.atlas.core.pack.DynastyKeys
 import app.yuji.atlas.core.pack.PackKind
@@ -346,7 +346,7 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         profile: AiEndpointProfile = aiProfile,
         transport: HttpTransport = platformHttpTransport(),
         initialSnapshotJson: String? = null,
-    ): YujiHearthSession = aiConfig.createHearthGuideSession(profile, transport, initialSnapshotJson)
+    ): AiGuideSession = aiConfig.createHearthGuideSession(profile, transport, initialSnapshotJson)
 
     fun openAiGuide(context: GuideContext, initialQuestion: String = "") {
         val packHints = repo.narrative.guideHintsFor(context.dynastyKey.orEmpty())

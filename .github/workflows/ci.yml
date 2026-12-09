@@ -21,9 +21,9 @@ jobs:
         run: python3 -m pip install --quiet pyyaml
       - uses: gradle/actions/setup-gradle@v4
       - name: unit tests
-        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
+        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest -Pyuji.enableHearth=${{ vars.HEARTH_ENABLED == 'true' && 'true' || 'false' }} --console=plain
       - name: android debug build
-        run: ./gradlew :androidApp:assembleDebug --console=plain
+        run: ./gradlew :androidApp:assembleDebug -Pyuji.enableHearth=${{ vars.HEARTH_ENABLED == 'true' && 'true' || 'false' }} --console=plain
       # 数据包不进 git：仓库里没有 Release 资产地址时，数据门禁显式 SKIP，
       # 不跑也不说「绿」。配 vars.ATLAS_URL 后才会真正下载并复算。
       - name: data gates（需 vars.ATLAS_URL）

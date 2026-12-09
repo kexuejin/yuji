@@ -12,6 +12,14 @@ compose.resources {
     packageOfResClass = "app.yuji.atlas.generated.resources"
 }
 
+// Hearth Rust/KMP 导游引擎开关：默认开启；设 -Pyuji.enableHearth=false（或 YUJI_ENABLE_HEARTH=false）
+// 可零外部原生依赖构建，自动回退到 :atlasCore 纯 Kotlin AiOrchestrator + AiSession。
+val enableHearth: Boolean = providers.gradleProperty("yuji.enableHearth")
+    .orElse(providers.environmentVariable("YUJI_ENABLE_HEARTH"))
+    .map { it.toBoolean() }
+    .orElse(true)
+    .get()
+
 kotlin {
     jvm()  // 供 commonTest 在 JVM 上跑单测（引擎逻辑验证）
 
@@ -38,30 +46,45 @@ kotlin {
     }
 
     sourceSets {
-        commonMain.dependencies {
-            api(projects.atlasCore)
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.material3)
-            implementation(libs.compose.ui)
-            implementation(libs.compose.backhandler)
-            implementation(libs.compose.animation)
-            implementation(libs.compose.components.resources)
-            implementation(libs.kotlinx.serialization.json)
-            implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kflate)
-            implementation(libs.compose.media.player)
-            implementation(libs.windowsizeclass)
-            implementation(libs.lucide.icons)
-            implementation("io.github.kexuejin:hearth:0.1.0")
+        commonMain {
+            if (enableHearth) {
+                kotlin.srcDir("src/hearthMain/kotlin")
+            } else {
+                kotlin.exclude("**/HearthGuideBridge.kt")
+                kotlin.srcDir("src/noHearthMain/kotlin")
+            }
+            dependencies {
+                api(projects.atlasCore)
+                implementation(libs.compose.runtime)
+                implementation(libs.compose.foundation)
+                implementation(libs.compose.material3)
+                implementation(libs.compose.ui)
+                implementation(libs.compose.backhandler)
+                implementation(libs.compose.animation)
+                implementation(libs.compose.components.resources)
+                implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kflate)
+                implementation(libs.compose.media.player)
+                implementation(libs.windowsizeclass)
+                implementation(libs.lucide.icons)
+                if (enableHearth) {
+                    implementation("io.github.kexuejin:hearth:0.1.0")
+                }
+            }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }
-        jvmTest.dependencies {
-            implementation(compose.uiTest)
-            implementation(compose.desktop.currentOs)
+        jvmTest {
+            if (!enableHearth) {
+                kotlin.exclude("**/HearthYujiIntegrationTest.kt")
+            }
+            dependencies {
+                implementation(compose.uiTest)
+                implementation(compose.desktop.currentOs)
+            }
         }
     }
 }
@@ -75,8 +98,10 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest") {
         "jsmap.shards",
         project.file("src/commonMain/composeResources/files/atlas/snapshots").absolutePath,
     )
-    val hearthHostLib = rootProject.file("../hearth/bindings/hearth-kmp/build/native/host")
-    if (hearthHostLib.isDirectory) {
-        systemProperty("jna.library.path", hearthHostLib.absolutePath)
+    if (enableHearth) {
+        val hearthHostLib = rootProject.file("../hearth/bindings/hearth-kmp/build/native/host")
+        if (hearthHostLib.isDirectory) {
+            systemProperty("jna.library.path", hearthHostLib.absolutePath)
+        }
     }
 }

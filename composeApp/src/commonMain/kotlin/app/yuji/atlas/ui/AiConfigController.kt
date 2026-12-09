@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.yuji.atlas.core.SecretStore
 import app.yuji.atlas.core.ai.AiEndpointProfile
+import app.yuji.atlas.core.ai.AiGuideSession
 import app.yuji.atlas.core.ai.AiOrchestrator
 import app.yuji.atlas.core.ai.AiProviderPreset
 import app.yuji.atlas.core.ai.AnchorValidator
@@ -18,7 +19,7 @@ import app.yuji.atlas.core.ai.NoLlm
 import app.yuji.atlas.core.ai.OpenAiCompatibleLlmProvider
 import app.yuji.atlas.core.ai.ToolPackageRegistry
 import app.yuji.atlas.core.ai.ToolRegistry
-import app.yuji.atlas.core.ai.YujiHearthSession
+import app.yuji.atlas.core.ai.createPlatformGuideSession
 import app.yuji.atlas.core.ai.platformHttpTransport
 import app.yuji.atlas.core.pack.Dimension
 import app.yuji.atlas.core.platformSecretStore
@@ -207,8 +208,8 @@ class AiConfigController(private val repo: AtlasRepository) {
         profile: AiEndpointProfile = aiProfile,
         transport: HttpTransport = platformHttpTransport(),
         initialSnapshotJson: String? = null,
-    ): YujiHearthSession =
-        YujiHearthSession(
+    ): AiGuideSession =
+        createPlatformGuideSession(
             registry = buildAiToolRegistry(),
             profile = profile,
             apiKeyProvider = { currentAiToken(profile) },
