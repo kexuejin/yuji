@@ -5,9 +5,9 @@
   },
   "targets": {
     "jvm_test": {
-      "description": "Run Kotlin/JVM engine unit tests (:composeApp:jvmTest). Supports optional test_filter.",
+      "description": "Run Kotlin/JVM engine unit tests (:atlasCore:jvmTest and :composeApp:jvmTest). Supports optional test_filter.",
       "timeout": 600,
-      "commands": [["./gradlew", ":composeApp:jvmTest", "--console=plain"]],
+      "commands": [["./gradlew", ":atlasCore:jvmTest", ":composeApp:jvmTest", "--console=plain"]],
       "supports_test_filter": true,
       "filter_flag": "--tests"
     },
@@ -15,6 +15,11 @@
       "description": "Build Android debug APK (:androidApp:assembleDebug).",
       "timeout": 900,
       "commands": [["./gradlew", ":androidApp:assembleDebug", "--console=plain"]]
+    },
+    "ios_core_compile": {
+      "description": "Fast iOS Simulator arm64 Kotlin compile gate for :atlasCore (:atlasCore:compileKotlinIosSimulatorArm64).",
+      "timeout": 600,
+      "commands": [["./gradlew", ":atlasCore:compileKotlinIosSimulatorArm64", "--console=plain"]]
     },
     "ios_framework": {
       "description": "Link iOS Simulator arm64 Kotlin framework (:composeApp:linkDebugFrameworkIosSimulatorArm64).",
@@ -41,8 +46,17 @@
         ["{python}", "tools/build-data/verify_packs.py", "--self-test"],
         ["{python}", "tools/build-data/verify_packs.py"],
         ["{python}", "tools/build-data/build_packs.py", "--self-test"],
-        ["{python}", "tools/build-data/build_xihan_pack.py", "--check"],
-        ["{python}", "tools/build-data/build_tang_dao_pack.py", "--check"]
+        ["{python}", "tools/build-data/build_tang_shi_pack.py", "--check"],
+        ["{python}", "tools/build-data/build_tang_dao_pack.py", "--check"],
+        ["{python}", "tools/build-data/test_pack_pipeline.py"],
+        ["{python}", "tools/build-data/fill_event_sources.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_event_stories.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_event_stories_en.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_arc_english.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_themes.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_cities.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_polities.py", "--self-test"],
+        ["{python}", "tools/build-data/fill_journeys.py", "--self-test"]
       ]
     },
     "verify_split": {

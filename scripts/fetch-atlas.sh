@@ -49,7 +49,10 @@ if [ "$EXPECT_SHA" != "$ACTUAL_SHA" ]; then
 fi
 
 DEST="composeApp/src/commonMain/composeResources/files/atlas"
-rm -rf "$DEST"; mkdir -p "$DEST"
+mkdir -p "$DEST"
+# 只清理 Release 数据包覆盖的子目录与文件，保留 git 追踪的 packs/、terrain/、strings_*.json 等资产。
+rm -rf "$DEST/snapshots" "$DEST/layers" "$DEST/audio" \
+  "$DEST/atlas.json.gz" "$DEST/lore.json.gz" "$DEST/manifest.json" "$DEST/manifest_split.json"
 cp -R "$BUNDLE/." "$DEST/"
 # 古琴音频随数据包发布（audio/*.m4a），随 APK 内置、离线可播；删掉旧包里残留的 mp3。
 rm -f "$DEST"/audio/*.mp3 2>/dev/null || true

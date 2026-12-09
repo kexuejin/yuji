@@ -21,7 +21,7 @@ jobs:
         run: python3 -m pip install --quiet pyyaml
       - uses: gradle/actions/setup-gradle@v4
       - name: unit tests
-        run: ./gradlew :composeApp:jvmTest --console=plain
+        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
       - name: android debug build
         run: ./gradlew :androidApp:assembleDebug --console=plain
       # 数据包不进 git：仓库里没有 Release 资产地址时，数据门禁显式 SKIP，

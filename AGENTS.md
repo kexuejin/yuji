@@ -21,13 +21,17 @@
 ## 目录
 
 ```
-composeApp/src/commonMain/kotlin/app/yuji/atlas/
+atlasCore/src/commonMain/kotlin/app/yuji/atlas/
   model/     纯数据契约（快照、事件、人物、沿革）
-  data/      AtlasRepository（读 bundle、分片懒加载）、Preferences、AssetSource
-  engine/    投影/相机、时间轴、检索、行旅播放器、寻址判分、讲解
-  map/       地图绘制：疆域、图层、标注、比例尺
-  ui/        主题 token、组件、页面
+  data/      AtlasRepository（读 bundle、分片懒加载）、NarrativeStore
+  engine/    时间轴、行旅播放器、寻址判分、关系图、提及索引
+  core/      AssetSource、Gzip、Pack 协议、AI 工具与编排
+  map/       投影、碰撞标注、探测、地形瓦片规划（纯算法）
+composeApp/src/commonMain/kotlin/app/yuji/atlas/
+  map/       地图 Canvas 绘制、位图缓存、相机手势
+  ui/        主题 token、组件、页面、控制器
   voice/     TTS 接口与平台实现
+  core/      平台目录/密钥/音频/Pack 存储与 Hearth 桥接
 tools/build-data/   上游数据 → bundle（fetch_vendor → export → sanitize → build → split）
 tools/ingest/       数据源注册表、canonical、许可策略、等价门
 data-sources/       数据源清单（许可、ref、adapter）
@@ -38,7 +42,7 @@ tests/golden/       视觉基准与三态门禁
 
 ```bash
 ./gradlew :androidApp:assembleDebug          # Android
-./gradlew :composeApp:jvmTest                # 引擎单测（含真实数据用例）
+./gradlew :atlasCore:jvmTest :composeApp:jvmTest # 引擎与 UI 单测（含真实数据用例）
 ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
 bash scripts/check.sh                        # 本地全量闸
 bash scripts/fetch-atlas.sh                  # 装配数据（需网络）

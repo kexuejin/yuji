@@ -62,7 +62,7 @@ ATLAS="composeApp/src/commonMain/composeResources/files/atlas"
 echo "== 禹迹验收 =="
 echo
 
-run_gate "jvm 单测" ./gradlew :composeApp:jvmTest --console=plain
+run_gate "jvm 单测" ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
 run_gate "Android debug 构建" ./gradlew :androidApp:assembleDebug --console=plain
 run_gate "ingest 单测" python3 -m unittest discover -s tools/ingest/tests -t tools -q
 run_gate "发布包自测" python3 tools/release-data.py self-test
@@ -85,7 +85,7 @@ run_gate "无障碍静态检查" python3 tools/gate/a11y_check.py
 run_gate "文案抽取器自测" python3 tools/build-data/extract_strings.py --self-test
 run_gate "界面文案抽取表" python3 tools/build-data/extract_strings.py --check
 run_gate "英文覆盖门禁" python3 tools/build-data/build_english_strings.py --check
-run_gate "内容包校验" bash -c 'python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py && python3 tools/build-data/build_xihan_pack.py --check && python3 tools/build-data/build_tang_shi_pack.py --check && python3 tools/build-data/build_tang_dao_pack.py --check'
+run_gate "内容包校验" bash -c 'python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py && python3 tools/build-data/build_tang_shi_pack.py --check && python3 tools/build-data/build_tang_dao_pack.py --check'
 run_gate "内容包打包器自测" python3 tools/build-data/build_packs.py --self-test
 run_gate "包协议闭环自测" python3 tools/build-data/test_pack_pipeline.py
 
@@ -109,7 +109,7 @@ fi
 if [ "$WITH_CLONE" -eq 1 ]; then
   TMP="$(mktemp -d)"
   if git clone --quiet --no-hardlinks . "$TMP/clone" 2>/dev/null; then
-    if (cd "$TMP/clone" && ./gradlew :composeApp:jvmTest --console=plain >/dev/null 2>&1); then
+    if (cd "$TMP/clone" && ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain >/dev/null 2>&1); then
       printf 'PASS  %s\n' "干净 clone 构建 + 单测"
       PASS=$((PASS + 1))
     else

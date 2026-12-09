@@ -47,7 +47,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: 单元测试
-        run: ./gradlew :composeApp:jvmTest --console=plain
+        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
 
       - name: 装配数据资产（含内置古琴音频）
         env:

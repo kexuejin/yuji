@@ -7,7 +7,7 @@ echo "== python unit tests =="
 python3 -m unittest discover -s tools/ingest/tests -q
 
 echo "== unit tests =="
-./gradlew :composeApp:jvmTest --console=plain
+./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
 
 echo "== i18n / pack gates =="
 python3 tools/build-data/extract_strings.py --self-test
@@ -16,10 +16,17 @@ python3 tools/build-data/build_english_strings.py --check
 python3 tools/build-data/verify_packs.py --self-test
 python3 tools/build-data/verify_packs.py
 python3 tools/build-data/build_packs.py --self-test
-python3 tools/build-data/build_xihan_pack.py --check
 python3 tools/build-data/build_tang_shi_pack.py --check
 python3 tools/build-data/build_tang_dao_pack.py --check
 python3 tools/build-data/test_pack_pipeline.py
+python3 tools/build-data/fill_event_sources.py --self-test
+python3 tools/build-data/fill_event_stories.py --self-test
+python3 tools/build-data/fill_event_stories_en.py --self-test
+python3 tools/build-data/fill_arc_english.py --self-test
+python3 tools/build-data/fill_themes.py --self-test
+python3 tools/build-data/fill_cities.py --self-test
+python3 tools/build-data/fill_polities.py --self-test
+python3 tools/build-data/fill_journeys.py --self-test
 
 echo "== terrain tiles gate =="
 # 晕渲瓦片是二进制资产，没有别的门禁能发现「清单与包内不一致」；反向自测保证门禁自己会红

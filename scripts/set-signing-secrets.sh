@@ -88,9 +88,8 @@ fi
 # 2. 找 keystore（默认常见位置）
 if [ -z "$KEYSTORE" ]; then
   for candidate in \
-    "${KAPP_LIB_HOME:-}/.keystore/kapp.jks" \
-    "/Volumes/Kapp/source/kapp-lib/.keystore/kapp.jks" \
-    "${REPO_ROOT:-$PWD}/.keystore/kapp.jks" \
+    "${YUJI_KEYSTORE_PATH:-}" \
+    "${REPO_ROOT:-$PWD}/.keystore/yuji.jks" \
     "${REPO_ROOT:-$PWD}"/.keystore/*.jks \
     "${REPO_ROOT:-$PWD}"/signing/*.jks \
     "$PWD"/.keystore/*.jks \
