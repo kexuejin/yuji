@@ -61,7 +61,7 @@
 4. **许可红线**：严禁 `CHGIS`、`prefecture`、`DataV`、`cbdb`（`redistribute: false`）进入任何扩展包。
 
 ### 2.4 合并与向前兼容语义
-- **合并语义（[PackResolver.kt](file:///Volumes/Kapp/source/yuji/composeApp/src/commonMain/kotlin/app/yuji/atlas/core/pack/PackResolver.kt) & [PackOverlay.kt](file:///Volumes/Kapp/source/yuji/composeApp/src/commonMain/kotlin/app/yuji/atlas/core/pack/PackOverlay.kt) 唯一口径）**：
+- **合并语义（`atlasCore/.../core/pack/PackResolver.kt` & `PackOverlay.kt` 唯一口径）**：
   - `REPLACE`：同 `(dynasty, year, dimension)` 仅最高优先级生效；同优先级并列 `REPLACE/OVERRIDE` 判冲突拒绝。
   - `OVERLAY`：按 `(priority 升序, id 升序)` 逐层全部叠加，不因低优先级被丢弃。
 - **向前兼容（优雅降级）**：
@@ -76,19 +76,21 @@
 
 | 状态 | 维度 | 文件名 | 主键 | 核心字段与扩展点 |
 | --- | --- | --- | --- | --- |
-| `ACTIVE` | `PERSONS` | `persons.json.gz` | `key` | `key`（`own_` 前缀）, `zh`, `dynastyKey`, `span` (`[生, 卒]`), `descZh` |
-| `ACTIVE` | `EVENTS` | `events.json.gz` | `id` | `id`, `dynastyKey`, `year`, `zh`, `site`, `persons[]`, `coord` |
+| `ACTIVE` | `PERSONS` | `persons.json.gz` | `key` | `key`（`own_` 前缀）, `zh`, `en`, `dynastyKey`, `span` (`[生, 卒]`), `aliases[]`, `descZh`（小传 150–600 字） |
+| `ACTIVE` | `EVENTS` | `events.json.gz` | `id` | `id`, `dynastyKey`, `year`, `zh`, `en`, `site`, `siteEn`, `persons[]`, `coord`，可选 `storyZh`（80–220 字白话故事）/`storyEn`（60–170 词英文译文） |
 | `ACTIVE` | `RELATIONS` | `relations.json.gz` | `id` | `fromKey`, `toKey`, `type`, `labelZh`, `noteZh`, `anchorEventId`, 可选 `fromYear`/`toYear`/`directed`/`evidenceKind`(`HISTORY`/`STRUCTURED_KB`/`LITERATURE`)/`externalId`/`sourceIds` |
 | `ACTIVE` | `THEMES` | `themes.json.gz` | `id` | `id`, `titleZh`, `subtitleZh`, `dynastyKey`, `yearFrom`, `yearTo`, `personKeys[]`, `eventIds[]`, `cityModerns[]`（多视角关系图谱专题入口） |
-| `ACTIVE` | `ARCS` | `arcs.json.gz` | `dynastyKey` | `id`, `dynastyKey`, `stage`, `fromYear`, `toYear`, `titleZh`, `policyZh`, `causeZh` |
+| `ACTIVE` | `ARCS` | `arcs.json.gz` | `id` | `id`, `dynastyKey`, `stage`, `fromYear`, `toYear`, `titleZh`, `policyZh`, `causeZh`，可选 `titleEn`/`policyEn`/`causeEn`（英文界面用，缺失回退中文） |
 | `ACTIVE` | `RESOURCES` | `resources.json.gz` | `id` | `id`, `kind`, `titleZh`, `creator`, `dynastyKeys[]`, `personKeys[]`, `eventIds[]` |
 | `ACTIVE` | `WORLD_SYNC` | `world_sync.json.gz` | `id` | `id`, `fromYear`, `endYear`, `region`, `titleZh` |
 | `ACTIVE` | `GEOMETRY` | `geometry.json.gz` | `(yearFrom, yearTo)` | `yearFrom`, `yearTo`, `features[]`（仅支持 `GEOMETRY` + `REPLACE`） |
-| `ACTIVE` | `TEXT` | `translations.json` | `entries` | 界面文案多语翻译包（`schemaVersion`, `locale`, `entries`） |
-| `RESERVED` | `CITIES` | `cities.json.gz` | `modern` | 预留：城池/古今地名沿革补丁 |
-| `RESERVED` | `POLITIES` | `polities.json.gz` | `key` | 预留：政权与年号表扩展 |
-| `RESERVED` | `JOURNEYS` | `journeys.json.gz` | `key` | 预留：专题行旅路线 |
-| `RESERVED` | `SOURCES` | `sources.json.gz` | `id` | 预留：可复用典籍引文库 |
+| `ACTIVE` | `TEXT` | `translations.json` | `entries` | 界面文案翻译包（`schemaVersion`, `locale`, `entries`）；当前运行期仅支持 `locale=en`，构建期同样只放行 `en` |
+| `ACTIVE` | `CITIES` | `cities.json.gz` | `modern` | `modern`, `coord`, `tagZh`, `descZh`, `tagEn`, `descEn`（城池/古今地名沿革补丁；`OVERLAY` 补缺、`OVERRIDE` 同 `modern` 替换）。门禁：`descZh` 120–320 字且含城名、`tagZh` ≤24、`tagEn` ≤60 无汉字、`descEn` 35–110 词无汉字；`coord` 必须与 base 地名坐标一致（±0.05），不许模型自造 |
+| `ACTIVE` | `POLITIES` | `polities.json.gz` | `key` | `key`, `zh`, `en`, `titles[]`（字符串数组）, `from`, `to`, `seatZh`, `seatEn`, `aliases[]`, `rulersZh`（顿号分隔的**字符串**）, `rulersEn`, `keywords[]`, `summaryZh`, `summaryEn`（政权与年号表扩展）。门禁：`key` 必须 `own_<dynastyKey>_po_` 前缀、`summaryZh` 120–400 字且含政权名、`summaryEn` 60–180 词无汉字、`titles` 必须是数组 1–3 条、`rulersZh`/`rulersEn` 必须是顿号字符串且条目数相等（这两个字段类型与数组极易混淆，`verify_packs` 之前拦不住，已由 `generate_pack_draft.validate_draft` 加校验） |
+| `ACTIVE` | `JOURNEYS` | `journeys.json.gz` | `key` | `key`, `titleZh`, `dynastyKey`, `shortZh`, `spanZh`, `color`, `stops[]`（`year` 必填且升序，`coord` 为 `[经度, 纬度]`），可选英文侧 `shortEn`/`titleEn`/`spanEn` 与站点级 `ancientEn`/`modernEn`/`titleEn`/`descEn`/`quoteEn`（给了就必须是英文，不许混汉字；缺译文时界面按字段回退中文）。**`key` 必须等于人物 key**：界面用 `journeyForPerson(personKey)`（键相等）判断某人有不有行迹，自造 `own_<朝>_journey_...` 会让数据在包里、人物页没有入口 |
+| `ACTIVE` | `SOURCES` | `sources.json.gz` | `eventId` | `eventId`, `sources[]`（每条 `book` 必填，`loc`/`url` 可选；`eventId` 必须指向 base 或本包 EVENTS；`OVERLAY` 只补缺、`OVERRIDE` 同 id 替换） |
+
+> 目前没有 `RESERVED` 维度：`SOURCES` 已接入运行期（`AtlasRepository.sourcesFor`）与构建门禁。
 
 ---
 
@@ -116,7 +118,33 @@
      ```
    - 经确定性校验（生卒年穿越、坐标 120km、关系方向、`anchorEventId` 存在性、禁虚构作品）与回修仍失败的条目，开启 `--quarantine` 后自动移入 `draft["quarined"]` 并记录报错原因，不污染有效记录。
 
-3. **批量编译出包 + 远端目录 + 全量验包**：
+3. **补英文侧（可选但推荐，英文界面用）**：
+   ```bash
+   python3 tools/build-data/fill_arc_english.py --all --apply --workers 4
+   python3 tools/build-data/fill_event_stories_en.py --all --apply --workers 4
+   ```
+   `policyEn`/`causeEn` 各 15–70 词；`storyEn` 60–170 词、不得含汉字、出现的数字必须能对上素材
+   （素材里的阿拉伯数字、事件年份，或素材中文数字换算值，如「五十五万」= 550000）。
+   两个工具都幂等：只补缺失项，重复跑不会覆盖人工改写。
+
+4. **补三个「非模型自由发挥」维度（城池 / 政权 / 行旅）**：
+   ```bash
+   python3 tools/build-data/fill_cities.py   --all --apply   # 候选从事件 site 推导，坐标不许模型自造
+   python3 tools/build-data/fill_polities.py --all --apply   # 候选是手工表（缺失的外族/割据政权）
+   python3 tools/build-data/fill_journeys.py --all --apply   # 完全确定性派生，不调模型
+   python3 tools/build-data/fill_journeys.py --all --apply --refresh  # 派生规则变更后整条重建
+   ```
+   三个工具都幂等（只补缺失）。关键约束：`CITIES.modern` 必须是 gazetteer 里的现代地名、`coord`
+   与之差 ≤0.05；`POLITIES.key` 必须 `own_<dynastyKey>_po_` 前缀且 `titles` 是字符串数组、
+   `rulersZh/rulersEn` 是顿号字符串；`JOURNEYS.key` **必须等于人物 key**（界面按人物 key 取行迹）。
+   `JOURNEYS` 的英文侧是**派生**的，不是翻的：`titleEn`/`shortEn`/`spanEn` 与站点 `ancientEn`/
+   `titleEn`/`descEn`/`quoteEn` 分别取自人物 `en`、事件 `siteEn`、`storyEn`，所以可以要求覆盖率
+   100%（`AllShippedPacksTest` 正在断言这一点）；缺字段老包能解码，但一旦写了就不能是空串或混入汉字。
+
+   > 派生规则改了以后必须跑一次 `--refresh`：`fill_journeys.py` 默认只补缺失，
+   > 不加参数会让「数据里已有行旅但缺英文」的包永久停在旧形状。
+
+5. **批量编译出包 + 远端目录 + 全量验包**：
    ```bash
    python3 tools/build-data/build_packs.py --emit-catalog composeApp/src/commonMain/composeResources/files/atlas/packs/packs-catalog.json
    python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py

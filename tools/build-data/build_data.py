@@ -22,7 +22,15 @@ import argparse, gzip, hashlib, json, math, os, shutil, sys
 from pathlib import Path
 from datetime import date
 
-FORBIDDEN_LAYERS = {"prefecture", "prefectures", "commandery", "chgis"}
+FORBIDDEN_LAYERS = {
+    "prefecture",
+    "prefectures",
+    "commandery",
+    "chgis",
+    "modern_provinces",
+    "provinces",
+    "datav",
+}
 MIN_SNAPSHOTS = 200
 # base 数据 schema：与 composeApp 的 PackSchema.BASE_VERSION 必须一致。
 BASE_SCHEMA_VERSION = 5

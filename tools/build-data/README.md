@@ -92,9 +92,9 @@ python3 tools/build-data/verify_split.py
 - **校验**：`python3 tools/build-data/verify_packs.py [--self-test]` 检查结构/许可白名单/sha256/维度声明/
   base schema 兼容，以及**悬空引用**（事件/关系/资源引用的人物、朝代 key 必须在 base lore 里真实存在，
   否则装包后点人物是死链）。每次改包都要跑；反向自测会注入篡改与悬空引用验证它能红。
-- **示范包**：`xihan-wudi`（西汉文景至武帝：10 事件 / 11 人物关系 / 4 书影音 / 3 同期世界史 /
-  5 位包内新人物：汉景帝、周亚夫、李广、董仲舒、平阳公主），生成脚本
-  `tools/build-data/build_xihan_pack.py`，可确定性重建（`--check` 逐字节比对）。
+- **示范包**：`xihan-wudi`（西汉文景至武帝）现在与其它朝代包同一条流水线：草稿在
+  `data/drafts/xihan-wudi/draft.json`，由 `build_packs.py` 重建（7 维度：事件 / 关系 / 资源 /
+  世界史 / 人物 / 专题 / 史源）。旧的手写生成脚本已退役到 `tools/build-data/legacy/`，仅作历史参考。
 - 门禁已接入 `scripts/check.sh` 与 `scripts/accept.sh`（verify_packs 反向自测 + 真实校验 + build_packs 自测）。
 
 ## 复制到其他项目

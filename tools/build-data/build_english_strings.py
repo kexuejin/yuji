@@ -22,7 +22,10 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extract_strings import extract_literals  # 同一个 Kotlin 词法扫描器，避免「嵌套引号模板」下正则错位
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "composeApp/src/commonMain/kotlin"
+SRCS = (
+    ROOT / "atlasCore/src/commonMain/kotlin",
+    ROOT / "composeApp/src/commonMain/kotlin",
+)
 # 数据常量文件：这些字面量是**数据**（地名、朝代名、政区类别、月份、年号干支），
 # 不是界面文案。英文模式下它们仍以中文专名呈现（长安、秦、路、十一月），
 # 要有英文得先有地名/朝代名的译名表——那是另一件事，不该混进「界面文案路由率」。
@@ -101,7 +104,8 @@ def main() -> int:
     # 所以两个比例一起卡：取较小者。
     TEMPLATE = re.compile(r"\$")
     routed: set[str] = set()
-    for path in sorted(SRC.rglob("*.kt")):
+    kt_files = [p for root in SRCS if root.exists() for p in root.rglob("*.kt")]
+    for path in sorted(kt_files):
         body = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
         body = re.sub(r"//[^\n]*", "", body)
         for m in ROUTED.finditer(body):

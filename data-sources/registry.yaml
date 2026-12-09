@@ -79,13 +79,30 @@ sources:
       非商业许可（CC-BY-NC-SA）：仅可作本地考据校对，严禁进入任何发布产物与扩展包。
       tools/ingest/policy.py 会拦截所有 source=cbdb 的 relations/resources 条目。
 
-# 产物级禁层：出现即失败。与 sanitize_geojson.py 的 FORBIDDEN_LAYERS 同源，
-# 但这里是唯一权威源，脚本要 import 它，不许各写一份。
+  - id: datav
+    kind: reference
+    license: Proprietary-Alibaba-DataV
+    redistribute: false
+    commercial: false
+    attribution: "Alibaba DataV GeoAtlas (Modern China Provinces)"
+    url: https://datav.aliyun.com/portal/school/atlas/area_selector
+    ref: none-pinned
+    adapter: none
+    enabled: false
+    notes: >-
+      现代省级行政区底图（DataV）许可不兼容开源再分发：严禁其几何进入本仓库、
+      任何构建产物、扩展包或截图/导出（AGENTS.md 硬约束 #3）。
+
+# 产物级禁层：出现即失败。与 sanitize_geojson.py / build_data.py 的 FORBIDDEN_LAYERS 同源，
+# 但这里是唯一权威源，脚本要同步校验，不许漏层。
 forbiddenLayers:
   - prefecture
   - prefectures
   - commandery
   - chgis
+  - modern_provinces
+  - provinces
+  - datav
 
 # 内容级禁配：属性命中即失败（防止混在 region 里漏网）
 forbiddenProperties:
@@ -94,6 +111,11 @@ forbiddenProperties:
     - prefectures
     - commandery
     - chgis
+    - modern_provinces
+    - provinces
+    - datav
   source:
     - CHGIS
     - chgis
+    - DataV
+    - datav

@@ -25,7 +25,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "composeApp/src/commonMain/kotlin"
+SRCS = (
+    ROOT / "atlasCore/src/commonMain/kotlin",
+    ROOT / "composeApp/src/commonMain/kotlin",
+)
 OUT = ROOT / "composeApp/src/commonMain/composeResources/files/atlas/strings_zh.json"
 
 HAN = re.compile(r"[\u4e00-\u9fff]")
@@ -144,15 +147,18 @@ def extract_literals(source: str) -> list[str]:
 
 def collect_entries() -> dict[str, str]:
     entries: dict[str, str] = {}
-    for path in sorted(SRC.rglob("*.kt")):
-        rel = path.relative_to(SRC).as_posix()
-        n = 0
-        for value in extract_literals(path.read_text(encoding="utf-8")):
-            # 资源路径与深链不是界面文案，转换/翻译都不该碰它们
-            if not HAN.search(value) or value.startswith("files/") or "yuji://" in value:
-                continue
-            n += 1
-            entries[f"{rel}#{n}"] = value
+    for src_root in SRCS:
+        if not src_root.exists():
+            continue
+        for path in sorted(src_root.rglob("*.kt")):
+            rel = path.relative_to(src_root).as_posix()
+            n = 0
+            for value in extract_literals(path.read_text(encoding="utf-8")):
+                # 资源路径与深链不是界面文案，转换/翻译都不该碰它们
+                if not HAN.search(value) or value.startswith("files/") or "yuji://" in value:
+                    continue
+                n += 1
+                entries[f"{rel}#{n}"] = value
     return entries
 
 

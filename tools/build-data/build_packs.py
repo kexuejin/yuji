@@ -29,6 +29,15 @@ DIM_MAP = [
     ("persons", "PERSONS"),
     # v1 THEMES：多视角专题入口。
     ("themes", "THEMES"),
+    # v1 ARCS：文化脉络（tang-shi 之前只有专用脚本产出，草稿里的 ARCS 会被静默丢弃）。
+    ("arcs", "ARCS"),
+    # v1 SOURCES：逐条史源（主键 eventId）。
+    ("sources", "SOURCES"),
+    # v1.1 CITIES / POLITIES / JOURNEYS：从 RESERVED 转 ACTIVE 的三个维度，
+    # 草稿里放了却没接构建器就会静默丢弃（ARCS 当初就是这么丢的）。
+    ("cities", "CITIES"),
+    ("polities", "POLITIES"),
+    ("journeys", "JOURNEYS"),
 ]
 
 
@@ -73,15 +82,42 @@ def build_one(
 
     pack_dir = packs_root / pack_id
     pack_dir.mkdir(parents=True, exist_ok=True)
-    files = []
-    dims = []
-    for key, dim_name in DIM_MAP:
-        items = data.get(key) or []
-        if items:
-            files.append(write_gz(pack_dir / f"{key}.json.gz", items, dim_name))
-            dims.append(dim_name)
-    if not files:
+
+    # 重建已发布包的保护：草稿不得静默丢掉已发布维度，version 不得回退。
+    existing: dict = {}
+    existing_manifest = pack_dir / "manifest.json"
+    if existing_manifest.is_file():
+        try:
+            existing = json.loads(existing_manifest.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing = {}
+
+    planned = [(key, dim_name, data.get(key) or []) for key, dim_name in DIM_MAP]
+    planned = [(key, dim_name, items) for key, dim_name, items in planned if items]
+    if not planned:
         return False, f"{pack_id}: 草稿内容为空"
+    dims = [dim_name for _, dim_name, _ in planned]
+
+    if existing:
+        existing_dims = {f.get("dimension") for f in existing.get("files") or [] if isinstance(f, dict)}
+        missing = sorted(d for d in existing_dims - set(dims) if d)
+        if missing:
+            return False, (
+                f"{pack_id}: 草稿缺少已发布维度 {missing}，拒绝用草稿覆盖已发布包"
+                "（先补全草稿，或先停用/下线旧包）"
+            )
+        version = int(envelope.get("version", 1))
+        old_version = existing.get("version")
+        if isinstance(old_version, int) and version < old_version:
+            return False, f"{pack_id}: 草稿 version={version} 低于已发布 version={old_version}（不得回退）"
+
+    files = [write_gz(pack_dir / f"{key}.json.gz", items, dim_name) for key, dim_name, items in planned]
+
+    # 清理不再产出的旧维度文件，避免 verify_packs 报「未声明的数据文件」。
+    keep = {f["path"] for f in files}
+    for stale in pack_dir.glob("*.json.gz"):
+        if stale.name not in keep:
+            stale.unlink()
 
     opt_dims = [d for d in ("THEMES",) if d in dims]
     manifest = {
@@ -111,6 +147,10 @@ def build_one(
         "requiresBaseSchema": base_schema(packs_root),
         "files": files,
     }
+    # 目录元数据透传：verify_packs 会校验这些字段，之前 build_packs 直接丢弃。
+    for key in ("guideHints", "dependencies"):
+        if envelope.get(key) is not None:
+            manifest[key] = envelope[key]
     (pack_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -190,7 +230,10 @@ def self_test() -> int:
                 "resources": [],
                 "world_sync": [],
                 "themes": [{"id": "own_tang_theme_1", "titleZh": "安史之乱脉络", "eventIds": ["own_tang_anshi"]}],
+                "arcs": [{"id": "own_tang_arc_1", "dynastyKey": "tang", "stage": "盛唐", "fromYear": 713, "toYear": 755,
+                          "titleZh": "开元盛世", "policyZh": "府兵制转向募兵制"}],
             },
+            "guideHints": ["先读安史之乱事件"],
         }
         draft_file.write_text(json.dumps(draft), encoding="utf-8")
         ok, msg = build_one(draft_file, out_packs)
@@ -206,7 +249,31 @@ def self_test() -> int:
         assert len(cat["packs"]) == 1 and cat["packs"][0]["manifestSha256"], "catalog emit failed"
         assert (out_packs / "tang-detail/events.json.gz").is_file()
         assert (out_packs / "tang-detail/themes.json.gz").is_file()
+        assert (out_packs / "tang-detail/arcs.json.gz").is_file(), "ARCS 必须被产出（之前会被静默丢弃）"
+        man = json.loads((out_packs / "tang-detail/manifest.json").read_text(encoding="utf-8"))
+        assert man.get("guideHints") == ["先读安史之乱事件"], "guideHints 必须透传"
         assert (out_packs / "tang-detail/manifest.json").is_file()
+
+        # 重建保护：草稿缺已发布维度必须拒绝，不得静默丢数据。
+        draft_missing = json.loads(json.dumps(draft))
+        draft_missing["data"]["themes"] = []
+        draft_file.write_text(json.dumps(draft_missing), encoding="utf-8")
+        ok, msg = build_one(draft_file, out_packs)
+        assert not ok and "缺少已发布维度" in msg, f"缺维度必须拒绝，got: {ok} {msg}"
+
+        # version 回退必须拒绝。
+        draft_low = json.loads(json.dumps(draft))
+        draft_low["version"] = 0
+        draft_file.write_text(json.dumps(draft_low), encoding="utf-8")
+        ok, msg = build_one(draft_file, out_packs)
+        assert not ok and "不得回退" in msg, f"version 回退必须拒绝，got: {ok} {msg}"
+
+        # 陈旧维度文件必须被清理（否则 verify_packs 报「未声明的数据文件」）。
+        (out_packs / "tang-detail/stale.json.gz").write_bytes(b"[]")
+        draft_file.write_text(json.dumps(draft), encoding="utf-8")
+        ok, msg = build_one(draft_file, out_packs)
+        assert ok, f"正常重建应成功，got: {msg}"
+        assert not (out_packs / "tang-detail/stale.json.gz").exists(), "陈旧维度文件必须被清理"
         assert (out_packs / "index.json").is_file()
     print("build_packs self-test PASS")
     return 0
@@ -217,7 +284,8 @@ def main() -> int:
     ap.add_argument("--self-test", action="store_true", help="运行离线自测")
     ap.add_argument("--drafts-root", type=Path, default=DRAFTS_ROOT, help="草稿根目录")
     ap.add_argument("--packs-root", type=Path, default=PACKS_ROOT, help="扩展包输出根目录")
-    ap.add_argument("--emit-catalog", type=Path, help="同时生成远端目录 packs-catalog.json")
+    ap.add_argument("--emit-catalog", type=Path, nargs="?", const=ROOT / "packs-catalog.json",
+                    help="同时生成远端目录 packs-catalog.json（省略路径时写到仓库根目录 packs-catalog.json）")
     ap.add_argument("--base-url", default="https://github.com/kexuejin/yuji/releases/latest/download/packs",
                     help="生成 packs-catalog.json 时的基地址前缀")
     args = ap.parse_args()

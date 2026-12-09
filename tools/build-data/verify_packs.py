@@ -6,7 +6,7 @@ packs/index.json + 每包 manifest + 逐文件 sha256/bytes/uncompressedBytes + 
 - 构建期严格拒绝 manifest.json 未知字段（防拼写错误）；
 - 校验 protocolVersion=1、requiresBaseSchema ≤ base、source 在 data-sources/registry.yaml 中登记且允许再分发；
 - 校验安全单段文件名、解压体积 ≤ 8 MiB、单压缩文件 ≤ 32 MiB、整包 ≤ 64 MiB；
-- 校验跨包 dependencies 完整性，以及 EVENTS / RELATIONS / RESOURCES / WORLD_SYNC / PERSONS / ARCS / THEMES / GEOMETRY 引用与时空合法性。
+- 校验跨包 dependencies 完整性，以及 EVENTS / RELATIONS / RESOURCES / WORLD_SYNC / PERSONS / ARCS / THEMES / JOURNEYS / GEOMETRY 引用与时空合法性。
 """
 
 from __future__ import annotations
@@ -50,6 +50,8 @@ DIMENSIONS = {
     "WORLD_SYNC": "world_sync.json.gz",
     "ARCS": "arcs.json.gz",
     "THEMES": "themes.json.gz",
+    "JOURNEYS": "journeys.json.gz",
+    "SOURCES": "sources.json.gz",
 }
 
 ALLOWED_MANIFEST_KEYS = {
@@ -60,6 +62,10 @@ ALLOWED_MANIFEST_KEYS = {
 }
 ALLOWED_SCOPE_KEYS = {"dynasties", "from", "to", "dimensions", "optionalDimensions"}
 ALLOWED_FILE_KEYS = {"path", "dimension", "sha256", "bytes", "uncompressedBytes"}
+
+# TEXT 维度当前只支持这些 locale：运行期 TranslationPack 只接受 en，
+# 构建期放行其它语言会造成「CI 绿、设备上必被拒」。
+SUPPORTED_LOCALES = {"en"}
 
 # 只有明确允许再分发的许可才准进包；新增条目必须先在 NOTICE 里写清归属。
 REDISTRIBUTABLE_LICENSES = {"GPL-3.0", "CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0"}
@@ -72,7 +78,19 @@ RECORD_FIELDS = {
     "PERSONS": ("key", "zh", "dynastyKey", "span"),
     "ARCS": ("dynastyKey", "stage", "fromYear", "toYear", "titleZh"),
     "THEMES": ("titleZh",),
+    "CITIES": ("modern",),
+    "POLITIES": ("zh",),
+    "JOURNEYS": ("titleZh",),
+    "SOURCES": ("eventId", "sources"),
 }
+
+# 维度主键必须与 docs/PACK_PROTOCOL.md 一致；缺省为 id。
+# 之前对所有非 PERSONS 维度一律用 id，导致合法的 CITIES(modern)/POLITIES(key) 记录被判「缺 id」。
+RECORD_ID_FIELDS = {"PERSONS": "key", "CITIES": "modern", "POLITIES": "key", "JOURNEYS": "key", "SOURCES": "eventId"}
+
+
+class VerifyInputError(RuntimeError):
+    """输入缺失或损坏。必须上抛为错误，不能退化成空集合被当成「通过」。"""
 
 PERSON_KEY_PREFIX = "own_"
 
@@ -177,8 +195,14 @@ def verify(
     if not isinstance(base_schema, int):
         return [f"base manifest schemaVersion 非法：{base_schema!r}"]
 
-    persons, dynasties, base_events, base_spans = _load_base_refs(base_lore)
+    try:
+        persons, dynasties, base_events, base_spans = _load_base_refs(base_lore)
+    except VerifyInputError as exc:
+        return [str(exc)]
     registry = _load_registry_sources(registry_path)
+    if not registry:
+        # 拿不到登记表 = 失败（exit 2 语义），不是「跳过许可检查」。
+        return [f"缺数据源登记表或登记表为空：{registry_path}"]
 
     index_path = packs_root / "index.json"
     if not index_path.is_file():
@@ -264,18 +288,57 @@ def verify(
                     "只应有一个包声明该人物（跨包引用会随卸包变成死链）"
                 )
             owner.setdefault(key, pid)
+
+    # 禁止在 composeResources/files/atlas/packs/ 内残留 packs-catalog.json（客户端不读内置目录，易导致 SHA-256 漂移）
+    stale_embedded_catalog = packs_root / "packs-catalog.json"
+    if stale_embedded_catalog.is_file():
+        errors.append(
+            f"检测到冗余的内置目录文件 {stale_embedded_catalog.name}；请删除它并统一维护仓库根目录 packs-catalog.json"
+        )
+
+    # 若仓库根目录存在 packs-catalog.json，校验每个包的 manifestSha256 与磁盘 manifest.json 逐字节一致
+    root_catalog = ROOT / "packs-catalog.json"
+    if packs_root == PACKS and root_catalog.is_file():
+        errors.extend(_verify_catalog(root_catalog, parsed_packs))
+    return errors
+
+
+def _verify_catalog(catalog_path: Path, parsed_packs: list[tuple[str, Path]]) -> list[str]:
+    errors: list[str] = []
+    try:
+        cat = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{catalog_path.name}: 读取或解析失败：{exc}"]
+    entries = cat.get("packs")
+    if not isinstance(entries, list):
+        return [f"{catalog_path.name}: packs 必须是数组"]
+    by_id = {e.get("id"): e for e in entries if isinstance(e, dict) and isinstance(e.get("id"), str)}
+    pack_dirs = dict(parsed_packs)
+    for pid, pack_dir in parsed_packs:
+        entry = by_id.get(pid)
+        if entry is None:
+            errors.append(f"{catalog_path.name}: 缺少包 {pid}")
+            continue
+        man_path = pack_dir / "manifest.json"
+        if man_path.is_file():
+            actual_sha = _sha256(man_path.read_bytes())
+            if entry.get("manifestSha256") != actual_sha:
+                errors.append(f"{catalog_path.name}({pid}): manifestSha256 与当前 manifest.json 不一致（请重跑 build_packs.py --emit-catalog）")
+    extra = sorted(set(by_id) - set(pack_dirs))
+    if extra:
+        errors.append(f"{catalog_path.name}: 包含未在 index.json 中登记的多余包 {extra}")
     return errors
 
 
 def _load_base_refs(base_lore: Path) -> tuple[set[str], set[str], dict[str, int], dict[str, list[int]]]:
     if not base_lore.is_file():
-        return set(), set(), {}, {}
+        raise VerifyInputError(f"缺 base lore：{base_lore}")
     try:
         lore, _ = _load_gz_json(base_lore)
-    except (OSError, gzip.BadGzipFile, json.JSONDecodeError):
-        return set(), set(), {}, {}
+    except (OSError, gzip.BadGzipFile, json.JSONDecodeError) as exc:
+        raise VerifyInputError(f"base lore 不可读：{base_lore}（{exc}）") from exc
     if not isinstance(lore, dict):
-        return set(), set(), {}, {}
+        raise VerifyInputError(f"base lore 结构非法（不是 JSON 对象）：{base_lore}")
     persons = {p.get("key") for p in lore.get("PERSON_PROFILES") or [] if isinstance(p, dict) and p.get("key")}
     dynasties = {
         p.get("dynastyKey")
@@ -346,6 +409,8 @@ def _verify_pack(
         errors.append(f"{expect_id}: merge 非法（{sorted(MERGES)}），实际 {merge!r}")
     if kind == "GEOMETRY" and merge != "REPLACE":
         errors.append(f"{expect_id}: GEOMETRY 包必须声明 merge=REPLACE")
+    if kind == "ERRATA" and merge != "OVERRIDE":
+        errors.append(f"{expect_id}: ERRATA 包必须声明 merge=OVERRIDE（纠错层要覆盖同 id 记录，OVERLAY 只会补缺）")
 
     source_id = m.get("source")
     if not isinstance(source_id, str) or not source_id.strip():
@@ -367,6 +432,17 @@ def _verify_pack(
     reviewed = m.get("reviewedBy")
     if merge == "OVERRIDE" and (not isinstance(reviewed, str) or not reviewed.strip()):
         errors.append(f"{expect_id}: merge=OVERRIDE 必须经人审（reviewedBy 非空）")
+    if kind == "CONTENT":
+        # 内容包会直接出现在读者面前：元数据缺一项都不许上线（此前 OVERLAY 包无审校人也能过）。
+        for meta_field in ("title", "summary", "description", "author", "updatedAt", "reviewedBy"):
+            val = m.get(meta_field)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"{expect_id}: CONTENT 包必须声明非空 {meta_field}")
+    hints = m.get("guideHints")
+    if hints is not None and (
+        not isinstance(hints, list) or any(not isinstance(h, str) or not h.strip() for h in hints)
+    ):
+        errors.append(f"{expect_id}: guideHints 必须是非空字符串组成的数组，实际 {hints!r}")
     requires = m.get("requiresBaseSchema")
     if not isinstance(requires, int) or requires < 1 or requires > base_schema:
         errors.append(
@@ -484,6 +560,10 @@ def _verify_pack(
                 errors.append(f"{expect_id}({rel}): 必须是 schemaVersion=1 的 JSON 对象")
             elif not isinstance(tdata.get("locale"), str) or not tdata["locale"].strip():
                 errors.append(f"{expect_id}({rel}): 缺少合法 locale")
+            elif tdata["locale"] not in SUPPORTED_LOCALES:
+                errors.append(
+                    f"{expect_id}({rel}): locale={tdata['locale']!r} 运行期不支持（当前仅 {sorted(SUPPORTED_LOCALES)}）"
+                )
             elif not isinstance(tdata.get("entries"), dict) or not tdata["entries"]:
                 errors.append(f"{expect_id}({rel}): entries 必须为非空映射")
             continue
@@ -534,6 +614,55 @@ def _verify_pack(
     return errors, declared_persons, m
 
 
+def _verify_journey(rec: dict, rid: str, where: str) -> list[str]:
+    """行旅路线的最低语义：有站、站年可排、坐标可画。坏数据宁可构建期红。"""
+    errors: list[str] = []
+    stops = rec.get("stops")
+    if not isinstance(stops, list) or not stops:
+        errors.append(f"{where}({rid}): stops 必须是非空数组")
+        return errors
+    years: list[int] = []
+    for j, stop in enumerate(stops):
+        if not isinstance(stop, dict):
+            errors.append(f"{where}({rid}).stops[{j}]: 不是对象")
+            continue
+        year = stop.get("year")
+        if not isinstance(year, int):
+            errors.append(f"{where}({rid}).stops[{j}]: year 必须是整数")
+        else:
+            years.append(year)
+        coord = stop.get("coord")
+        if coord is not None and (
+            not isinstance(coord, list)
+            or len(coord) != 2
+            or not all(isinstance(v, (int, float)) for v in coord)
+        ):
+            errors.append(f"{where}({rid}).stops[{j}]: coord 必须是 [经度, 纬度] 两个数字")
+    if years != sorted(years):
+        errors.append(f"{where}({rid}): stops 必须按 year 升序（播放器按顺序走）")
+    # 英文侧（可选，但一旦给了就不许混中文——半句英文配半句中文比整句中文更难读）。
+    for field in ("shortEn", "titleEn", "spanEn"):
+        value = rec.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            errors.append(f"{where}({rid}): {field} 必须是非空字符串")
+        elif _CJK.search(value):
+            errors.append(f"{where}({rid}): {field} 含汉字（英文侧只能用英文）")
+    for j, stop in enumerate(stops):
+        if not isinstance(stop, dict):
+            continue
+        for field in ("ancientEn", "titleEn", "descEn"):
+            value = stop.get(field)
+            if value is None:
+                continue
+            if not isinstance(value, str):
+                errors.append(f"{where}({rid}).stops[{j}]: {field} 必须是字符串")
+            elif value.strip() and _CJK.search(value):
+                errors.append(f"{where}({rid}).stops[{j}]: {field} 含汉字（英文侧只能用英文）")
+    return errors
+
+
 def _verify_records(
     dim: str,
     rel: str,
@@ -548,15 +677,17 @@ def _verify_records(
 ) -> list[str]:
     errors: list[str] = []
     fields = RECORD_FIELDS.get(dim, ())
+    id_field = RECORD_ID_FIELDS.get(dim, "id")
     seen: set[str] = set()
+    seen_person_zh: dict[str, str] = {}
     for i, rec in enumerate(data):
         where = f"{where_id}.{rel}[{i}]"
         if not isinstance(rec, dict):
             errors.append(f"{where}: 不是对象")
             continue
-        rid = rec.get("key") if dim == "PERSONS" else rec.get("id")
+        rid = rec.get(id_field)
         if not isinstance(rid, str) or not rid:
-            errors.append(f"{where}: 缺 {'key（人物主键）' if dim == 'PERSONS' else 'id'}")
+            errors.append(f"{where}: 缺 {id_field}" + ("（人物主键）" if dim == "PERSONS" else ""))
             continue
         if rid in seen:
             errors.append(f"{where}: 主键重复：{rid}")
@@ -566,9 +697,31 @@ def _verify_records(
                 errors.append(f"{where}({rid}): 缺字段 {key}")
 
         if dim == "PERSONS":
+            zh_name = str(rec.get("zh") or "").strip()
+            if zh_name:
+                prev_key = seen_person_zh.get(zh_name)
+                if prev_key is not None and prev_key != rid:
+                    errors.append(f"{where}({rid}): 同包内人物中文名重名 {zh_name!r}（已由 {prev_key} 声明，请合并为单一人物）")
+                else:
+                    seen_person_zh[zh_name] = rid
             errors.extend(_verify_person(rec, rid, where, merge, base_persons, dynasties))
             continue
+        if dim == "JOURNEYS":
+            errors.extend(_verify_journey(rec, rid, where))
+        elif dim == "SOURCES":
+            errors.extend(_verify_sources(rec, rid, where, allowed_events))
         if dim == "EVENTS":
+            story = rec.get("storyZh")
+            if story is not None:
+                if not isinstance(story, str) or not story.strip():
+                    errors.append(f"{where}({rid}): storyZh 必须是非空字符串")
+                elif not 80 <= len(story) <= 220:
+                    errors.append(f"{where}({rid}): storyZh 长度 {len(story)} 超出 80–220 字（故事版要短）")
+            story_en = rec.get("storyEn")
+            if story_en is not None:
+                errors.extend(
+                    f"{where}({rid}): {msg}" for msg in _english_problems(story_en, "storyEn", 60, 170)
+                )
             for person in rec.get("persons") or []:
                 if person not in allowed_persons:
                     errors.append(f"{where}({rid}): 悬空人物引用 {person}（base 与本包 PERSONS 都没有）")
@@ -605,6 +758,18 @@ def _verify_records(
             for dynasty in rec.get("dynastyKeys") or []:
                 if dynasty not in dynasties:
                     errors.append(f"{where}({rid}): 悬空朝代引用 {dynasty}")
+        elif dim == "ARCS":
+            # ARCS 的英文标题在起草时就有，政策/因果两栏此前只有中文：现在必须是英文，
+            # 否则英文界面会「英文标题 + 中文正文」。缺失也报（不是可选字段）。
+            for zh_key, en_key, lo, hi in (
+                ("policyZh", "policyEn", 15, 70),
+                ("causeZh", "causeEn", 15, 70),
+            ):
+                if not str(rec.get(zh_key) or "").strip():
+                    errors.append(f"{where}({rid}): 缺 {zh_key}")
+                errors.extend(
+                    f"{where}({rid}): {msg}" for msg in _english_problems(rec.get(en_key), en_key, lo, hi)
+                )
         elif dim == "THEMES":
             for person in rec.get("personKeys") or []:
                 if person not in allowed_persons:
@@ -618,6 +783,47 @@ def _verify_records(
             yf, yt = rec.get("yearFrom"), rec.get("yearTo")
             if yf is not None and yt is not None and (not isinstance(yf, int) or not isinstance(yt, int) or yf > yt):
                 errors.append(f"{where}({rid}): THEMES yearFrom={yf!r} > yearTo={yt!r}")
+    return errors
+
+
+_CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+
+def _english_problems(text: object, field: str, lo: int, hi: int) -> list[str]:
+    """英文译文字段校验：禁汉字 + 词数区间。
+
+    译文混中文等于没译（英文界面会出现半句中文），这是内容门禁而不是风格检查；
+    词数区间防止「只译了半句」或「把中文整段塞进英文栏」。
+    """
+    if not isinstance(text, str) or not text.strip():
+        return [f"{field} 必须是非空字符串"]
+    if _CJK.search(text):
+        return [f"{field} 含中日韩汉字：{text[:24]}…"]
+    words = len(text.split())
+    if not lo <= words <= hi:
+        return [f"{field} 词数 {words} 不在 {lo}–{hi}"]
+    return []
+
+
+def _verify_sources(rec: dict, rid: str, where: str, allowed_events: dict[str, int] | None) -> list[str]:
+    """SOURCES：每条史源必须可读（book 非空），且 eventId 必须能指到真实事件。"""
+    errors: list[str] = []
+    if allowed_events is not None and rid not in allowed_events:
+        errors.append(f"{where}({rid}): 悬空事件引用 {rid}（base 与本包 EVENTS 都没有）")
+    srcs = rec.get("sources")
+    if not isinstance(srcs, list) or not srcs:
+        errors.append(f"{where}({rid}): sources 必须是非空数组")
+        return errors
+    for j, s in enumerate(srcs):
+        if not isinstance(s, dict):
+            errors.append(f"{where}({rid}).sources[{j}]: 不是对象")
+            continue
+        if not isinstance(s.get("book"), str) or not s["book"].strip():
+            errors.append(f"{where}({rid}).sources[{j}]: book 必须是非空字符串")
+        if not isinstance(s.get("loc", ""), str):
+            errors.append(f"{where}({rid}).sources[{j}]: loc 必须是字符串")
+        if s.get("url") is not None and not isinstance(s.get("url"), str):
+            errors.append(f"{where}({rid}).sources[{j}]: url 必须是字符串或 null")
     return errors
 
 
@@ -732,6 +938,13 @@ def _verify_person(
         errors.append(f"{where}({key}): span 必须是 [] 或 [生年, 卒年] 两个整数")
     elif span[0] > span[1]:
         errors.append(f"{where}({key}): span 生年 {span[0]} 晚于卒年 {span[1]}")
+    desc = rec.get("descZh")
+    if desc not in (None, ""):
+        if not isinstance(desc, str):
+            errors.append(f"{where}({key}): descZh 必须是字符串")
+        elif len(desc) > 600:
+            # 下限 150 字是起草质量要求（generate_pack_draft 管），已发布的老包允许更短。
+            errors.append(f"{where}({key}): descZh 长度 {len(desc)} 超出上限 600 字")
     return errors
 
 
@@ -782,6 +995,9 @@ def _build_valid_pack(root: Path) -> Path:
         "version": 1,
         "title": "示范测试包",
         "summary": "自测用包",
+        "description": "自测用内容包",
+        "author": "tester",
+        "updatedAt": "2026-12-07",
         "kind": "CONTENT",
         "scope": {
             "dynasties": ["xihan"],
@@ -811,6 +1027,9 @@ def self_test() -> int:
     failures = 0
     total_cases = 0
 
+    def _read_dim(pack: Path, name: str) -> list:
+        return json.loads(gzip.open(pack / name, "rb").read().decode("utf-8"))
+
     def rewrite_dim(packs: Path, name: str, rows: list) -> None:
         pack = packs / "demo-pack"
         raw = json.dumps(rows, ensure_ascii=False).encode("utf-8")
@@ -824,14 +1043,15 @@ def self_test() -> int:
                 f["uncompressedBytes"] = len(raw)
         (pack / "manifest.json").write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
 
-    def case(name: str, mutate, expect: str) -> None:
+    def case(name: str, mutate, expect: str, registry_rel: str | None = None) -> None:
         nonlocal failures, total_cases
         total_cases += 1
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             packs = _build_valid_pack(root)
             mutate(packs)
-            errors = verify(packs, root / "atlas" / "manifest.json", root / "atlas" / "lore.json.gz")
+            registry = (root / registry_rel) if registry_rel else REGISTRY_FILE
+            errors = verify(packs, root / "atlas" / "manifest.json", root / "atlas" / "lore.json.gz", registry)
             hit = any(expect in e for e in errors)
             if not hit:
                 failures += 1
@@ -924,6 +1144,23 @@ def self_test() -> int:
         (packs / "index.json").write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
     case("跨包重复声明同一人物", mutate_cross_pack_dup, "同时被")
 
+    def mutate_sources_dangling(packs: Path) -> None:
+        pack = packs / "demo-pack"
+        raw = json.dumps(
+            [{"eventId": "missing_ev_999", "sources": [{"book": "资治通鉴", "loc": "卷1"}]}],
+            ensure_ascii=False,
+        ).encode("utf-8")
+        blob = gzip.compress(raw, mtime=0)
+        (pack / "sources.json.gz").write_bytes(blob)
+        man = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
+        man["scope"]["dimensions"].append("SOURCES")
+        man["files"].append({
+            "path": "sources.json.gz", "dimension": "SOURCES", "sha256": _sha256(blob),
+            "bytes": len(blob), "uncompressedBytes": len(raw),
+        })
+        (pack / "manifest.json").write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+    case("SOURCES 事件悬空", mutate_sources_dangling, "悬空事件引用 missing_ev_999")
+
     def mutate_record(packs: Path) -> None:
         rewrite_dim(packs, "events.json.gz", [{"id": "e1"}])
     case("记录缺关键字段", mutate_record, "缺字段 dynastyKey")
@@ -978,6 +1215,52 @@ def self_test() -> int:
     case("GEOMETRY 缺少 layer=region", lambda packs: _add_geometry_pack(packs, layer_name="polity"), "layer 必须为 'region'")
     case("GEOMETRY 年份缺口", lambda packs: _add_geometry_pack(packs, year_to=700), "未完整覆盖 scope 年份区间")
 
+
+    def _add_arcs_pack(packs: Path, *, policy_en: str, cause_en: str) -> None:
+        """给示范包加 ARCS 维度，用来钉死「脉络必须有英文」这条内容门禁。"""
+        pack = packs / "demo-pack"
+        rows = [{
+            "id": "own_xihan_arc_rise", "dynastyKey": "xihan", "stage": "RISE",
+            "fromYear": -202, "toYear": -180,
+            "titleZh": "休养生息", "titleEn": "Recovery and Consolidation",
+            "policyZh": "郡国并行、轻徭薄赋", "causeZh": "战后人口凋敝，只能以无为积蓄元气。",
+            "policyEn": policy_en, "causeEn": cause_en,
+        }]
+        raw = json.dumps(rows, ensure_ascii=False).encode("utf-8")
+        blob = gzip.compress(raw, mtime=0)
+        (pack / "arcs.json.gz").write_bytes(blob)
+        man = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
+        scope = man.setdefault("scope", {})
+        if "ARCS" not in (scope.get("dimensions") or []):
+            scope["dimensions"] = list(scope.get("dimensions") or []) + ["ARCS"]
+        man["files"].append({
+            "path": "arcs.json.gz", "dimension": "ARCS",
+            "sha256": _sha256(blob), "bytes": len(blob), "uncompressedBytes": len(raw),
+        })
+        (pack / "manifest.json").write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+
+    case(
+        "ARCS 政策栏缺英文",
+        lambda packs: _add_arcs_pack(packs, policy_en="", cause_en="y" * 0 or "After the civil war the population collapsed."),
+        "policyEn 必须是非空字符串",
+    )
+    case(
+        "ARCS 政策栏英文混中文",
+        lambda packs: _add_arcs_pack(
+            packs,
+            policy_en="郡国并行 keep the commanderies and the kingdoms",
+            cause_en="After the civil war the population collapsed.",
+        ),
+        "policyEn 含中日韩汉字",
+    )
+
+    def mutate_story_en(packs: Path) -> None:
+        events = _read_dim(packs / "demo-pack", "events.json.gz")
+        events[0]["storyEn"] = "这一年他下令开河。"
+        rewrite_dim(packs, "events.json.gz", events)
+
+    case("EVENTS 故事英文混中文", mutate_story_en, "storyEn 含中日韩汉字")
+
     def mutate_dangling_anchor_event(packs: Path) -> None:
         rewrite_dim(packs, "relations.json.gz", [
             {"id": "r1", "fromKey": "a", "toKey": "b", "type": "KIN", "anchorEventId": "missing_ev_999"},
@@ -1021,6 +1304,25 @@ def self_test() -> int:
         (packs / "demo-pack/manifest.json").write_text(json.dumps(man), encoding="utf-8")
     case("updatedAt 日期格式非法", mutate_bad_updated_at, "updatedAt 格式非法")
 
+    def mutate_missing_reviewed(packs: Path) -> None:
+        man = json.loads((packs / "demo-pack/manifest.json").read_text(encoding="utf-8"))
+        man.pop("reviewedBy", None)
+        (packs / "demo-pack/manifest.json").write_text(json.dumps(man), encoding="utf-8")
+    case("CONTENT 包缺审校人", mutate_missing_reviewed, "CONTENT 包必须声明非空 reviewedBy")
+
+    def mutate_bad_hints(packs: Path) -> None:
+        man = json.loads((packs / "demo-pack/manifest.json").read_text(encoding="utf-8"))
+        man["guideHints"] = "不是数组"
+        (packs / "demo-pack/manifest.json").write_text(json.dumps(man), encoding="utf-8")
+    case("guideHints 类型非法", mutate_bad_hints, "guideHints 必须是非空字符串组成的数组")
+
+    def mutate_errata_overlay(packs: Path) -> None:
+        man = json.loads((packs / "demo-pack/manifest.json").read_text(encoding="utf-8"))
+        man["kind"] = "ERRATA"
+        man["merge"] = "OVERLAY"
+        (packs / "demo-pack/manifest.json").write_text(json.dumps(man), encoding="utf-8")
+    case("ERRATA 包必须 OVERRIDE", mutate_errata_overlay, "ERRATA 包必须声明 merge=OVERRIDE")
+
     def mutate_bad_text_pack(packs: Path) -> None:
         tp = packs / "en-bad"
         tp.mkdir()
@@ -1037,6 +1339,87 @@ def self_test() -> int:
         idx["packs"].append({"id": "en-bad", "path": "en-bad"})
         (packs / "index.json").write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
     case("TRANSLATION 包 entries 为空", mutate_bad_text_pack, "entries 必须为非空映射")
+
+    def mutate_ja_text_pack(packs: Path) -> None:
+        tp = packs / "ja-pack"
+        tp.mkdir()
+        raw = json.dumps({"schemaVersion": 1, "locale": "ja", "entries": {"a": "b"}}, ensure_ascii=False).encode("utf-8")
+        (tp / "translations.json").write_bytes(raw)
+        man = {
+            "protocolVersion": PROTOCOL_VERSION, "id": "ja-pack", "version": 1, "kind": "TRANSLATION",
+            "scope": {"dimensions": ["TEXT"]}, "source": "own", "license": "GPL-3.0",
+            "requiresBaseSchema": 5,
+            "files": [{"path": "translations.json", "dimension": "TEXT", "sha256": _sha256(raw), "bytes": len(raw), "uncompressedBytes": len(raw)}],
+        }
+        (tp / "manifest.json").write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+        idx = json.loads((packs / "index.json").read_text(encoding="utf-8"))
+        idx["packs"].append({"id": "ja-pack", "path": "ja-pack"})
+        (packs / "index.json").write_text(json.dumps(idx, ensure_ascii=False), encoding="utf-8")
+    case("TRANSLATION 包 locale 运行期不支持", mutate_ja_text_pack, "运行期不支持")
+
+    # 假绿修复的反向自测：缺输入必须报错，不能当成「通过」。
+    def mutate_no_lore(packs: Path) -> None:
+        (packs.parent / "atlas" / "lore.json.gz").unlink()
+    case("base lore 缺失必须报错（不得假绿）", mutate_no_lore, "缺 base lore")
+
+    def noop(_packs: Path) -> None:
+        pass
+    case("registry 缺失必须报错（不得跳过许可检查）", noop, "缺数据源登记表", registry_rel="no-such-registry.yaml")
+
+    # JOURNEYS：空站/乱序/坏坐标必须在构建期被拦住。
+    total_cases += 1
+    errs = _verify_records("JOURNEYS", "journeys.json.gz",
+                           [{"key": "j1", "titleZh": "行旅", "stops": []}],
+                           "t.journeys", set(), set(), "OVERLAY", set())
+    if not any("stops 必须是非空数组" in e for e in errs):
+        failures += 1
+        print(f"❌ 自测失败：JOURNEYS 空站未被拦 {errs}")
+
+    total_cases += 1
+    errs = _verify_records("JOURNEYS", "journeys.json.gz",
+                           [{"key": "j1", "titleZh": "行旅", "stops": [{"year": 2}, {"year": 1}]}],
+                           "t.journeys", set(), set(), "OVERLAY", set())
+    if not any("按 year 升序" in e for e in errs):
+        failures += 1
+        print(f"❌ 自测失败：JOURNEYS 乱序站点未被拦 {errs}")
+
+    # 维度主键：CITIES=modern、POLITIES=key（与 PACK_PROTOCOL 一致）。
+    total_cases += 1
+    errs = _verify_records("CITIES", "cities.json.gz", [{"modern": "长安", "zh": "长安"}],
+                           "t.cities", set(), set(), "OVERLAY", set())
+    if any("缺 id" in e for e in errs):
+        failures += 1
+        print(f"❌ 自测失败：CITIES 合法记录（modern 主键）被误判 {errs}")
+
+    total_cases += 1
+    errs = _verify_records("POLITIES", "polities.json.gz", [{"id": "只有 id"}],
+                           "t.polities", set(), set(), "OVERLAY", set())
+    if not any("缺 key" in e for e in errs):
+        failures += 1
+        print(f"❌ 自测失败：POLITIES 缺 key 未被拦（说明主键映射失效）{errs}")
+
+    def mutate_same_pack_dup_person_zh(packs: Path) -> None:
+        rewrite_dim(packs, "persons.json.gz", [
+            {"key": "own_xihan_pe_c", "zh": "包内人物", "dynastyKey": "xihan", "span": [-130, -50]},
+            {"key": "own_xihan_pe_c2", "zh": "包内人物", "dynastyKey": "xihan", "span": [-130, -50]},
+        ])
+    case("同包内人物中文名重复", mutate_same_pack_dup_person_zh, "同包内人物中文名重名")
+
+    def mutate_embedded_catalog(packs: Path) -> None:
+        (packs / "packs-catalog.json").write_text("{\"schemaVersion\": 1, \"packs\": []}", encoding="utf-8")
+    case("禁止内置 packs-catalog.json 残留", mutate_embedded_catalog, "冗余的内置目录文件")
+
+    # _verify_catalog 反向自测：manifestSha256 过期必被拦
+    total_cases += 1
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        packs = _build_valid_pack(root)
+        cat_path = root / "packs-catalog.json"
+        cat_path.write_text(json.dumps({"schemaVersion": 1, "packs": [{"id": "demo-pack", "manifestSha256": "0" * 64}]}), encoding="utf-8")
+        cat_errs = _verify_catalog(cat_path, [("demo-pack", packs / "demo-pack")])
+        if not any("manifestSha256" in e for e in cat_errs):
+            failures += 1
+            print(f"❌ 自测失败：catalog manifestSha256 过期未被拦 {cat_errs}")
 
     if failures:
         print(f"❌ 反向自测失败 {failures}/{total_cases} 例")

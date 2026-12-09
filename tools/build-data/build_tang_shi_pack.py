@@ -375,6 +375,8 @@ ARCS = [
         "titleEn": "Early Tang: Poetic Forms Mature",
         "policyZh": "科举以诗赋取士，五七言近体格律定型，诗歌走出宫廷台阁转向江山塞漠。",
         "causeZh": "政局开放与科举制度让寒门文人得以凭诗文入仕，孕育盛唐群星。",
+        "policyEn": "Poetry became a path into office under the examination system, and the rules of regulated verse hardened, carrying poetry out of the court and into frontier and landscape.",
+        "causeEn": "An open political order let talented men of modest birth rise through verse, setting the stage for the great High Tang poets.",
         "eventIds": [],
     },
     {
@@ -387,6 +389,8 @@ ARCS = [
         "titleEn": "High Tang: Chang'an, Yangtze & Hexi Routes",
         "policyZh": "长安诗酒唱和、江南山水漫游与西北节度幕府三条通道并行，山水与边塞诗同臻巅峰。",
         "causeZh": "疆域通达与交通驿道畅通，使李白、王维、高适、岑参得以万里行旅、以地理入诗。",
+        "policyEn": "Three routes ran in parallel: poetic gatherings in Chang'an, journeys through the southern landscapes, and service in the northwestern frontier commands, lifting both landscape and frontier poetry to their height.",
+        "causeEn": "Open territory and good roads let Li Bai, Wang Wei, Gao Shi and Cen Shen travel thousands of miles and turn real geography into poetry.",
         "eventIds": ["own_ts_huanghelou_730", "own_ts_shisai_737", "own_ts_luoyang_meet_744"],
     },
     {
@@ -399,6 +403,8 @@ ARCS = [
         "titleEn": "An Lushan Rebellion & Poetic History",
         "policyZh": "战乱迫使文人南迁入蜀或流亡江南，诗风由浪漫豪迈转向沉郁顿挫的纪实书写。",
         "causeZh": "杜甫流寓长安与成都草堂，以诗记录民生疾苦，奠定现实主义「诗史」传统。",
+        "policyEn": "War drove writers south into Sichuan or into exile in the Jiangnan region, and the poetic voice shifted from romantic boldness to grave, detailed witness.",
+        "causeEn": "Du Fu lived through the fall of Chang'an and his thatched hut in Chengdu, recording ordinary suffering in verse and founding the realistic tradition of poetry as history.",
         "eventIds": ["own_ts_chengdu_caotang_760"],
     },
     {
@@ -411,6 +417,8 @@ ARCS = [
         "titleEn": "Mid-to-Late Tang: Satire & Nostalgia",
         "policyZh": "白居易、韩愈、柳宗元推动新乐府与古文运动，晚唐诗人借六朝与盛唐旧迹寄托沧桑。",
         "causeZh": "藩镇割据与国势下行催生讽谕与内省，将唐诗版图延伸至社会批判与细腻抒情。",
+        "policyEn": "Bai Juyi, Han Yu and Liu Zongyuan pushed the New Yuefu and Classical Prose movements, while late Tang poets mused on the ruins of the Six Dynasties and the High Tang.",
+        "causeEn": "Warlord rule and national decline bred satire and introspection, widening Tang poetry into social criticism and delicate personal feeling.",
         "eventIds": [],
     },
 ]
