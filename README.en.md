@@ -1,85 +1,75 @@
 # Tracks of Yu · 禹迹
 
-**Watch the shape of China change, year by year, on your phone.** An offline historical atlas: drag the timeline and the territory redraws; tap a city and read two thousand years of its names, rulers and events.
+**Slide a finger across 2,400 years and watch empires rise, fracture, and redraw over mountains and rivers.** An offline Chinese historical atlas with no account and no network required — pocket-sized on your phone, and a full reading desk on your tablet.
 
-[中文](README.md) · [Changelog](CHANGELOG.md) · [Docs](docs/README.md)
+[中文](README.md) · [Changelog](CHANGELOG.md) · [Docs](docs/README.md) · [Pack Protocol](docs/PACK_PROTOCOL.md)
 
 [![ci](https://github.com/kexuejin/yuji/actions/workflows/ci.yml/badge.svg)](https://github.com/kexuejin/yuji/actions/workflows/ci.yml)
 [![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![platforms](https://img.shields.io/badge/Android%208.0%2B%20%C2%B7%20iOS%2015%2B-lightgrey.svg)](#install--build)
 
-![Year view: 403 BC, early Warring States](docs/screenshots/map.webp)
+| High Tang Atlas & Relief | Dual-Journey Fold Map (Li Bai × Du Fu) | Explore · Dynastic Arcs | Blind-Pin Pass Quiz |
+|---|---|---|---|
+| <img src="docs/screenshots/map.webp" width="195" alt="Phone High Tang Atlas"> | <img src="docs/screenshots/journey.webp" width="195" alt="Li Bai and Du Fu Dual Journey"> | <img src="docs/screenshots/persons.webp" width="195" alt="Explore Dynastic Arcs"> | <img src="docs/screenshots/quiz.webp" width="195" alt="Phone Locate Quiz"> |
 
-## What it is
+## Ways to explore history in Yuji
 
-A historical atlas you can carry. From 403 BC to 1948, more than two hundred dated maps put territory, cities, passes and rivers on one screen, with a timeline underneath: drag back to the Warring States, forward to the Republic.
+**Watch borders move across living terrain.** 223 dated snapshots from 403 BCE to 1948 CE sit over 283 tiled shaded-relief maps, rivers, corridors, cities, passes, and dynastic circuits. Tap **Bare Map** whenever you want every button out of the way — just mountains, water, and shifting frontiers.
 
-No network needed, no account asked for. Install it and it works.
+**Tap anywhere — even your hometown — and read its two millennia.** You don't have to pick a famous capital. Long-press any coordinate to see which state held it in that year, then unroll its full dynastic ownership timeline. The bottom **World at the time** bar stays synced as you scrub, showing what unfolded elsewhere on Earth in the same era.
 
-## What you can do
+**Walk with a poet, or put two lives on the same map.** Follow Su Shi's exiles to Huangzhou, Huizhou, and Danzhou, or Xuanzang's trek west; compare two or more journeys side by side on longitude-folded maps (like Li Bai × Du Fu) to see when and where their paths crossed. You can also step through **dual-camp campaign sandboxes**, watching routes advance and territory change hands stop by stop.
 
-**Follow the territory.** Watch kingdoms rise and fall as you drag through the years. Cities, passes and rivers can be toggled, and the map zooms to the details.
+**Turn a line of poetry into a geography challenge.** In **Locate**, all place names disappear. Given only terrain and a historical clue, drop a pin where you think the pass or city lies — earn a score and classical rank by distance, then read the story and source behind it. Play a Daily Challenge or a ten-question ranked round.
 
-**Open a city and read its two thousand years.** Chang'an, Luoyang, Guangzhou — each place has a card listing who ruled it, what it was called, and what happened there.
+**Unfold a whole reading desk on a tablet.** On wide screens, Yuji shifts into a workspace: a slim rail on the left (with an expandable landmark list), a full-bleed map in the center, and a floating **Explore Workspace** on the right. Scrub the timeline while reading four-stage dynastic arcs, tracing person-to-person relation graphs, or asking the AI guide *why* — dragging the map never interrupts your conversation.
 
-**Follow a person.** Su Shi exiled to Huangzhou, Huizhou, Danzhou; Du Fu sailing home from Sichuan — pick a journey and the map draws the route with its years.
+![Tablet immersive High Tang atlas and Explore workspace](docs/screenshots/tablet-map.webp)
 
-**Turn a year and a place into a question.** The quiz page gives you a year and an event; find it on the map, and the answer comes with its source.
+**Built-in guqin music, and 18 expansion packs by dynasty.** Five public-domain guqin recordings (*Flowing Water*, *Wild Geese over the Sands*, *Three Refrains at Yangguan*, *Evening Song of the Drunken Fisherman*, and *The Mad Drunkard*) are bundled for offline playback in a quiet floating mini-bar, alongside optional system narration. **Archive** ships **18 built-in expansion packs** — 16 dynasty detail packs from Warring States to Qing, *High Tang Poetry Road*, and hand-drawn *Tang Ten & Fifteen Circuits* geometry (5,300+ extra events, figures, relations, and journeys) — with filtering, one-tap toggles, and SHA-256 verified online updates. Plug in your own AI API key for a citation-grounded historical guide whose links jump straight back to the map; without a key, every offline feature works in full.
 
-**Listen to five guqin pieces.** *Flowing Water*, *Wild Geese over the Sands*, *Three Refrains at Yangguan*, *Evening Song of the Drunken Fisherman*, *The Mad Drunkard* — public-domain recordings, played on demand.
-
-| People | Quiz |
+| 18 Expansion Packs Manager | Five Built-in Guqin Tracks |
 |---|---|
-| <img src="docs/screenshots/persons.webp" width="200" alt="People"> | <img src="docs/screenshots/quiz.webp" width="200" alt="Quiz"> |
-| Find historical figures by year and see where they were | Geography as a question, with the event and its source revealed |
+| <img src="docs/screenshots/settings.webp" width="215" alt="Expansion Packs Manager"> | <img src="docs/screenshots/audio.webp" width="215" alt="Built-in Guqin Tracks"> |
 
-## Install
+## Install & Build
 
-**Android**: download `yuji-0.3.0.apk` from [Releases](https://github.com/kexuejin/yuji/releases) (about 45 MB) and install it. Android 8.0 or later. No network needed on first launch.
+- **Android**: Download the latest APK from [Releases](https://github.com/kexuejin/yuji/releases) (Android 8.0+). Core maps, all 18 packs, and the five guqin tracks are bundled for offline use.
+- **iOS**: Open `iosApp/Yuji.xcodeproj` in Xcode 26+ and run on a simulator or device (iOS 15+).
 
-**iOS**: open `iosApp/Yuji.xcodeproj` in Xcode, pick a simulator or device, and run (Xcode 26+).
-
-**Build from source** (developers):
+To build from source (requires JDK 21 and Android SDK 36; base data shards and packs are committed, and zero-native pure-Kotlin builds work out of the box):
 
 ```bash
 git clone https://github.com/kexuejin/yuji && cd yuji
-./gradlew :androidApp:installDebug
+./gradlew :atlasCore:jvmTest :composeApp:jvmTest -Pyuji.enableHearth=false
+./gradlew :androidApp:installDebug -Pyuji.enableHearth=false
 ```
 
-Requires JDK 21 and Android SDK 36. The data is committed, so a fresh clone builds without extra downloads. Details in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+> The project splits into `:atlasCore` (pure KMP engine/data/protocol layer) and `:composeApp` (Compose Multiplatform UI layer). The optional Rust/KMP `Hearth` AI session engine is toggled via `-Pyuji.enableHearth=true` (falling back to `:atlasCore`'s pure-Kotlin `AiOrchestrator` + `AiSession` when disabled). Architecture, pack specs, and verification gates live in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/PACK_PROTOCOL.md](docs/PACK_PROTOCOL.md).
 
-## Share a place
+## Send a year and a place
 
-Once Yuji is installed, links starting with `yuji://` open the matching view:
+Share any city, figure, or journey card to generate a `yuji://` link:
 
-- a year and a place: `yuji://atlas?year=1000&place=长安`
-- a coordinate: `yuji://atlas?probe=116.4,39.9&year=1000`
+- A year and place: `yuji://atlas?year=744&place=长安`
+- Dual-journey view: `yuji://atlas?persons=libai,dufu`
+- A coordinate: `yuji://atlas?probe=108.94,34.26&year=744`
 
-Cards and journeys in the app can generate such links, so a friend who taps one sees the same spot.
+Tap it (or paste it under **Archive → Open Deep Link**) and the map opens on that exact year and spot.
 
-## Name
+## Why "Tracks of Yu"
 
-*Yuji* (禹迹, "tracks of Yu") comes from the legend of the Great Yu, who surveyed the land and divided it into the Nine Provinces. The *Yu Gong* chapter of the *Book of Documents* opens with Yu "laying out the land, following the mountains and cutting the trees, and determining the high mountains and great rivers"; the *Zuo Zhuan* (Duke Xiang, 4th year) quotes "vast are the tracks of Yu, drawn as the Nine Provinces." The Southern Song *Map of the Tracks of Yu* (1136, now in the Xi'an Beilin), drawn on a *jili huafang* grid, is one of the earliest surviving Chinese stone maps.
+*Yuji* (禹迹, "tracks of Yu") comes from the legend of the Great Yu, who surveyed the land and divided it into the Nine Provinces. The *Yu Gong* chapter of the *Book of Documents* opens with Yu "laying out the land, following the mountains and cutting the trees, and determining the high mountains and great rivers"; the *Zuo Zhuan* quotes "vast are the tracks of Yu, drawn as the Nine Provinces." The Southern Song *Map of the Tracks of Yu* (1136, now in the Xi'an Beilin), carved on a *jili huafang* grid, is one of the earliest surviving Chinese stone maps.
 
-So the name points at the three things this project does: territory, chronology, and journeys. The vermilion grid in the app icon is that same *jili huafang* grid.
+The name points to the three things this project brings together: **territory, chronology, and journeys**. The vermilion grid in the app icon is that same *jili huafang* grid.
 
-## Data and license
+## Data & License
 
-- Code and self-produced data: GPL-3.0 ([LICENSE](LICENSE)); extra terms for App Store distribution are in [LICENSE-EXCEPTION-APPSTORE.md](LICENSE-EXCEPTION-APPSTORE.md).
-- Data is adapted from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map) (GPL-3.0). This is an unofficial derivative work; the prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during preparation. Sources, exclusions and recomputation are documented in [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
+- Code and self-produced data: GPL-3.0 ([LICENSE](LICENSE)); additional terms for App Store distribution are in [LICENSE-EXCEPTION-APPSTORE.md](LICENSE-EXCEPTION-APPSTORE.md).
+- Data is adapted from [DeanChensj/jiangshan-map](https://github.com/DeanChensj/jiangshan-map) (GPL-3.0). This is an **unofficial** third-party derivative work (see [NOTICE](NOTICE)); the prefecture layer (CHGIS) and modern province boundaries (DataV) cannot be redistributed and are stripped during preparation — absent from all code, screenshots, and releases. Sources, exclusions, and recomputation steps are documented in [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
 
-## Contributing
+## Contributing & Credits
 
-Issues and pull requests are welcome. For data corrections, the year, place and a source are the most useful things to include; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately per [SECURITY.md](SECURITY.md).
+Spot a historical error, want to add a journey, or feel like hacking on the map? Issues and pull requests are welcome — for data fixes, the year, place name, and a source help most ([CONTRIBUTING.md](CONTRIBUTING.md)). Report security issues privately per [SECURITY.md](SECURITY.md).
 
-## Roadmap
-
-- [x] 0.1.0: map, timeline and the five pages
-- [x] 0.2.0: data packs, language packs, AI Q&A, quality gates and automated releases
-- [x] 0.3.0: release pipeline moved into CI
-- [x] Pack management UI and in-app updates (SHA-256 verification, atomic swap)
-- [x] A "Tang, detailed" pack (`tang-dao`): hand-drawn Ten Circuits regions that do not depend on non-redistributable data
-- [x] Tablet, foldable and accessibility refinements (foldable workbench width, 48dp touch targets and WCAG contrast checks)
-
-## Credits
-
-the upstream data and content authors; LXGW WenKai, Lucide, Compose Multiplatform and the other open-source dependencies are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Thanks to the upstream data and content authors, LXGW WenKai, Lucide, Compose Multiplatform, and all open-source dependencies listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
