@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.yuji.atlas.core.ai.AiEndpointProfile
+import app.yuji.atlas.core.ai.AiGuideSession
 import app.yuji.atlas.core.ai.AiSession
 import kotlinx.coroutines.Job
 
@@ -19,8 +20,9 @@ import kotlinx.coroutines.Job
  * （防止离开后白烧 BYO 额度），而平板工作台切页签时不取消。会话本身在任何情况下都保留。
  */
 class AiGuideConversation {
-    private var session: AiSession? = null
+    private var session: AiGuideSession? = null
     private var sessionProfile: AiEndpointProfile? = null
+    private var sessionToken: String? = null
 
     var turns: List<AiSession.TurnRecord> by mutableStateOf(emptyList())
     var input: String by mutableStateOf("")
@@ -31,16 +33,19 @@ class AiGuideConversation {
     var activeJob: Job? = null
 
     /**
-     * 当前端点对应的会话。端点配置一变就换新会话（旧对话属于旧端点），否则复用同一个，
+     * 当前端点对应的会话（由 Hearth Sans-IO Rust 引擎驱动）。
+     * 端点配置或密钥一变就换新会话（旧对话属于旧端点），否则复用同一个，
      * 保证「离开再回来」仍是同一段对话。
      */
-    fun sessionFor(state: AppState): AiSession {
+    fun sessionFor(state: AppState): AiGuideSession {
         val profile = state.aiProfile
+        val token = state.currentAiToken(profile)
         val existing = session
-        if (existing != null && sessionProfile == profile) return existing
-        val created = AiSession(state.createAiOrchestrator())
+        if (existing != null && sessionProfile == profile && sessionToken == token) return existing
+        val created = state.createHearthGuideSession(profile = profile)
         session = created
         sessionProfile = profile
+        sessionToken = token
         turns = emptyList()
         input = ""
         loading = false

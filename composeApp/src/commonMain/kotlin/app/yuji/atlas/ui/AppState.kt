@@ -613,12 +613,12 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
             credentialProvider = { currentAiToken(profile) },
         )
 
-    fun createAiOrchestrator(): app.yuji.atlas.core.ai.AiOrchestrator {
+    internal fun buildAiToolRegistry(): app.yuji.atlas.core.ai.ToolRegistry {
         val corePkg = object : app.yuji.atlas.core.ai.AtlasToolPackage {
             override val id = "core-atlas"
             override fun tools() = app.yuji.atlas.core.ai.AtlasQueryTools(repo).all()
         }
-        val tools = app.yuji.atlas.core.ai.ToolPackageRegistry(
+        return app.yuji.atlas.core.ai.ToolPackageRegistry(
             listOf(corePkg, app.yuji.atlas.core.ai.NarrativeToolPackage()),
         ).buildRegistry(
             setOf(
@@ -628,9 +628,10 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
                 app.yuji.atlas.core.pack.Dimension.WORLD_SYNC,
             ),
         )
-        val provider: app.yuji.atlas.core.ai.LlmProvider =
-            if (hasAiConfigured()) createAiProvider() else app.yuji.atlas.core.ai.NoLlm
-        val validator = app.yuji.atlas.core.ai.AnchorValidator { kind, id ->
+    }
+
+    internal fun buildAnchorValidator(): app.yuji.atlas.core.ai.AnchorValidator =
+        app.yuji.atlas.core.ai.AnchorValidator { kind, id ->
             when (kind) {
                 app.yuji.atlas.core.ai.CitationKind.EVENT -> repo.bundleForMeta().lore.events.any { it.id == id }
                 app.yuji.atlas.core.ai.CitationKind.PERSON -> repo.findPerson(id) != null
@@ -641,12 +642,31 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
                 app.yuji.atlas.core.ai.CitationKind.SNAPSHOT -> repo.snapshots().any { it.name == id }
             }
         }
+
+    fun createAiOrchestrator(): app.yuji.atlas.core.ai.AiOrchestrator {
+        val provider: app.yuji.atlas.core.ai.LlmProvider =
+            if (hasAiConfigured()) createAiProvider() else app.yuji.atlas.core.ai.NoLlm
         return app.yuji.atlas.core.ai.AiOrchestrator(
-            registry = tools,
+            registry = buildAiToolRegistry(),
             provider = provider,
-            anchorValidator = validator,
+            anchorValidator = buildAnchorValidator(),
         )
     }
+
+    fun createHearthGuideSession(
+        profile: app.yuji.atlas.core.ai.AiEndpointProfile = aiProfile,
+        transport: app.yuji.atlas.core.ai.HttpTransport = app.yuji.atlas.core.ai.platformHttpTransport(),
+        initialSnapshotJson: String? = null,
+    ): app.yuji.atlas.core.ai.YujiHearthSession =
+        app.yuji.atlas.core.ai.YujiHearthSession(
+            registry = buildAiToolRegistry(),
+            profile = profile,
+            apiKeyProvider = { currentAiToken(profile) },
+            transport = transport,
+            anchorValidator = buildAnchorValidator(),
+            sessionId = "yuji-guide-${profile.id}",
+            initialSnapshotJson = initialSnapshotJson,
+        )
 
     fun openAiGuide(context: app.yuji.atlas.core.ai.GuideContext, initialQuestion: String = "") {
         val packHints = app.yuji.atlas.data.NarrativeIndex.guideHintsFor(context.dynastyKey.orEmpty())

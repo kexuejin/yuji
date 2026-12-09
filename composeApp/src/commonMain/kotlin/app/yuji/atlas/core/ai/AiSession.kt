@@ -1,6 +1,21 @@
 package app.yuji.atlas.core.ai
 
 /**
+ * 导游多轮会话统一接口：由既有 [AiSession] 与 Hearth 引擎驱动的 [YujiHearthSession] 共同实现，
+ * 供 [app.yuji.atlas.ui.AiGuideConversation] 与 [app.yuji.atlas.ui.screens.AiGuideSheet] 无缝切换。
+ */
+interface AiGuideSession {
+    fun history(): List<AiSession.TurnRecord>
+    fun clear()
+    suspend fun ask(
+        question: String,
+        strategy: GuideStrategy = GuidedStoryStrategy,
+        context: GuideContext = GuideContext(),
+        onProgress: ((GuideProgress) -> Unit)? = null,
+    ): AiOrchestrator.Outcome
+}
+
+/**
  * 多轮导游会话管理器：
  * 1. 滑动窗口上限默认 6 轮（[maxTurns]），避免无限追问烧干 BYO 额度；
  * 2. 超过 2 轮的历史回合仅保留问答正文、自动剥离原始 TOOL JSON 载荷（防止二次方 token 膨胀）；
@@ -9,7 +24,7 @@ package app.yuji.atlas.core.ai
 class AiSession(
     private val orchestrator: AiOrchestrator,
     private val maxTurns: Int = 6,
-) {
+) : AiGuideSession {
     data class TurnRecord(
         val userQuestion: String,
         val answer: Answer,
@@ -17,17 +32,17 @@ class AiSession(
 
     private val turns = mutableListOf<TurnRecord>()
 
-    fun history(): List<TurnRecord> = turns.toList()
+    override fun history(): List<TurnRecord> = turns.toList()
 
-    fun clear() {
+    override fun clear() {
         turns.clear()
     }
 
-    suspend fun ask(
+    override suspend fun ask(
         question: String,
-        strategy: GuideStrategy = GuidedStoryStrategy,
-        context: GuideContext = GuideContext(),
-        onProgress: ((GuideProgress) -> Unit)? = null,
+        strategy: GuideStrategy,
+        context: GuideContext,
+        onProgress: ((GuideProgress) -> Unit)?,
     ): AiOrchestrator.Outcome {
         val first = orchestrator.ask(
             question = question,

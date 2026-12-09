@@ -54,6 +54,7 @@ kotlin {
             implementation(libs.compose.media.player)
             implementation(libs.windowsizeclass)
             implementation(libs.lucide.icons)
+            implementation("io.github.kexuejin:hearth:0.1.0")
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -75,4 +76,8 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest") {
         "jsmap.shards",
         project.file("src/commonMain/composeResources/files/atlas/snapshots").absolutePath,
     )
+    val hearthHostLib = rootProject.file("../hearth/bindings/hearth-kmp/build/native/host")
+    if (hearthHostLib.isDirectory) {
+        systemProperty("jna.library.path", hearthHostLib.absolutePath)
+    }
 }

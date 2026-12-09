@@ -40,10 +40,11 @@ fun AiGuideSheet(
     cancelOnLeave: Boolean = true,
 ) {
     val hasKey = state.hasAiConfigured()
+    val currentToken = state.currentAiToken()
     // review P1：会话、轮次与输入都放在 AppState 里，离开组合不再丢对话。
     val convo = state.aiGuide
-    // 仅在切换 AI 端点配置时重建会话，切换年份/同步上下文不清空已有对话
-    val session = remember(state.aiProfile) { convo.sessionFor(state) }
+    // 仅在切换 AI 端点配置或更新密钥时重建会话，切换年份/同步上下文不清空已有对话
+    val session = remember(state.aiProfile, currentToken) { convo.sessionFor(state) }
 
     fun sendQuestion(raw: String) {
         val q = raw.trim()
