@@ -49,6 +49,21 @@ jobs:
       - name: 单元测试
         run: ./gradlew :composeApp:jvmTest --console=plain
 
+      - name: 装配数据资产（含内置古琴音频）
+        env:
+          ATLAS_URL: ${{ vars.ATLAS_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ATLAS_URL:-}" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::warning::未配置仓库 Variable ATLAS_URL：dry-run 跳过数据装配，此 APK 不含数据与音频，仅验证构建链。"
+              exit 0
+            fi
+            echo "::error::未配置 ATLAS_URL：发布包必须装配数据资产（含内置古琴音频），已拒绝产出无数据 APK。"
+            exit 1
+          fi
+          bash scripts/fetch-atlas.sh
+
       - name: 准备签名（dry-run 可跳过）
         if: env.DRY_RUN != 'true'
         env:
@@ -82,13 +97,20 @@ jobs:
             "$BT/apksigner" verify --print-certs androidApp/build/outputs/apk/release/androidApp-release.apk
           fi
 
-      - name: 校验基线档案已打进 APK
+      - name: 校验 APK 内含基线档案与内置音频
         run: |
           set -euo pipefail
           APK="$(ls androidApp/build/outputs/apk/release/*.apk | head -1)"
           if ! unzip -l "$APK" | grep -q "assets/dexopt/baseline.prof"; then
             echo "::error::release APK 缺少 assets/dexopt/baseline.prof：基线档案没有合并进包，检查 androidApp/src/main/baseline-prof.txt 与 :baselineprofile 模块。"
             exit 1
+          fi
+          if [ "$DRY_RUN" != "true" ]; then
+            if ! unzip -l "$APK" | grep -q "files/atlas/audio/liu_shui.m4a"; then
+              echo "::error::release APK 缺少内置古琴音频（files/atlas/audio/*.m4a）：检查数据装配步骤与 atlas-data-v1.zip 是否含 audio/。"
+              exit 1
+            fi
+            echo "OK: 内置古琴音频已打入 $APK"
           fi
           echo "OK: 基线档案已打入 $APK"
 

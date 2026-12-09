@@ -2,6 +2,7 @@ package app.yuji.atlas.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,30 +25,34 @@ class AudioState(initialLive: ComposeAudioPlayerLiveState) {
     // UX H5：可观察状态，切页签写入 current 后所有读取处自动重组
     var current: GuqinTrack? by mutableStateOf(null)
     var error: String? by mutableStateOf(null)
-    var downloading: String? by mutableStateOf(null)
-    // 库的 rememberAudioPlayerLiveState() 每次重组返回全新对象（不稳定 key），
-    // 不能放进 remember 的 key：否则 AudioState 被重建、current/error 归零。
-    // 这里是可变普通引用（不是 MutableState，避免组合期写状态触发额外重组）；
-    // 播放状态本身由库内部的 MutableState 驱动，它们变化时 ProvideAudioState 会重组并刷新这里。
-    var live: ComposeAudioPlayerLiveState = initialLive
+    // 库的 rememberAudioPlayerLiveState() 每次重组返回全新的「快照数据类」（里面的
+    // state/position/duration 是从库内部 MutableState 读出来的值），所以这里必须用
+    // MutableState 承载快照：只写普通 var 的话，库内部状态变化只会让 ProvideAudioState
+    // 重组，读 live 的页面永远不会被通知 —— 真机表现是点了播放、声音出来了，但进度
+    // 停在 0:00、按钮仍是「播放」。
+    var live: ComposeAudioPlayerLiveState by mutableStateOf(initialLive)
+        private set
+
+    /** 把最新快照发布给界面；值没变就不写，避免每帧无谓重组。 */
+    fun publish(next: ComposeAudioPlayerLiveState) {
+        if (next != live) live = next
+    }
 
     val isPlaying: Boolean get() = live.state == AudioPlayerState.PLAYING
     val isBuffering: Boolean get() = live.state == AudioPlayerState.BUFFERING
 
-    /** 统一按需下载 + 播放链路，供完整古琴页、平板曲目栏与全局悬浮微播条共用。 */
+    /** 统一点播链路（内置音频落盘 + 播放），供完整古琴页、平板曲目栏与全局悬浮微播条共用。 */
     suspend fun playTrack(track: GuqinTrack) {
         current = track
         error = null
         val name = AudioStore.fileName(track.mp3)
-        downloading = name
-        val result = runCatching { AudioStore.ensure(name, track.ogg) }
-        downloading = null
-        result.onSuccess { uri ->
-            runCatching { live.player.play(uri) }
-                .onFailure { error = "播放失败：${it.message ?: "未知错误"}" }
-        }.onFailure {
-            error = "音频不可用：${it.message ?: "未知错误"}"
-        }
+        runCatching { AudioStore.ensure(name) }
+            .onSuccess { uri ->
+                runCatching { live.player.play(uri) }
+                    .onFailure { error = "播放失败：${it.message ?: "未知错误"}" }
+            }.onFailure {
+                error = "音频不可用：${it.message ?: "未知错误"}"
+            }
     }
 }
 
@@ -61,7 +66,8 @@ fun ProvideAudioState(content: @Composable () -> Unit) {
     // 关键修复：remember() 无 key → AudioState 整个 App 生命周期内唯一，
     // 不会因为 live 对象每次重组变化而被重建（真机实测：点曲目后标题仍「选中一曲开始」的根因）。
     val state = remember { AudioState(live) }
-    state.live = live
+    // 组合期写 MutableState 会告警，放到 SideEffect 里提交（下一帧界面就读到新快照）。
+    SideEffect { state.publish(live) }
     CompositionLocalProvider(LocalAudioState provides state) {
         content()
     }

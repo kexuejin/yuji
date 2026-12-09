@@ -39,13 +39,11 @@ def digest(p: Path) -> str:
     return h.hexdigest()
 
 
-AUDIO_DIR = "audio"  # 音频不进数据包/安装包：App 首次点播时按曲目从公版来源下载 ogg（AudioStore）
+MIN_AUDIO = 5  # 古琴五曲随数据包发布、随 APK 内置，缺一首即装配漏了
 
 
 def collect(bundle: Path, runtime: bool = False) -> list[Path]:
     files = sorted(p for p in bundle.rglob("*") if p.is_file())
-    # 音频不进数据包：App 首播时按 GuqinTrack.ogg 从公版来源按需下载（见 AudioStore）。
-    files = [p for p in files if AUDIO_DIR not in p.relative_to(bundle).parts]
     rel = [p.relative_to(bundle) for p in files]
     for need in (RUNTIME_REQUIRED if runtime else REQUIRED):
         if Path(need) not in rel:
@@ -56,6 +54,9 @@ def collect(bundle: Path, runtime: bool = False) -> list[Path]:
         raise SystemExit(f"快照分片只有 {len(shards)} 个（应 ≥{MIN_SHARDS}）")
     if len(layers) < MIN_LAYERS:
         raise SystemExit(f"图层只有 {len(layers)} 个（应 ≥{MIN_LAYERS}）")
+    audio = [p for p in rel if p.parent.name == "audio" and p.name.endswith(".m4a")]
+    if len(audio) < MIN_AUDIO:
+        raise SystemExit(f"古琴音频只有 {len(audio)} 首（应 ≥{MIN_AUDIO}）：先跑 tools/build-data/transcode-audio.sh 装配 audio/*.m4a")
     return files
 
 

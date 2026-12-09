@@ -2,6 +2,16 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [Unreleased]
+
+### 变更
+
+- **古琴音频随包内置**：五首公版曲目转码 48k 单声道 AAC（m4a，合计约 10.2MB）进数据包与 APK，
+  离线可播；点播时校验体积与 MP4 `ftyp` 盒标记后落盘，不再运行时下载
+  （`tools/build-data/transcode-audio.sh` 转码，`AudioStore.ensure` 读内置资产）。
+- **安装包瘦身**：去掉 APK 内重复的 compose resources 副本（APK 根那份）与运行时下载链路，
+  debug APK 124 MB → 73 MB（已含内置音频；同一构建不含音频为 62 MB）；数据包约 56.7 MB（549 文件）。
+
 ## [0.3.1] - 2026-12-05
 
 收敛数据来源表述：应用内不再展示上游提交号，数据归属只指向 DATA_PROVENANCE.md；README 只保留一处出处说明。历史提交中的旧表述一并清理。

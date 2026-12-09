@@ -278,7 +278,7 @@ data class GuqinTrack(
     val zh: String,
     val en: String = "",
     val mp3: String = "",
-    /** Wikimedia Commons 的 Ogg 原件：内置音频不进 git，按需下载靠它。 */
+    /** Wikimedia Commons 的 Ogg 原件（public domain）：音频以转码 m4a 随包内置，这里保留原件 URL 作来源凭据。 */
     val ogg: String = "",
 )
 

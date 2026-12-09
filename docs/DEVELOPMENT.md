@@ -54,7 +54,7 @@
 | R11 | BYO key（Keystore/Keychain），无 key 全功能可用 | 无 key 冒烟 + 密钥不落日志 |
 | R12 | AI 评测集 50 题，引用命中率 ≥90% | `python3 tools/ai/eval.py` |
 | R13 | 分享（系统 share sheet + 深链）、无障碍、性能基线 | 分享回跳测试 + TalkBack 清单 + 启动基线 |
-| R14 | 音频按需下载 + 未下载态 + 逐首来源 | 断网空态截图 + 来源清单 |
+| R14 | 音频随包内置（离线可播）+ 逐首来源 | 飞行模式点播截图 + 来源清单 |
 
 ### 2.3 工程与发布
 
@@ -209,11 +209,11 @@ bash scripts/accept.sh --clone  # 额外验证干净 clone
 | R11 BYO key | **PASS** | Android Keystore AES-GCM / iOS Keychain / JVM 内存；设置页可录入/清除；未配置时 AI 明确报「未配置」 |
 | R12 评测集 | ✅ PASS | 50 条用例（事件 20/人物 15/地名 10/快照 5），检索基线 **50/50 命中、未解析引用 0**；已入 `accept.sh` |
 | R13 分享/无障碍/性能 | **PASS** | 系统 share sheet（Android chooser / iOS UIActivityViewController，JVM 空实现）；`a11y_check.py` 全仓 89 文件 0 漏标 + 自测；冷启动基线 615ms/阈值 861ms；人工清单见 `docs/ACCESSIBILITY.md` |
-| R14 音频分发 | **PASS（源站直下）** | 5 首按需从 Wikimedia Commons 下载（OggS 校验 + 原子落盘 + 失败提示）；逐首来源见 `DATA_PROVENANCE.md`；自建镜像可后续用 `AudioStore` 覆写 |
+| R14 音频分发 | **PASS（随包内置）** | 5 首 public domain 曲目转码 48k 单声道 AAC(m4a，共约 10.2MB)，随数据包发布、随 APK 内置；点播时校验体积与 `ftyp` 盒标记后原子落盘；飞行模式可离线播放；逐首来源见 `DATA_PROVENANCE.md` |
 | R15 回归网 | **PASS** | 354 测试全绿；20 个旧测试全部迁回（19 个适配）；golden 5 页基线 + 逐像素门禁（0.002% 复采差异） |
 | R16 CI | **PASS** | `.github/workflows/ci.yml` 在 push/PR 跑 jvmTest + assembleDebug + ingest 测试 + 发布自测；数据门禁由 `vars.ATLAS_URL` 启用（未配时显式 SKIP 并写明原因） |
 | R17 许可与出处 | **PASS** | `NOTICE`/`THIRD_PARTY_LICENSES`/`DATA_PROVENANCE`/`LICENSE-EXCEPTION-APPSTORE` |
-| R18 发布 | **PASS** | 远端 `github.com/kexuejin/yuji`（private 起步）；tag `v0.2.0`；Release 附件：`atlas-data-v1.zip`（含逐文件 sha256 清单）+ `yuji-audio-v1.zip`（5 首 public domain） |
+| R18 发布 | **PASS** | 远端 `github.com/kexuejin/yuji`（private 起步）；tag `v0.2.0`；Release 附件：`atlas-data-v1.zip`（含逐文件 sha256 清单与古琴 5 曲 m4a） |
 
 ### 8.1 本轮验收输出（2026-12-05）
 

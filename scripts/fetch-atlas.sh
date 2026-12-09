@@ -51,15 +51,16 @@ fi
 DEST="composeApp/src/commonMain/composeResources/files/atlas"
 rm -rf "$DEST"; mkdir -p "$DEST"
 cp -R "$BUNDLE/." "$DEST/"
-# 音频不进 bundle/安装包：曲目首次点播时由 AudioStore 按 GuqinTrack.ogg 下载。
-# 数据包已不含音频；若拿到旧包（带 audio/ 约 19 MB 的 mp3）也清掉，避免被 Gradle 打进 APK。
-rm -rf "$DEST/audio"
+# 古琴音频随数据包发布（audio/*.m4a），随 APK 内置、离线可播；删掉旧包里残留的 mp3。
+rm -f "$DEST"/audio/*.mp3 2>/dev/null || true
 mkdir -p data/baseline && cp "$BUNDLE/atlas.json.gz" data/baseline/atlas.json.gz
 
 SNAPS=$(find "$DEST/snapshots" -name 's_*.json.gz' | wc -l | tr -d ' ')
 LAYERS=$(find "$DEST/layers" -name '*.json.gz' | wc -l | tr -d ' ')
+AUDIO=$(find "$DEST/audio" -name '*.m4a' 2>/dev/null | wc -l | tr -d ' ')
 [ -f "$DEST/lore.json.gz" ] || { echo "✗ 缺 lore.json.gz" >&2; exit 1; }
 [ "$SNAPS" -ge 200 ] || { echo "✗ 快照分片只有 $SNAPS 片（<200）" >&2; exit 1; }
 [ "$LAYERS" -ge 7 ] || { echo "✗ 图层只有 $LAYERS 片（<7）" >&2; exit 1; }
+[ "$AUDIO" -ge 5 ] || { echo "✗ 古琴音频只有 $AUDIO 首（<5）：数据包应含 audio/*.m4a" >&2; exit 1; }
 
-echo "✓ 数据装配完成：$SNAPS 快照 / $LAYERS 图层 / 整包 sha256 $ACTUAL_SHA"
+echo "✓ 数据装配完成：$SNAPS 快照 / $LAYERS 图层 / $AUDIO 首音频 / 整包 sha256 $ACTUAL_SHA"

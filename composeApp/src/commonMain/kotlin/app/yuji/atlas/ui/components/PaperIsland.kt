@@ -149,7 +149,6 @@ fun GuqinMiniBar(
     val scope = rememberCoroutineScope()
     val current = audio.current ?: tracks.firstOrNull()
     val isPlaying = audio.isPlaying
-    val isDownloading = audio.downloading != null
     val isBuffering = audio.isBuffering
 
     fun launchPlay(track: app.yuji.atlas.model.GuqinTrack) {
@@ -187,7 +186,6 @@ fun GuqinMiniBar(
                 )
                 val statusLabel = when {
                     audio.error != null -> audio.error!!
-                    isDownloading -> state.text("正在下载音频…")
                     isBuffering -> state.text("正在加载…")
                     isPlaying -> state.text("伴读中 · 点击右侧切曲")
                     else -> state.text("公版古琴 · 点播放伴读")
@@ -206,7 +204,7 @@ fun GuqinMiniBar(
                     val target = current ?: return@IconButton
                     if (isPlaying) {
                         runCatching { audio.live.player.pause() }
-                    } else if (!isDownloading) {
+                    } else {
                         launchPlay(target)
                     }
                 },
@@ -222,7 +220,6 @@ fun GuqinMiniBar(
             if (tracks.size > 1) {
                 IconButton(
                     onClick = {
-                        if (isDownloading) return@IconButton
                         val idx = tracks.indexOfFirst { it.mp3 == current?.mp3 }
                         val next = tracks[(idx + 1).mod(tracks.size)]
                         launchPlay(next)

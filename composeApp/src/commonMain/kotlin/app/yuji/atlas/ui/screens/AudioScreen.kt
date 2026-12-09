@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.yuji.atlas.core.media.AudioStore
 import app.yuji.atlas.model.GuqinTrack
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.AtlasScreen
@@ -27,7 +26,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 古琴界面：曲目列表 + 播放器（播放/暂停/停止/进度/时长）。
- * 音频不进 git/APK：首次点播时按需下载到外部数据目录（AudioStore），之后直接播本地文件。
+ * 音频随数据资产内置、离线可用：首次点播时由 AudioStore 落到外部数据目录，之后直接播本地文件。
  */
 @Composable
 fun AudioScreen(state: AppState) {
@@ -39,7 +38,6 @@ fun AudioScreen(state: AppState) {
     val current = audio.current
     val error = audio.error
     val scope = rememberCoroutineScope()
-    val downloading = audio.downloading
     val playTrack: (GuqinTrack) -> Unit = { t ->
         scope.launch { audio.playTrack(t) }
     }
@@ -128,9 +126,6 @@ fun AudioScreen(state: AppState) {
                         OutlinedButton(onClick = { runCatching { live.player.stop() } }) { Text(state.text("停止")) }
                     }
                 }
-                if (downloading != null) {
-                    Text(state.text("正在下载音频…"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 if (live.state == AudioPlayerState.BUFFERING) {
                     Text(state.text("正在加载…"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -140,7 +135,7 @@ fun AudioScreen(state: AppState) {
             }
         }
 
-        JacketSectionTitle("曲目", "${tracks.size} 首 · 按需下载")
+        JacketSectionTitle("曲目", "${tracks.size} 首 · 内置")
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             items(tracks, key = { it.mp3 }) { t ->
                 val isCurrent = current?.mp3 == t.mp3
@@ -176,10 +171,7 @@ fun AudioScreen(state: AppState) {
                         Text(t.en, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (downloading == AudioStore.fileName(t.mp3)) {
-                        Text(state.text("下载中…"), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary)
-                    } else if (isCurrent) {
+                    if (isCurrent) {
                         Text(if (thisPlaying) "正在播放" else "已选", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)
                     }

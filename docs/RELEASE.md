@@ -9,7 +9,7 @@
 ## 数据资产（不进 git）
 
 ```bash
-# 数据包：223 段拆片 + 图层 + 知识层 + 地形瓦片（约 46 MB，不含音频）
+# 数据包：223 段拆片 + 图层 + 知识层 + 地形瓦片 + 古琴 5 曲（约 56.7 MB / 549 文件，含音频）
 python3 tools/release-data.py pack \
   --bundle composeApp/src/commonMain/composeResources/files/atlas \
   --version data-v1 --out dist
@@ -18,9 +18,10 @@ python3 tools/release-data.py pack \
 
 发布：`gh release create vX.Y.Z dist/atlas-data-v1.zip dist/atlas-data-v1.manifest.json`
 
-> 音频不是发布资产，也不进 APK/data 包：bundle 里没有 mp3，古琴首次点播时按曲目
-> 从公版来源下载 ogg（`AudioStore.ensure`），缓存到 App 外部数据目录。来源见
-> `DATA_PROVENANCE.md`。安装包因此比旧版小约 19 MB，数据包小约 19 MB。
+> 古琴 5 曲随数据包发布、随 APK 内置：上游 mp3 转码为 48k 单声道 m4a（合计约 10.2MB，
+> 见 `tools/build-data/transcode-audio.sh`），离线可播；音频仍不进 git（AGENTS.md 第 4 条）。
+> 发布 workflow 构建发布包前会跑 `fetch-atlas.sh` 装配数据（需要仓库 Variable `ATLAS_URL`），
+> 并校验 APK 里确有 `files/atlas/audio/*.m4a`。来源见 `DATA_PROVENANCE.md`。
 
 ## 扩展包目录（在线更新入口，可选）
 
