@@ -140,7 +140,7 @@ private fun MapScreenContent(
                 state.openSheet(marker.toSheet())
             },
             showMarkers = state.mapLayers.markers,
-            controlsBottom = if (isLandscape) 118.dp else 192.dp,
+            controlsBottom = if (isLandscape) 118.dp else 226.dp,
             showControls = false,
             showScale = !state.bareMap,
             journeyStops = if (state.sheet is Sheet.MultiJourney || eventStory != null) emptyList()

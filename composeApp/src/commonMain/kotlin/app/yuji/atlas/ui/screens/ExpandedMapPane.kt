@@ -73,8 +73,9 @@ internal fun MapDetailWithOverlay(
             journeyTracks = if (state.selection is Selection.MultiJourney) state.multiJourney.tracks() else emptyList(),
             journeySteps = if (state.selection is Selection.MultiJourney) state.multiJourney.steps() else emptyList(),
             activeJourneyStep = if (state.selection is Selection.MultiJourney) state.multiJourney.index() else -1,
-            controlsBottom = if (state.bareMap) 16.dp else 152.dp,
+            controlsBottom = if (state.bareMap) 16.dp else 182.dp,
             controlsEnd = rightReserve,
+            showControls = state.bareMap,
             camera = state.mapCamera,
             year = year,
             layers = state.mapLayers,
@@ -84,6 +85,19 @@ internal fun MapDetailWithOverlay(
             onLongPress = { tabletProbe = it },
             modifier = Modifier.fillMaxSize(),
         )
+
+        // 把右侧浮动「探索工作台」占位区登记进避让障碍表，防止地名标注（如明州）被工作台边缘切半。
+        if (!state.bareMap && state.explorePaneOpen) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(rightReserve)
+                    .fillMaxHeight()
+                    .onGloballyPositioned { chromeRects["explorePane"] = it.boundsInRoot() },
+            )
+        } else {
+            SideEffect { chromeRects.remove("explorePane") }
+        }
 
         // 平板长按探询微卡（不抢选中详情，点 ✕ 收起）
         tabletProbe?.let { probe ->
