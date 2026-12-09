@@ -15,15 +15,21 @@ import app.yuji.atlas.voice.IosSpeaker
  */
 object DeepLinkInbox {
     internal val pending = mutableStateOf<String?>(null)
+    internal val seq = mutableStateOf(0L)
 
     /** Swift 调用：`DeepLinkInbox.shared.submit(url: url.absoluteString)`。 */
     fun submit(url: String) {
         pending.value = url
+        seq.value++
     }
 }
 
 /** iOS 入口：Swift 壳调用 MainViewController() 渲染 Compose UI。 */
 fun MainViewController() = ComposeUIViewController {
     val speaker = remember { IosSpeaker() }
-    AtlasApp(deepLink = DeepLinkInbox.pending.value, speaker = speaker)
+    AtlasApp(
+        deepLink = DeepLinkInbox.pending.value,
+        speaker = speaker,
+        deepLinkSeq = DeepLinkInbox.seq.value,
+    )
 }

@@ -15,6 +15,7 @@ import app.yuji.atlas.voice.AndroidSpeaker
 class MainActivity : ComponentActivity() {
     /** 外部深链 URI：onCreate 与 onNewIntent（App 已在后台）都会更新。 */
     private val deepLink = mutableStateOf<String?>(null)
+    private val deepLinkSeq = mutableStateOf(0L)
 
     // 朗读引擎跟 Activity 走（需要 Context，且销毁时必须 shutdown，否则漏一个 TTS 进程）。
     private lateinit var speaker: AndroidSpeaker
@@ -27,7 +28,8 @@ class MainActivity : ComponentActivity() {
         AndroidSecrets.init(applicationContext)
         AndroidShare.init(applicationContext)
         deepLink.value = intent.parseDeepLink()
-        setContent { AtlasApp(deepLink = deepLink.value, speaker = speaker) }
+        if (deepLink.value != null) deepLinkSeq.value++
+        setContent { AtlasApp(deepLink = deepLink.value, speaker = speaker, deepLinkSeq = deepLinkSeq.value) }
     }
 
     override fun onDestroy() {
@@ -38,7 +40,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        deepLink.value = intent.parseDeepLink()
+        val parsed = intent.parseDeepLink()
+        deepLink.value = parsed
+        if (parsed != null) deepLinkSeq.value++
     }
 
     private fun Intent?.parseDeepLink(): String? =

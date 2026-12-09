@@ -47,11 +47,11 @@ python3 tools/build-data/build_packs.py \
 
 签名材料**不入库**（`.gitignore` 已排除 `signing.properties`、`*.jks`、`*.keystore`）。构建时按顺序查找：
 
-1. 环境变量 `YUJI_SIGNING_FILE` 指向的 properties（可复用 kapp-lib 的 `.keystore/kapp.properties`，字段 `STORE_FILE` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，`STORE_FILE` 相对该文件所在目录解析）；
+1. 环境变量 `YUJI_SIGNING_FILE` 指向的 properties（字段 `STORE_FILE` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，`STORE_FILE` 相对该文件所在目录解析）；
 2. 仓库根目录的 `signing.properties`（同样字段，小写亦可）。
 
 ```bash
-YUJI_SIGNING_FILE=../kapp-lib/.keystore/kapp.properties \
+YUJI_SIGNING_FILE=/path/to/signing.properties \
   ./gradlew :androidApp:assembleRelease
 # 产物：androidApp/build/outputs/apk/release/androidApp-release.apk
 # 校验：$ANDROID_HOME/build-tools/<ver>/apksigner verify --print-certs <apk>
@@ -87,7 +87,7 @@ scripts/set-signing-secrets.sh --verify-only    # 看远端已有哪些 Secret
 也可以手工逐条写：
 
 ```bash
-gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -i ../kapp-lib/.keystore/kapp.jks | tr -d '\n')
+gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -i /path/to/yuji.jks | tr -d '\n')
 gh secret set ANDROID_KEYSTORE_PASSWORD
 gh secret set ANDROID_KEY_ALIAS
 gh secret set ANDROID_KEY_PASSWORD

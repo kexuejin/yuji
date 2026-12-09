@@ -18,8 +18,9 @@
 | 附属 | settlements 1368、milestones 566、neighbors 27、地点 200、行旅 10、事件 899、人物档案 206 |
 | 地形晕渲瓦片 | 283 片（z5/6/7，512px webp），12,476,504 字节，清单 `data/relief_tiles.manifest.json` |
 
-产物不写入 git：`scripts/fetch-atlas.sh` 按 `data/atlas.manifest.json` 校验装配；
-发布时整包与分片作为 Release 资产（`data-v1`）分发，校验和以 manifest 为准。
+基础拆片（`snapshots/`、`layers/`）与文本层入库以保证克隆即可构建；
+整包 `atlas.json.gz` 与音频不进 git，`scripts/fetch-atlas.sh` 按 `data/atlas.manifest.json`
+校验装配，发布时作为 Release 资产（`data-v1`）分发。
 
 ## 复算路径
 

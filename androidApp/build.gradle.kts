@@ -7,7 +7,7 @@ plugins {
 }
 
 // 发布签名：不落库。
-// 优先读环境变量 YUJI_SIGNING_FILE 指向的 properties（可复用 kapp-lib 的 .keystore/kapp.properties），
+// 优先读环境变量 YUJI_SIGNING_FILE 指向的 properties，
 // 其次读仓库根目录的 signing.properties（已 gitignore）。STORE_FILE 相对该 properties 所在目录解析。
 // 两者都没有时 release 产物不签名，构建仍可通过（便于先跑门禁）。
 val signingProperties: File? = listOfNotNull(
@@ -85,9 +85,9 @@ android {
 dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation("androidx.activity:activity-compose:1.10.1")
-    implementation("org.jetbrains.compose.ui:ui-tooling-preview:1.9.3")
-    debugImplementation("org.jetbrains.compose.ui:ui-tooling:1.9.3")
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
     implementation(project(":composeApp"))
     implementation(libs.androidx.profileinstaller)
 }

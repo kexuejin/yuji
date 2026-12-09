@@ -1,14 +1,27 @@
 package app.yuji.atlas.data
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.prefs.Preferences as JvmPrefs
 
-/** 桌面/JVM 侧：java.util.prefs 足够存一个界面偏好，不额外引依赖。 */
+/**
+ * 桌面/JVM 侧：java.util.prefs 存界面偏好；JVM 单测通过 `-Dyuji.prefs.memory=true`
+ * 切到内存 Map，避免污染宿主机用户偏好或导致测试间串状态。
+ */
 actual object Preferences {
-    private val prefs = JvmPrefs.userRoot().node("app/jiangshan/atlas")
+    private val inMemory: Boolean
+        get() = System.getProperty("yuji.prefs.memory") == "true"
 
-    actual fun getString(key: String): String? = prefs.get(key, null)
+    private val memoryStore = ConcurrentHashMap<String, String>()
+    private val prefs by lazy { JvmPrefs.userRoot().node("app/yuji/atlas") }
+
+    actual fun getString(key: String): String? =
+        if (inMemory) memoryStore[key] else prefs.get(key, null)
 
     actual fun putString(key: String, value: String) {
-        prefs.put(key, value)
+        if (inMemory) {
+            memoryStore[key] = value
+        } else {
+            prefs.put(key, value)
+        }
     }
 }

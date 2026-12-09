@@ -146,7 +146,7 @@
 
 5. **批量编译出包 + 远端目录 + 全量验包**：
    ```bash
-   python3 tools/build-data/build_packs.py --emit-catalog composeApp/src/commonMain/composeResources/files/atlas/packs/packs-catalog.json
+   python3 tools/build-data/build_packs.py --emit-catalog packs-catalog.json
    python3 tools/build-data/verify_packs.py --self-test && python3 tools/build-data/verify_packs.py
    python3 tools/build-data/test_pack_pipeline.py
    ```

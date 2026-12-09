@@ -32,5 +32,6 @@ SIL 开放字体许可全文见 licenses/OFL-1.1.txt。
 
 ## 数据分发
 
-数据包（整包与分片）不在本仓库的历史里，通过 GitHub Releases 的
-`data-v1` 资产分发，校验和固定写在 data/atlas.manifest.json。
+基础拆片（`snapshots/`、`layers/`）、文本层（`lore.json.gz` 等）、地形瓦片与
+内置扩展包随仓库分发以保证克隆即可构建；整包 `atlas.json.gz` 与古琴音频不进 git，
+通过 GitHub Releases 的 `data-v1` 资产分发，校验和固定写在 data/atlas.manifest.json。

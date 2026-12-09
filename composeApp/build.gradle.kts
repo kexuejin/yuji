@@ -94,6 +94,7 @@ tasks.named<org.gradle.api.tasks.testing.Test>("jvmTest") {
     maxHeapSize = "2g"
     // 把 committed 数据分片目录传给测试，避免工作目录猜测；
     // 不依赖 data/baseline（整包不入库，CI 上不存在）。
+    systemProperty("yuji.prefs.memory", "true")
     systemProperty(
         "jsmap.shards",
         project.file("src/commonMain/composeResources/files/atlas/snapshots").absolutePath,

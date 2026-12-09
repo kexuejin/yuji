@@ -25,6 +25,7 @@ fun AtlasApp(
     repo: AtlasRepository = remember { AtlasRepository(assets = defaultAssetSource()) },
     // 批次 H21：朗读引擎由平台入口注入（Android/iOS 各一份），默认空实现。
     speaker: app.yuji.atlas.voice.Speaker = app.yuji.atlas.voice.NoSpeaker,
+    deepLinkSeq: Long = 0L,
 ) {
     // 原型「深色墨韵」开关：null 跟随系统，设置页可手动覆盖。
     val themeMode = remember { mutableStateOf<Boolean?>(null) }
@@ -63,8 +64,8 @@ fun AtlasApp(
                 val state = rememberAppState(repo, speaker)
                 // M2b：数据就绪后再读扩展包（同一资产链：外部目录优先、内置兜底）
                 LaunchedEffect(state) { state.loadPacks() }
-                // 外部深链：数据就绪后自动跳转一次（deepLink 为 null 时不触发）
-                LaunchedEffect(deepLink) {
+                // 外部深链：数据就绪后自动跳转一次（deepLinkSeq 递增确保连续打开相同 URI 也能重新触发）
+                LaunchedEffect(deepLink, deepLinkSeq) {
                     if (deepLink == null) return@LaunchedEffect
                     // 深链可能指向扩展包声明的人物（own_<朝代>_pe_*）：这类人物要等
                     // installPackPersons 建好索引后才可查，否则冷启动会撞「人物不存在」竞态。
