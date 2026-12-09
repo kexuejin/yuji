@@ -1,0 +1,112 @@
+{
+  "protocolVersion": 1,
+  "id": "wudai-detail",
+  "version": 2,
+  "versionName": "1.1.0",
+  "title": "五代十国·史事与人物扩展包",
+  "summary": "涵盖 五代十国（907..960）扩展事件、人物关系与专题脉络。",
+  "description": "由自动化草稿与确定性门禁构建的「五代十国」专题内容包（907..960），包含扩展事件、人物关系与专题脉络。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-08",
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "wudai"
+    ],
+    "from": 907,
+    "to": 960,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS",
+      "THEMES",
+      "ARCS",
+      "SOURCES",
+      "CITIES",
+      "POLITIES"
+    ],
+    "optionalDimensions": [
+      "THEMES"
+    ]
+  },
+  "source": "own",
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "reviewedBy": "deepseek-v4.1-flash (AI 起草)",
+  "requiresBaseSchema": 5,
+  "files": [
+    {
+      "path": "events.json.gz",
+      "dimension": "EVENTS",
+      "sha256": "9fea11b45b59dfeab58af2b6ae1cd2cc729cba226770dc13f8bf44fcf847237c",
+      "bytes": 28027,
+      "uncompressedBytes": 81588
+    },
+    {
+      "path": "relations.json.gz",
+      "dimension": "RELATIONS",
+      "sha256": "9100f012255d1c1a921d0b93adfd10f2a4c9dd46273b08204dfeb33e12811b34",
+      "bytes": 3167,
+      "uncompressedBytes": 8658
+    },
+    {
+      "path": "resources.json.gz",
+      "dimension": "RESOURCES",
+      "sha256": "34e75fe06bebba5eea56be8aa938bae9b7fc1c44b62d0e0aaa799a8f4e9dccf7",
+      "bytes": 2019,
+      "uncompressedBytes": 5041
+    },
+    {
+      "path": "world_sync.json.gz",
+      "dimension": "WORLD_SYNC",
+      "sha256": "5d279216dc53e5cee27c65bee11e322be2ef1d052dbbd56a07b89245a6cb0c73",
+      "bytes": 5348,
+      "uncompressedBytes": 12553
+    },
+    {
+      "path": "persons.json.gz",
+      "dimension": "PERSONS",
+      "sha256": "9b2bed38c8cd77c74f91deb40d888a8c5ea4b4b2bac895ca7fc2c4388a5831db",
+      "bytes": 7177,
+      "uncompressedBytes": 17210
+    },
+    {
+      "path": "themes.json.gz",
+      "dimension": "THEMES",
+      "sha256": "c7fc1ed3986b232c33b1be4b2a7b48e9277fb5b55bf0c2a8970163b3a0c5bd05",
+      "bytes": 1004,
+      "uncompressedBytes": 2106
+    },
+    {
+      "path": "arcs.json.gz",
+      "dimension": "ARCS",
+      "sha256": "3a6f669073451c2cd9b1de3ceec61f9ca21fe5a27e3af3125cac7f980a15f151",
+      "bytes": 1941,
+      "uncompressedBytes": 3493
+    },
+    {
+      "path": "sources.json.gz",
+      "dimension": "SOURCES",
+      "sha256": "27584028cdd4cd81f034bdaa97b2cba280d3c9b3cbf31d2d20dfc4625f8cd121",
+      "bytes": 757,
+      "uncompressedBytes": 4004
+    },
+    {
+      "path": "cities.json.gz",
+      "dimension": "CITIES",
+      "sha256": "222c31aaa66fc19d858d4c4e4eaefac72cfa90259f24e8478b1f2d8724c00974",
+      "bytes": 923,
+      "uncompressedBytes": 1323
+    },
+    {
+      "path": "polities.json.gz",
+      "dimension": "POLITIES",
+      "sha256": "ef7b8a98acab0639d1d5265efb2c399e0efc557c6d3291e62be37df51d1448ac",
+      "bytes": 2567,
+      "uncompressedBytes": 5024
+    }
+  ]
+}

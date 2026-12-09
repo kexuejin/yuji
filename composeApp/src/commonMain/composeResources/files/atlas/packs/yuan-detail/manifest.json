@@ -1,0 +1,112 @@
+{
+  "protocolVersion": 1,
+  "id": "yuan-detail",
+  "version": 2,
+  "versionName": "1.1.0",
+  "title": "元·史事与人物扩展包",
+  "summary": "涵盖 元（1271..1368）扩展事件、人物关系与专题脉络。",
+  "description": "由自动化草稿与确定性门禁构建的「元」专题内容包（1271..1368），包含扩展事件、人物关系与专题脉络。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-08",
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "yuan"
+    ],
+    "from": 1271,
+    "to": 1368,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS",
+      "THEMES",
+      "ARCS",
+      "SOURCES",
+      "POLITIES",
+      "JOURNEYS"
+    ],
+    "optionalDimensions": [
+      "THEMES"
+    ]
+  },
+  "source": "own",
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "reviewedBy": "deepseek-v4.1-flash (AI 起草)",
+  "requiresBaseSchema": 5,
+  "files": [
+    {
+      "path": "events.json.gz",
+      "dimension": "EVENTS",
+      "sha256": "40b8fd8e3f5832eed1f3e96ad234d30b0833c930042bd55c343406c271c317fa",
+      "bytes": 35742,
+      "uncompressedBytes": 100760
+    },
+    {
+      "path": "relations.json.gz",
+      "dimension": "RELATIONS",
+      "sha256": "95ce264b5924cd1859d718726e39deef740b36b8ffaf1e42aae285104346dd85",
+      "bytes": 4532,
+      "uncompressedBytes": 13675
+    },
+    {
+      "path": "resources.json.gz",
+      "dimension": "RESOURCES",
+      "sha256": "2363c2b1de3654e7c51b4f82dc81714218b88aba8a579e426cbae42c6a1c959f",
+      "bytes": 3850,
+      "uncompressedBytes": 10158
+    },
+    {
+      "path": "world_sync.json.gz",
+      "dimension": "WORLD_SYNC",
+      "sha256": "cb9d4220c673e9125625109a7d4dad5e0155e834847f5d001d934bce0224e152",
+      "bytes": 7393,
+      "uncompressedBytes": 18053
+    },
+    {
+      "path": "persons.json.gz",
+      "dimension": "PERSONS",
+      "sha256": "2e904047262b5e651a50fe34034e4d301e31269c39563add5fee861b77b9142f",
+      "bytes": 9736,
+      "uncompressedBytes": 24749
+    },
+    {
+      "path": "themes.json.gz",
+      "dimension": "THEMES",
+      "sha256": "0ccab521a36bca4cd4e20ccd8b53cf32fbee3ff210d46aaa98943bee1af9442a",
+      "bytes": 757,
+      "uncompressedBytes": 1630
+    },
+    {
+      "path": "arcs.json.gz",
+      "dimension": "ARCS",
+      "sha256": "0443dd4eb485ea7e4d58091ce9c720c00bf4f7c114f0e8a3da9f8c5cd10d7cfb",
+      "bytes": 2169,
+      "uncompressedBytes": 3813
+    },
+    {
+      "path": "sources.json.gz",
+      "dimension": "SOURCES",
+      "sha256": "04b4629473f2c3fa7dd68a5ab5484856c23a23394b4cf60334360889a68b529c",
+      "bytes": 1153,
+      "uncompressedBytes": 5284
+    },
+    {
+      "path": "polities.json.gz",
+      "dimension": "POLITIES",
+      "sha256": "1e800a8145bdd1017a17ca814b98913c7ac440a320eb97bdf7d5fdbb876f251a",
+      "bytes": 5346,
+      "uncompressedBytes": 11088
+    },
+    {
+      "path": "journeys.json.gz",
+      "dimension": "JOURNEYS",
+      "sha256": "1c72fcf9b0e01e331ad610a48043284508fa7ef8d290b2b98164484b4c40f0b3",
+      "bytes": 9067,
+      "uncompressedBytes": 23106
+    }
+  ]
+}

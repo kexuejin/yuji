@@ -1,0 +1,112 @@
+{
+  "protocolVersion": 1,
+  "id": "sui-detail",
+  "version": 2,
+  "versionName": "1.1.0",
+  "title": "隋·史事与人物扩展包",
+  "summary": "涵盖 隋（581..618）扩展事件、人物关系与专题脉络。",
+  "description": "由自动化草稿与确定性门禁构建的「隋」专题内容包（581..618），包含扩展事件、人物关系与专题脉络。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-07",
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "sui"
+    ],
+    "from": 581,
+    "to": 618,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS",
+      "THEMES",
+      "ARCS",
+      "SOURCES",
+      "CITIES",
+      "POLITIES"
+    ],
+    "optionalDimensions": [
+      "THEMES"
+    ]
+  },
+  "source": "own",
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "reviewedBy": "deepseek-v4.1-flash (AI 起草)",
+  "requiresBaseSchema": 5,
+  "files": [
+    {
+      "path": "events.json.gz",
+      "dimension": "EVENTS",
+      "sha256": "8d81f89a9a0612f59e7eef4e09572f1cb67e1a3ae44ab98a90078aee2e28351c",
+      "bytes": 11858,
+      "uncompressedBytes": 31498
+    },
+    {
+      "path": "relations.json.gz",
+      "dimension": "RELATIONS",
+      "sha256": "5973cc9ccd3e1aba6a815e2fa6e5d2586f6241a03b13f01e16e6a2537236f883",
+      "bytes": 1775,
+      "uncompressedBytes": 4095
+    },
+    {
+      "path": "resources.json.gz",
+      "dimension": "RESOURCES",
+      "sha256": "3043663c8ed8d36451dbe47a97d0e2efe01bcf73832595b72292f05bc17b0500",
+      "bytes": 1474,
+      "uncompressedBytes": 2918
+    },
+    {
+      "path": "world_sync.json.gz",
+      "dimension": "WORLD_SYNC",
+      "sha256": "c13a377a0d845f015ab872ff0d74692b9125659468dad16fbc68ac03ac63ea7e",
+      "bytes": 2813,
+      "uncompressedBytes": 5520
+    },
+    {
+      "path": "persons.json.gz",
+      "dimension": "PERSONS",
+      "sha256": "45397f0449d973dc04483b01b7eeb1b914c392d2eb95a05077fb38e05f364bf4",
+      "bytes": 4361,
+      "uncompressedBytes": 8932
+    },
+    {
+      "path": "themes.json.gz",
+      "dimension": "THEMES",
+      "sha256": "2ba380ff2a4a7c20f6be6d8c7f86d478f3f6d2ecf4ce69222a6ffafda00102c3",
+      "bytes": 839,
+      "uncompressedBytes": 1733
+    },
+    {
+      "path": "arcs.json.gz",
+      "dimension": "ARCS",
+      "sha256": "facc6168e49b28398ba39cf18fec09762b6e746a6e9637a9510bd48fc23a7e50",
+      "bytes": 2125,
+      "uncompressedBytes": 3813
+    },
+    {
+      "path": "sources.json.gz",
+      "dimension": "SOURCES",
+      "sha256": "06cf639a662171c66b79befe7afd41f443903bd2fd81a37d285993b555ba2572",
+      "bytes": 543,
+      "uncompressedBytes": 2016
+    },
+    {
+      "path": "cities.json.gz",
+      "dimension": "CITIES",
+      "sha256": "c4fe697a55f7c5c9243ea60dcfcb9e15c5e0346d5a09dd7fdcf8fae18604b750",
+      "bytes": 927,
+      "uncompressedBytes": 1354
+    },
+    {
+      "path": "polities.json.gz",
+      "dimension": "POLITIES",
+      "sha256": "5b66267e02bdc61cd2bf73d71bb1b97233c293ebdd71c9e613ff90436b3ed96f",
+      "bytes": 1916,
+      "uncompressedBytes": 3339
+    }
+  ]
+}

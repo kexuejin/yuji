@@ -77,9 +77,9 @@
     {
       "path": "arcs.json.gz",
       "dimension": "ARCS",
-      "sha256": "d6779f4253a8167506748360e636184131426834b88111db91d912dcfe198af8",
-      "bytes": 1150,
-      "uncompressedBytes": 1855
+      "sha256": "5d478670d59ca191b37fbd9b710a44cb95b8c975af892bff5594a81ac97d87a9",
+      "bytes": 1912,
+      "uncompressedBytes": 3235
     },
     {
       "path": "themes.json.gz",

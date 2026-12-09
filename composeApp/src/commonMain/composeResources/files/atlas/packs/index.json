@@ -2,16 +2,76 @@
   "schemaVersion": 1,
   "packs": [
     {
+      "id": "beisong-detail",
+      "path": "beisong-detail"
+    },
+    {
+      "id": "donghan-detail",
+      "path": "donghan-detail"
+    },
+    {
+      "id": "dongjin-detail",
+      "path": "dongjin-detail"
+    },
+    {
+      "id": "ming-detail",
+      "path": "ming-detail"
+    },
+    {
+      "id": "nanbei-detail",
+      "path": "nanbei-detail"
+    },
+    {
+      "id": "nansong-detail",
+      "path": "nansong-detail"
+    },
+    {
+      "id": "qin-unify",
+      "path": "qin-unify"
+    },
+    {
+      "id": "qing-detail",
+      "path": "qing-detail"
+    },
+    {
+      "id": "sanguo-detail",
+      "path": "sanguo-detail"
+    },
+    {
+      "id": "sui-detail",
+      "path": "sui-detail"
+    },
+    {
       "id": "tang-dao",
       "path": "tang-dao"
+    },
+    {
+      "id": "tang-detail",
+      "path": "tang-detail"
     },
     {
       "id": "tang-shi",
       "path": "tang-shi"
     },
     {
+      "id": "wudai-detail",
+      "path": "wudai-detail"
+    },
+    {
       "id": "xihan-wudi",
       "path": "xihan-wudi"
+    },
+    {
+      "id": "xijin-detail",
+      "path": "xijin-detail"
+    },
+    {
+      "id": "yuan-detail",
+      "path": "yuan-detail"
+    },
+    {
+      "id": "zhanguo-detail",
+      "path": "zhanguo-detail"
     }
   ]
 }

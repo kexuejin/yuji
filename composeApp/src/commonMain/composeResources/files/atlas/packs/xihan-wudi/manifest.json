@@ -1,13 +1,13 @@
 {
   "protocolVersion": 1,
   "id": "xihan-wudi",
-  "version": 1,
-  "versionName": "1.0.0",
-  "title": "西汉·武帝雄图详包",
-  "summary": "涵盖平定七国、张骞凿空、卫霍北伐与汉武朝廷核心人物关系网络。",
-  "description": "以《史记》《汉书》为据，补充汉景帝至汉武帝时期的关键人物画像、北伐与出使事件、君臣/亲属关系网、河西走廊专题脉络与延伸典故。",
+  "version": 2,
+  "versionName": "1.1.0",
+  "title": "西汉朝精编扩展包",
+  "summary": "涵盖西汉（-202..8）的事件、人物关系、资源与世界史对照。",
+  "description": "西汉（-202..8）专题内容包，包含扩展事件、人物小传、关系网、兴衰脉络、政权档案、延伸资源、同期世界史对照与逐条史源。",
   "author": "禹迹社区",
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-12-07",
   "kind": "CONTENT",
   "scope": {
     "dynasties": [
@@ -21,7 +21,10 @@
       "RESOURCES",
       "WORLD_SYNC",
       "PERSONS",
-      "THEMES"
+      "THEMES",
+      "ARCS",
+      "SOURCES",
+      "POLITIES"
     ],
     "optionalDimensions": [
       "THEMES"
@@ -31,50 +34,71 @@
   "license": "GPL-3.0",
   "priority": 20,
   "merge": "OVERLAY",
-  "reviewedBy": "yuji-author",
+  "reviewedBy": "subq-savant-1.4-free (AI 起草)",
   "requiresBaseSchema": 5,
   "files": [
     {
       "path": "events.json.gz",
       "dimension": "EVENTS",
-      "sha256": "cfb4f6c6b88d9a8c948794f5eeb1fa30b5a80e9af7a313863f27b06980e42518",
-      "bytes": 1910,
-      "uncompressedBytes": 3756
+      "sha256": "b5c1f3035ca4e6c709b6ff26b0537f7db83aa4f9c2ff922ac8cb5fe4ef5ee11b",
+      "bytes": 8271,
+      "uncompressedBytes": 19208
     },
     {
       "path": "relations.json.gz",
       "dimension": "RELATIONS",
-      "sha256": "3c958de28dd1426a54e319c46641edaf83526958e2ab8755e70e611dec4ec417",
-      "bytes": 1584,
-      "uncompressedBytes": 3796
+      "sha256": "baff62348c5fbe71ed99ff8f7a0541b49e06d4c73eff61572dfb0081d6d821aa",
+      "bytes": 2035,
+      "uncompressedBytes": 5273
     },
     {
       "path": "resources.json.gz",
       "dimension": "RESOURCES",
-      "sha256": "0b95a28bc15daaea7db6c744521a9d9f2f5877adf056ac37ba758aa9030ee3a2",
-      "bytes": 861,
-      "uncompressedBytes": 1437
+      "sha256": "3e662c5000eb16efe13408e9f04707b7d9fb754ca29c946e63b9d00bf61bba63",
+      "bytes": 1622,
+      "uncompressedBytes": 3728
     },
     {
       "path": "world_sync.json.gz",
       "dimension": "WORLD_SYNC",
-      "sha256": "e537c8a6418037b7431784f142943f784f168fb62020db2e7400c3a4bb50989f",
-      "bytes": 894,
-      "uncompressedBytes": 1335
+      "sha256": "eaca6acb71f1417e6695ec6381125950717d759ad998424124cbc425dae4b8e0",
+      "bytes": 1772,
+      "uncompressedBytes": 3371
     },
     {
       "path": "persons.json.gz",
       "dimension": "PERSONS",
-      "sha256": "49ac5ae5e66bc3b443e88f2100089a6b42f381f2571b0db882217fc87ae1f521",
-      "bytes": 1068,
-      "uncompressedBytes": 1934
+      "sha256": "43bb7c5c49ceff8403fc7f8d2906bc2f0a63fa9803c3d427e2c587060aed2706",
+      "bytes": 1852,
+      "uncompressedBytes": 3509
     },
     {
       "path": "themes.json.gz",
       "dimension": "THEMES",
-      "sha256": "dde34afebb607e34a194262632e0e8b13d87401f523d5daaa6c9a9b048c69a8a",
-      "bytes": 576,
-      "uncompressedBytes": 899
+      "sha256": "bbbb25b5690d518ed62177fd1106208a60784300dba2a24f6c1befa2eef4cd6a",
+      "bytes": 573,
+      "uncompressedBytes": 911
+    },
+    {
+      "path": "arcs.json.gz",
+      "dimension": "ARCS",
+      "sha256": "806bfa89d40a0a103368d9f790f09e99589807465753575e4e3abe05feef58e6",
+      "bytes": 2411,
+      "uncompressedBytes": 4366
+    },
+    {
+      "path": "sources.json.gz",
+      "dimension": "SOURCES",
+      "sha256": "f6d9f9391481b63a7707df0155c515cf013c948ca2d83b5869bb4cc453d5d83b",
+      "bytes": 551,
+      "uncompressedBytes": 1695
+    },
+    {
+      "path": "polities.json.gz",
+      "dimension": "POLITIES",
+      "sha256": "51dd0b60c5db5eff2c0a5c4bacc0f5b5b2b37d77ae9153a394a55a7cb2fbe68f",
+      "bytes": 4154,
+      "uncompressedBytes": 8248
     }
   ]
 }

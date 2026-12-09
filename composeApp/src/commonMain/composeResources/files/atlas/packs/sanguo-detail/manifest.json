@@ -1,0 +1,120 @@
+{
+  "protocolVersion": 1,
+  "id": "sanguo-detail",
+  "version": 2,
+  "versionName": "1.1.0",
+  "title": "三国·史事与人物扩展包",
+  "summary": "涵盖 三国（220..280）扩展事件、人物关系与专题脉络。",
+  "description": "由自动化草稿与确定性门禁构建的「三国」专题内容包（220..280），包含扩展事件、人物关系与专题脉络。",
+  "author": "禹迹社区",
+  "updatedAt": "2026-12-08",
+  "kind": "CONTENT",
+  "scope": {
+    "dynasties": [
+      "sanguo"
+    ],
+    "from": 220,
+    "to": 280,
+    "dimensions": [
+      "EVENTS",
+      "RELATIONS",
+      "RESOURCES",
+      "WORLD_SYNC",
+      "PERSONS",
+      "THEMES",
+      "ARCS",
+      "SOURCES",
+      "CITIES",
+      "POLITIES",
+      "JOURNEYS"
+    ],
+    "optionalDimensions": [
+      "THEMES"
+    ]
+  },
+  "source": "own",
+  "license": "GPL-3.0",
+  "priority": 20,
+  "merge": "OVERLAY",
+  "reviewedBy": "deepseek-v4.1-flash (AI 起草)",
+  "requiresBaseSchema": 5,
+  "files": [
+    {
+      "path": "events.json.gz",
+      "dimension": "EVENTS",
+      "sha256": "18dede17697ff0a4a8a67b1993992494b0bf92364aa4577ccc08360eb600f5cf",
+      "bytes": 41963,
+      "uncompressedBytes": 117118
+    },
+    {
+      "path": "relations.json.gz",
+      "dimension": "RELATIONS",
+      "sha256": "33524244880f15159071639303dec0ff2d9a51ad83892835c561cb99d9ab0976",
+      "bytes": 5233,
+      "uncompressedBytes": 15168
+    },
+    {
+      "path": "resources.json.gz",
+      "dimension": "RESOURCES",
+      "sha256": "dd4b4ef5519dd85b3a2e0a799be3b042a6599ab2d54240cfeb72e6942176cdd4",
+      "bytes": 3744,
+      "uncompressedBytes": 10148
+    },
+    {
+      "path": "world_sync.json.gz",
+      "dimension": "WORLD_SYNC",
+      "sha256": "803a23bab8ad1e4c73c8c6cf5289f6b697c38d09b18bfd0365f9da2bc4549e62",
+      "bytes": 8369,
+      "uncompressedBytes": 21903
+    },
+    {
+      "path": "persons.json.gz",
+      "dimension": "PERSONS",
+      "sha256": "eb269094d7ded607deb4ad9b97e953356e7e8cadbc8fb1fc7408cbcc2043d23a",
+      "bytes": 8663,
+      "uncompressedBytes": 22036
+    },
+    {
+      "path": "themes.json.gz",
+      "dimension": "THEMES",
+      "sha256": "6e339b85d4e3ea0b88b0b81d9a6b51f5c7f89b54c990cde47d9f21b668d40d3e",
+      "bytes": 1025,
+      "uncompressedBytes": 2307
+    },
+    {
+      "path": "arcs.json.gz",
+      "dimension": "ARCS",
+      "sha256": "9c828893fae62bc960d86e420afbbc06d3c86b2ddc6a29ceadce5d028dc4ceae",
+      "bytes": 2179,
+      "uncompressedBytes": 3931
+    },
+    {
+      "path": "sources.json.gz",
+      "dimension": "SOURCES",
+      "sha256": "924cbd99d547471fbc7d409a1d19f713262bc057da1cb77c25c763f24132c863",
+      "bytes": 1486,
+      "uncompressedBytes": 7837
+    },
+    {
+      "path": "cities.json.gz",
+      "dimension": "CITIES",
+      "sha256": "5b496beb8edcae5b50a3f1ab29aab00e1f78dd570815f2aa3633e1f7345550d3",
+      "bytes": 1491,
+      "uncompressedBytes": 2347
+    },
+    {
+      "path": "polities.json.gz",
+      "dimension": "POLITIES",
+      "sha256": "c0e54b365c63d5cf5bb98715b036b87f44f30afb442b977a74ef1013f1054a16",
+      "bytes": 2519,
+      "uncompressedBytes": 4523
+    },
+    {
+      "path": "journeys.json.gz",
+      "dimension": "JOURNEYS",
+      "sha256": "e3399c248c14a3c44f85eb27c7a7dd75c7186326733124f32d0f935c03cca544",
+      "bytes": 7900,
+      "uncompressedBytes": 20401
+    }
+  ]
+}
