@@ -24,13 +24,15 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // Hearth 公开静态 Maven 仓（GitHub Pages，免登录、无 Maven Central 上传额度限制）；
+        // 共享静态 Maven 仓（kexuejin/maven-repo，GitHub Pages 托管，免登录、无 Maven Central 上传额度限制）；
         // 稳定大版本同步至 Maven Central，两处坐标一致。
         maven {
-            name = "HearthGitHubPages"
+            name = "KexuejinMavenRepo"
             url = uri(
-                providers.gradleProperty("yuji.hearthRepoUrl").orNull
-                    ?: "https://kexuejin.github.io/hearth/maven",
+                providers.gradleProperty("yuji.mavenRepoUrl")
+                    .orElse(providers.gradleProperty("yuji.hearthRepoUrl"))
+                    .orNull
+                    ?: "https://kexuejin.github.io/maven-repo",
             )
             content {
                 includeGroup("io.github.kexuejin")
