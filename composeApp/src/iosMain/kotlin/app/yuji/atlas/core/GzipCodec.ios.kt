@@ -22,6 +22,8 @@ import platform.zlib.z_stream
 @OptIn(ExperimentalForeignApi::class)
 actual fun gzipDecompress(bytes: ByteArray, maxOutputSize: Int): ByteArray {
     if (bytes.isEmpty()) return ByteArray(0)
+    // 与 Android 实现保持同一契约：非 gzip 视为已解压，原样返回。
+    if (!looksGzipped(bytes)) return bytes
     return memScoped {
         val stream = alloc<z_stream>()
         val initRes = inflateInit2_(stream.ptr, 16 + MAX_WBITS, ZLIB_VERSION, sizeOf<z_stream>().toInt())

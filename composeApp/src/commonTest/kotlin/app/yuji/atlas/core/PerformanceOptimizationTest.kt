@@ -35,6 +35,18 @@ class PerformanceOptimizationTest {
         }
     }
 
+    /**
+     * Android assets 里的 composeResources 是「去掉 .gz 后缀 + 读取时透明解压」的：
+     * 按去后缀路径读到的是明文 JSON，gzipDecompress 必须原样放行而不是抛异常。
+     */
+    @Test
+    fun gzipDecompressPassesThroughAlreadyDecompressedBytes() {
+        val plain = """{"schemaVersion":2}""".encodeToByteArray()
+        assertFalse(looksGzipped(plain))
+        assertEquals(plain.decodeToString(), gzipDecompress(plain).decodeToString())
+        assertTrue(looksGzipped(KFlate.compress(plain, Gzip())))
+    }
+
     @Test
     fun flatRingsAndCachedSignatureMatchLegacyDecoder() {
         val raw = """[[[108.94,34.26],[112.45,34.62],[113.65,34.76],[108.94,34.26]]]"""

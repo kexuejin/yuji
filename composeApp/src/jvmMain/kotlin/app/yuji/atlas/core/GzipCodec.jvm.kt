@@ -6,6 +6,8 @@ import java.util.zip.GZIPInputStream
 
 actual fun gzipDecompress(bytes: ByteArray, maxOutputSize: Int): ByteArray {
     if (bytes.isEmpty()) return ByteArray(0)
+    // 与 Android 实现保持同一契约：非 gzip 视为已解压，原样返回。
+    if (!looksGzipped(bytes)) return bytes
     val initialCapacity = (bytes.size * 4).coerceIn(4096, maxOutputSize.coerceAtLeast(4096))
     val out = ByteArrayOutputStream(initialCapacity)
     val buf = ByteArray(16 * 1024)

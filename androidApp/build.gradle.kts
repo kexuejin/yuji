@@ -71,7 +71,9 @@ android {
     }
     packaging {
         resources {
-            excludes += "composeResources/**/files/atlas/atlas.json.gz"
+            // 数据只留一份：compose 插件已把 composeResources 拷进 assets/（AGP 会把 .gz 资源
+            // 改名并读取时透明解压），APK 根目录那份 java-res 副本是同一批文件的重复（约 51MB），排掉。
+            excludes += "composeResources/**"
             // 音频不进安装包：曲目首次点播时按需下载（AudioStore + GuqinTrack.ogg），
             // bundle 里若残留 audio/（fetch-atlas 全量拷贝会带进来）也不许进 APK。
             excludes += "**/files/atlas/audio/**"
