@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.core.ai.FollowUpIntent
 import app.yuji.atlas.core.ai.GuideContext
-import app.yuji.atlas.data.NarrativeIndex
 import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.model.*
 import app.yuji.atlas.ui.AppState
@@ -72,19 +71,25 @@ fun RiseFallArcCard(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "${state.dataText(s.titleZh, s.titleEn.ifBlank { null })}（${state.spanLine(s.fromYear, s.toYear)}）",
+                                "${state.arcTitle(s)}（${state.spanLine(s.fromYear, s.toYear)}）",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                            // 模板串「核心政策：X」无法整句查词表，所以前缀与内容分开本地化。
+                            val policy = state.arcPolicy(s)
                             val body = listOfNotNull(
-                                s.policyZh.takeIf { it.isNotBlank() }?.let { state.text("核心政策：$it") },
-                                s.causeZh.takeIf { it.isNotBlank() }?.let { state.text(it) },
+                                policy.takeIf { it.isNotBlank() }
+                                    ?.let { state.text("核心政策：") + it },
+                                state.arcCause(s).takeIf { it.isNotBlank() },
                             ).joinToString(" ")
                             if (body.isNotBlank()) {
-                                Text(
-                                    body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                AnnotatedNarrativeText(
+                                    state = state,
+                                    text = body,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    dynastyKey = state.repo.dynastyKeyForYear(s.fromYear).ifBlank { null },
                                 )
                             }
                         }
@@ -193,7 +198,7 @@ fun WorldSyncCapsule(
     year: Int,
     modifier: Modifier = Modifier,
 ) {
-    val events = remember(year) { NarrativeIndex.worldSyncForYear(year, maxCount = 2) }
+    val events = remember(year, state.packRevision) { state.repo.narrative.worldSyncForYear(year, maxCount = 2) }
     val primary = events.firstOrNull()
 
     Surface(

@@ -36,8 +36,8 @@ sealed interface InstallResult {
 
 /**
  * 扩展包在线拉取与安装器：
- * 1. 拉取目录或 `manifest.json`（可选校验 `manifestSha256`）；
- * 2. 以严格契约（`ignoreUnknownKeys = false`）解析并执行 [PackResolver.validate]；
+ * 1. 拉取目录或 `manifest.json`（强校验体积上限与可选 `manifestSha256`）；
+ * 2. 以向前兼容模式（`ignoreUnknownKeys = true`）解析并执行 [PackResolver.decodeAndValidate]；
  * 3. 逐个下载 `manifest.files`，强校验字节数与 [Sha256] 摘要；
  * 4. 全部校验通过后交由 [PackStorage.installAtomic] 原子落盘，任何校验失败绝不写坏既有包。
  */
@@ -100,46 +100,70 @@ class PackInstaller(
         }
     }
 
-    suspend fun install(
-        entry: RemotePackEntry,
-        baseSchema: Int = PackSchema.BASE_VERSION,
-        onProgress: (String) -> Unit = {},
+    private sealed interface ManifestFetchResult {
+        data class Valid(val manifest: PackManifest, val bytes: ByteArray) : ManifestFetchResult
+        data class Invalid(val reason: String) : ManifestFetchResult
+    }
+
+    /**
+     * 统一下载并校验清单：HTTPS/回环限制 → 体积上限 → `manifestSha256` 强校验 → 契约解码 → id 对齐。
+     * 所有安装入口共享此单点校验，避免先信未验签清单装依赖或重复拉取 manifest 带来的 TOCTOU。
+     */
+    private suspend fun fetchAndValidateManifest(
+        manifestUrl: String,
+        expectedId: String?,
+        expectedSha256: String?,
+        baseSchema: Int,
+        progressText: String,
+        onProgress: (String) -> Unit,
+    ): ManifestFetchResult {
+        onProgress(progressText)
+        val manifestResp = try {
+            http.getBytes(manifestUrl, timeoutMs = 20_000L)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            return ManifestFetchResult.Invalid(t.message ?: "清单下载异常")
+        }
+        if (!manifestResp.isOk) {
+            return ManifestFetchResult.Invalid(manifestResp.error ?: "清单下载失败（HTTP ${manifestResp.statusCode}）")
+        }
+        val manifestBytes = manifestResp.bytes
+        if (manifestBytes.size.toLong() > MAX_MANIFEST_BYTES) {
+            return ManifestFetchResult.Invalid("清单体积超出上限（最大 $MAX_MANIFEST_BYTES 字节）")
+        }
+        val expectedHash = expectedSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (expectedHash != null) {
+            val actualHash = Sha256.hex(manifestBytes)
+            if (actualHash != expectedHash) {
+                return ManifestFetchResult.Invalid("清单 SHA-256 校验失败（期望 $expectedHash，实际 $actualHash）")
+            }
+        }
+        val (manifest, decodeErrors) = PackResolver.decodeAndValidate(
+            manifestBytes.decodeToString(),
+            manifestJson,
+            baseSchema,
+        )
+        if (manifest == null) {
+            return ManifestFetchResult.Invalid(decodeErrors.joinToString("；").ifBlank { "清单校验失败" })
+        }
+        if (expectedId != null && manifest.id != expectedId) {
+            return ManifestFetchResult.Invalid("清单 id=${manifest.id} 与目录 id=$expectedId 不一致")
+        }
+        if (decodeErrors.isNotEmpty()) {
+            return ManifestFetchResult.Invalid(decodeErrors.joinToString("；"))
+        }
+        return ManifestFetchResult.Valid(manifest, manifestBytes)
+    }
+
+    /** 基于已验签的清单下载包内全部文件、校验大小与 SHA-256 并原子落盘。 */
+    private suspend fun installValidated(
+        baseUrl: String,
+        manifest: PackManifest,
+        manifestBytes: ByteArray,
+        onProgress: (String) -> Unit,
     ): InstallResult {
         try {
-            if (!isAllowedUrl(entry.manifestUrl) || !isAllowedUrl(entry.baseUrl)) {
-                return InstallResult.Failed("仅允许从 HTTPS 或本地回环地址下载扩展包")
-            }
-            onProgress("正在获取清单 ${entry.id}…")
-            val manifestResp = http.getBytes(entry.manifestUrl, timeoutMs = 20_000L)
-            if (!manifestResp.isOk) {
-                return InstallResult.Failed(manifestResp.error ?: "清单下载失败（HTTP ${manifestResp.statusCode}）")
-            }
-            val manifestBytes = manifestResp.bytes
-            if (manifestBytes.size.toLong() > MAX_MANIFEST_BYTES) {
-                return InstallResult.Failed("清单体积超出上限（最大 $MAX_MANIFEST_BYTES 字节）")
-            }
-            val expectedManifestHash = entry.manifestSha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-            if (expectedManifestHash != null) {
-                val actualHash = Sha256.hex(manifestBytes)
-                if (actualHash != expectedManifestHash) {
-                    return InstallResult.Failed("清单 SHA-256 校验失败（期望 $expectedManifestHash，实际 $actualHash）")
-                }
-            }
-
-            val (manifest, decodeErrors) = PackResolver.decodeAndValidate(
-                manifestBytes.decodeToString(),
-                manifestJson,
-                baseSchema,
-            )
-            if (manifest == null) {
-                return InstallResult.Failed(decodeErrors.joinToString("；"))
-            }
-            if (manifest.id != entry.id) {
-                return InstallResult.Failed("清单 id=${manifest.id} 与目录 id=${entry.id} 不一致")
-            }
-            if (decodeErrors.isNotEmpty()) {
-                return InstallResult.Failed(decodeErrors.joinToString("；"))
-            }
             var declaredTotalBytes = 0L
             for (file in manifest.files) {
                 if (file.bytes < 0L || file.bytes > MAX_FILE_BYTES) {
@@ -151,7 +175,7 @@ class PackInstaller(
                 }
             }
 
-            val base = entry.baseUrl.trimEnd('/')
+            val base = baseUrl.trimEnd('/')
             val downloaded = linkedMapOf<String, ByteArray>()
             val total = manifest.files.size
             manifest.files.forEachIndexed { idx, file ->
@@ -191,6 +215,165 @@ class PackInstaller(
             throw ce
         } catch (t: Throwable) {
             return InstallResult.Failed(t.message ?: "安装异常")
+        }
+    }
+
+    suspend fun install(
+        entry: RemotePackEntry,
+        baseSchema: Int = PackSchema.BASE_VERSION,
+        onProgress: (String) -> Unit = {},
+    ): InstallResult {
+        if (!isAllowedUrl(entry.manifestUrl) || !isAllowedUrl(entry.baseUrl)) {
+            return InstallResult.Failed("仅允许从 HTTPS 或本地回环地址下载扩展包")
+        }
+        val fetched = fetchAndValidateManifest(
+            manifestUrl = entry.manifestUrl,
+            expectedId = entry.id,
+            expectedSha256 = entry.manifestSha256,
+            baseSchema = baseSchema,
+            progressText = "正在获取清单 ${entry.id}…",
+            onProgress = onProgress,
+        )
+        return when (fetched) {
+            is ManifestFetchResult.Invalid -> InstallResult.Failed(fetched.reason)
+            is ManifestFetchResult.Valid -> installValidated(entry.baseUrl, fetched.manifest, fetched.bytes, onProgress)
+        }
+    }
+
+    /**
+     * 带依赖联动的在线安装：先完成目标包清单的体积/SHA-256/契约校验，再检查 `dependencies`，
+     * 若本地缺失则从 `catalog` 自动先装前置依赖（带环路防护），最后直接基于已验签清单落盘。
+     */
+    suspend fun installWithDependencies(
+        entry: RemotePackEntry,
+        installedPacks: List<PackManifest>,
+        catalog: List<RemotePackEntry>,
+        baseSchema: Int = PackSchema.BASE_VERSION,
+        onProgress: (String) -> Unit = {},
+        visiting: Set<String> = emptySet(),
+    ): InstallResult {
+        if (entry.id in visiting) {
+            return InstallResult.Failed("检测到扩展包循环依赖：${entry.id}")
+        }
+        if (!isAllowedUrl(entry.manifestUrl) || !isAllowedUrl(entry.baseUrl)) {
+            return InstallResult.Failed("仅允许从 HTTPS 或本地回环地址下载扩展包")
+        }
+        val fetched = fetchAndValidateManifest(
+            manifestUrl = entry.manifestUrl,
+            expectedId = entry.id,
+            expectedSha256 = entry.manifestSha256,
+            baseSchema = baseSchema,
+            progressText = "正在检查 ${entry.id} 清单与依赖关系…",
+            onProgress = onProgress,
+        )
+        val (manifest, manifestBytes) = when (fetched) {
+            is ManifestFetchResult.Invalid -> return InstallResult.Failed(fetched.reason)
+            is ManifestFetchResult.Valid -> fetched.manifest to fetched.bytes
+        }
+
+        val currentInstalled = installedPacks.associateBy { it.id }.toMutableMap()
+        val nextVisiting = visiting + entry.id
+        for (dep in manifest.dependencies) {
+            val existing = currentInstalled[dep.id]
+            if (existing != null && existing.version >= dep.minVersion) continue
+            val remoteDep = catalog.firstOrNull { it.id == dep.id && it.version >= dep.minVersion }
+                ?: return InstallResult.Failed("缺少前置依赖包 ${dep.id}（要求 version ≥ ${dep.minVersion}），且在线目录未提供")
+            onProgress("正在先安装前置依赖 ${dep.id}…")
+            when (
+                val depRes = installWithDependencies(
+                    entry = remoteDep,
+                    installedPacks = currentInstalled.values.toList(),
+                    catalog = catalog,
+                    baseSchema = baseSchema,
+                    onProgress = onProgress,
+                    visiting = nextVisiting,
+                )
+            ) {
+                is InstallResult.Installed -> currentInstalled[depRes.manifest.id] = depRes.manifest
+                is InstallResult.Failed -> return InstallResult.Failed("前置依赖 ${dep.id} 安装失败：${depRes.reason}")
+            }
+        }
+        return installValidated(entry.baseUrl, manifest, manifestBytes, onProgress)
+    }
+
+    /**
+     * 离线导入扩展包（复用同一套清单校验、SHA-256 校验与原子落盘管道）。
+     */
+    fun importLocalPack(
+        manifestBytes: ByteArray,
+        files: Map<String, ByteArray>,
+        baseSchema: Int = PackSchema.BASE_VERSION,
+    ): InstallResult {
+        if (manifestBytes.size.toLong() > MAX_MANIFEST_BYTES) {
+            return InstallResult.Failed("清单体积超出上限（最大 $MAX_MANIFEST_BYTES 字节）")
+        }
+        val (manifest, decodeErrors) = PackResolver.decodeAndValidate(
+            manifestBytes.decodeToString(),
+            manifestJson,
+            baseSchema,
+        )
+        if (manifest == null || decodeErrors.isNotEmpty()) {
+            return InstallResult.Failed(decodeErrors.joinToString("；").ifBlank { "清单校验失败" })
+        }
+        var totalBytes = 0L
+        val verified = linkedMapOf<String, ByteArray>()
+        for (file in manifest.files) {
+            PackStorageSupport.validateRelativePath(file.path)?.let {
+                return InstallResult.Failed(it)
+            }
+            if (verified.containsKey(file.path)) {
+                return InstallResult.Failed("清单重复声明文件：${file.path}")
+            }
+            val payload = files[file.path]
+                ?: return InstallResult.Failed("缺少包内文件：${file.path}")
+            if (payload.size.toLong() != file.bytes) {
+                return InstallResult.Failed("${file.path} 大小不匹配（期望 ${file.bytes} 字节，实际 ${payload.size} 字节）")
+            }
+            totalBytes += payload.size.toLong()
+            if (payload.size.toLong() > MAX_FILE_BYTES || totalBytes > MAX_PACK_BYTES) {
+                return InstallResult.Failed("扩展包体积超出上限")
+            }
+            val actualSha = Sha256.hex(payload)
+            if (actualSha != file.sha256.trim().lowercase()) {
+                return InstallResult.Failed("${file.path} SHA-256 校验失败")
+            }
+            verified[file.path] = payload
+        }
+        return storage.installAtomic(manifest.id, manifestBytes, verified).fold(
+            onSuccess = { InstallResult.Installed(manifest) },
+            onFailure = { InstallResult.Failed(it.message ?: "原子写入失败") },
+        )
+    }
+
+    /**
+     * 通过单个 `manifest.json` 直链安装扩展包：自动以清单所在目录作为 `baseUrl`，
+     * 走与目录安装完全一致的 HTTPS 校验、契约校验、SHA-256 校验与原子落盘管线。
+     */
+    suspend fun installFromManifestUrl(
+        manifestUrl: String,
+        baseSchema: Int = PackSchema.BASE_VERSION,
+        onProgress: (String) -> Unit = {},
+    ): InstallResult {
+        val cleaned = manifestUrl.trim()
+        if (cleaned.isEmpty()) return InstallResult.Failed("清单直链不能为空")
+        if (!isAllowedUrl(cleaned)) {
+            return InstallResult.Failed("仅允许从 HTTPS 或本地回环地址下载扩展包")
+        }
+        val baseUrl = cleaned.substringBeforeLast('/', missingDelimiterValue = "")
+        if (baseUrl.isEmpty() || !isAllowedUrl(baseUrl)) {
+            return InstallResult.Failed("无法从清单直链推导包目录地址")
+        }
+        val fetched = fetchAndValidateManifest(
+            manifestUrl = cleaned,
+            expectedId = null,
+            expectedSha256 = null,
+            baseSchema = baseSchema,
+            progressText = "正在获取单包清单…",
+            onProgress = onProgress,
+        )
+        return when (fetched) {
+            is ManifestFetchResult.Invalid -> InstallResult.Failed(fetched.reason)
+            is ManifestFetchResult.Valid -> installValidated(baseUrl, fetched.manifest, fetched.bytes, onProgress)
         }
     }
 }

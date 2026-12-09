@@ -80,7 +80,10 @@ internal class IosPackStorage(private val rootPath: String?) : PackStorage {
             if (fm.fileExistsAtPath(stagingDir)) {
                 fm.removeItemAtPath(stagingDir, error = null)
             }
-            if (backedUp && fm.fileExistsAtPath(backupDir) && !fm.fileExistsAtPath(targetDir)) {
+            if (backedUp && fm.fileExistsAtPath(backupDir)) {
+                if (fm.fileExistsAtPath(targetDir)) {
+                    fm.removeItemAtPath(targetDir, error = null)
+                }
                 fm.moveItemAtPath(backupDir, toPath = targetDir, error = null)
             }
             throw t

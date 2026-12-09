@@ -16,9 +16,11 @@ import app.yuji.atlas.generated.resources.Res
  */
 object AudioStore {
     /** 测试注入的根目录；为空时用平台数据目录。 */
+    @kotlin.concurrent.Volatile
     var rootOverride: String? = null
 
     /** 测试注入的内置读取器；为空时读 composeResources 的 [AUDIO_ASSET_DIR]。 */
+    @kotlin.concurrent.Volatile
     var bundledReader: (suspend (String) -> ByteArray)? = null
 
     fun fileName(mp3: String): String =

@@ -314,8 +314,8 @@ fun QuizScreen(state: AppState) {
                         ) {
                             Text(state.text("距目标 ${it.distanceKm.toInt()} km · 得 ${it.points} 分"),
                                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                            if (answeredReveal != null) {
-                                Text(answeredReveal!!, style = MaterialTheme.typography.bodyMedium,
+                            answeredReveal?.let { revealText ->
+                                Text(revealText, style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface)
                             }
                             val target = answeredTarget

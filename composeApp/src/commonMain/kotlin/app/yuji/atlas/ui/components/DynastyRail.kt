@@ -54,9 +54,10 @@ fun DynastyRail(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ChronicleData.dynasties.forEachIndexed { index, dynasty ->
                 val selected = dynasty.name == currentName
-                val inWindow = dynasty.year in viewRange ||
-                    (dynasty.year + dynasty.years) in viewRange ||
-                    (dynasty.year < viewRange.first && dynasty.year + dynasty.years > viewRange.last)
+                val realEnd = ChronicleData.endOf(index, yearRange)
+                val inWindow = dynasty.fromYear in viewRange ||
+                    realEnd in viewRange ||
+                    (dynasty.fromYear < viewRange.first && realEnd > viewRange.last)
                 // 放得下整名就写整名：横带的意义正是把这几个两字、三字的朝名写全
                 val shown = translate(dynasty.name)
                 val fits = measurer.measure(shown, style).size.width <= availablePx

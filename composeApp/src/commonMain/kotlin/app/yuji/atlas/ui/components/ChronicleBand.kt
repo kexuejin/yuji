@@ -174,8 +174,10 @@ fun ChronicleBand(
         var yb = 0f
         for (d in dynasties) {
             val segH = (d.years / totalYears) * h
-            val winStart = ChronicleBandMath.yOf(d.year, yearRange, h)
-            val winEnd = ChronicleBandMath.yOf(d.year + d.years, yearRange, h)
+            val winStart = ChronicleBandMath.yOf(d.fromYear, yearRange, h)
+            val winEnd = ChronicleBandMath.yOf(
+                ChronicleData.endOf(ChronicleData.dynasties.indexOf(d), yearRange), yearRange, h,
+            )
             val inWindow = winEnd > view.first && winStart < view.last
             val selected = d.name == current.name
             val selAlpha = if (selected) pulseAnim.value else 1f

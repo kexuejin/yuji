@@ -38,6 +38,15 @@ import app.yuji.atlas.ui.components.JacketTabHeader
  */
 @Composable
 fun SettingsScreen(state: AppState) {
+    if (state.packManagerOpen) {
+        PackManagerScreen(
+            state = state,
+            onBack = { state.closePackManager() },
+            autoCheckUpdates = state.packManagerAutoCheck,
+        )
+        return
+    }
+
     val b = state.repo.bundleForMeta()
     val uriHandler = LocalUriHandler.current
     var linkInput by remember { mutableStateOf("") }
@@ -52,190 +61,61 @@ fun SettingsScreen(state: AppState) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // M2b + M8（WP-25）：扩展包管理界面（列表/来源与许可/单包启停开关/在线校验与原子更新/被拒原因）。
+            // 扩展包摘要卡：把 18 个扩展包收敛到独立管理页，解放「典藏」页首屏滚动高度。
             PaperCard(Modifier.fillMaxWidth()) {
-                val packScope = rememberCoroutineScope()
-                var scanning by remember { mutableStateOf(false) }
-                var catalogUrlDraft by remember(state.packCatalogUrl) { mutableStateOf(state.packCatalogUrl) }
+                val packs = state.packs
+                val allPacks = packs?.packs.orEmpty()
+                val enabledCount = allPacks.count {
+                    it.id !in state.disabledPackIds && it.id !in state.packDependencyWarnings
+                }
+                val geoCount = allPacks.count {
+                    it.kind == app.yuji.atlas.core.pack.PackKind.GEOMETRY && it.id !in state.disabledPackIds
+                }
+                val totalEntries = state.packStats.values.sumOf { it.totalEntries }
+                val totalBytes = allPacks.sumOf { p -> p.files.sumOf { it.bytes } }
+                val warningCount = state.packConflicts.size +
+                    state.packDependencyWarnings.size +
+                    (packs?.rejected?.size ?: 0)
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val packs = state.packs
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        JacketSectionTitle(state.text("扩展包管理"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
-                        TextButton(
-                            enabled = !scanning && !state.packOpBusy,
-                            onClick = {
-                                scanning = true
-                                packScope.launch {
-                                    try { state.loadPacks() } finally { scanning = false }
-                                }
-                            },
-                        ) { Text(state.text(if (scanning) "扫描中…" else "重新扫描"), style = MaterialTheme.typography.labelMedium) }
-                    }
+                    JacketSectionTitle(state.text("扩展包管理"), state.text("数据 · 可选"), horizontalPadding = 8.dp)
                     Text(
                         when {
                             packs == null -> state.text("正在读取扩展包…")
-                            packs.packs.isEmpty() && packs.rejected.isEmpty() ->
-                                state.text("当前仅运行内置基础包 + v0.3 离线立体种子。将扩展包放入外部数据目录后点击「重新扫描」即可管理。")
-                            else -> state.text("已发现 ${packs.packs.size} 个扩展包（停用 ${state.disabledPackIds.size} 个）；被拒 ${packs.rejected.size} 个。")
+                            allPacks.isEmpty() && packs.rejected.isEmpty() ->
+                                state.text("当前仅运行内置基础包 + 离线种子。进入管理页可扫描本地包或在线获取更新。")
+                            else -> buildString {
+                                append("${state.text("已启用")} $enabledCount/${allPacks.size}")
+                                if (totalEntries > 0) append(" · $totalEntries ${state.text("条扩展数据")}")
+                                if (geoCount > 0) append(" · ${state.text("政区几何")} $geoCount")
+                                if (totalBytes > 0L) append(" · ${formatPackBytes(totalBytes)}")
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
-                    packs?.packs?.forEach { pack ->
-                        val enabled = pack.id !in state.disabledPackIds
-                        val isExternal = pack.id in packs.installedIds
-                        val originLabel = state.text(if (isExternal) "外部更新" else "内置")
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                val displayVer = pack.versionName.ifBlank { "v${pack.version}" }
-                                Text(
-                                    "${pack.title.ifBlank { pack.id }} $displayVer · ${pack.kind} · $originLabel",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                val blurb = pack.description.ifBlank { pack.summary }
-                                if (blurb.isNotBlank()) {
-                                    Text(
-                                        blurb,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                val metaParts = buildList {
-                                    if (pack.author.isNotBlank()) add(pack.author)
-                                    if (pack.updatedAt.isNotBlank()) add(pack.updatedAt)
-                                    add("许可 ${pack.license}")
-                                    add("优先级 ${pack.priority}")
-                                    add("${pack.merge}")
-                                }
-                                Text(
-                                    metaParts.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (isExternal) {
-                                TextButton(
-                                    enabled = !state.packOpBusy,
-                                    onClick = { packScope.launch { state.uninstallExternalPack(pack.id) } },
-                                ) { Text(state.text("卸载"), style = MaterialTheme.typography.labelSmall) }
-                            }
-                            val statusDesc = state.text(if (enabled) "已启用" else "已停用")
-                            Switch(
-                                checked = enabled,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "${pack.id} $statusDesc"
-                                },
-                                onCheckedChange = { next ->
-                                    state.togglePackEnabled(pack.id, next)
-                                    packScope.launch { state.loadPacks() }
-                                },
-                            )
-                        }
-                    }
-                    packs?.rejected?.forEach { rejected ->
+                    if (warningCount > 0) {
                         Text(
-                            "✕ ${rejected.path}：${rejected.reasons.joinToString("；")}",
+                            "⚠ ${state.text("有")} $warningCount ${state.text("条冲突、依赖暂停或被拒提醒，点管理查看")}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    Text(
-                        state.text("在线包源（SHA-256 校验后原子更新）"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    JacketField(
-                        value = catalogUrlDraft,
-                        onValueChange = { catalogUrlDraft = it },
-                        placeholder = app.yuji.atlas.core.pack.PackInstaller.DEFAULT_CATALOG_URL,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
-                            enabled = !state.packOpBusy,
-                            onClick = { packScope.launch { state.checkPackUpdates(catalogUrlDraft) } },
-                        ) { Text(state.text(if (state.packOpBusy) "校验中…" else "检查更新")) }
-                        TextButton(
-                            enabled = !state.packOpBusy,
-                            onClick = {
-                                val def = app.yuji.atlas.core.pack.PackInstaller.DEFAULT_CATALOG_URL
-                                catalogUrlDraft = def
-                                state.updatePackCatalogUrl(def)
-                            },
-                        ) { Text(state.text("恢复默认")) }
-                    }
-                    state.packOpMessage?.let { msg ->
-                        Text(
-                            msg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
-                    }
-                    state.remoteCatalog.forEach { remote ->
-                        val local = packs?.packs?.firstOrNull { it.id == remote.id }
-                        val actionLabel = when {
-                            local == null -> state.text("安装")
-                            remote.version > local.version -> state.text("更新")
-                            else -> state.text("已最新")
-                        }
-                        val canInstall = local == null || remote.version > local.version
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                val remoteVer = remote.versionName.ifBlank { "v${remote.version}" }
-                                val headerParts = buildList {
-                                    add("${remote.title.ifBlank { remote.id }} $remoteVer")
-                                    if (remote.author.isNotBlank()) add(remote.author)
-                                    if (remote.updatedAt.isNotBlank()) add(remote.updatedAt)
-                                    add("${remote.kind}")
-                                }
-                                Text(
-                                    headerParts.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                val remoteBlurb = remote.description.ifBlank { remote.summary }
-                                Text(
-                                    remoteBlurb.ifBlank { "${remote.id} · ${remote.license}" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            TextButton(
-                                enabled = canInstall && !state.packOpBusy,
-                                onClick = { packScope.launch { state.installRemotePack(remote) } },
-                            ) { Text(actionLabel, style = MaterialTheme.typography.labelMedium) }
-                        }
+                        FilledTonalButton(
+                            onClick = { state.openPackManager(autoCheckUpdates = false) },
+                        ) { Text(state.text("管理扩展包")) }
+                        OutlinedButton(
+                            onClick = { state.openPackManager(autoCheckUpdates = true) },
+                        ) { Text(state.text("检查更新")) }
                     }
                 }
             }
@@ -291,7 +171,7 @@ fun SettingsScreen(state: AppState) {
                         )
                     }
                     Text(
-                        state.text("当前密钥：$maskedKey · 支持 OpenAI 兼容接口（豆包/DeepSeek/通义/Ollama）"),
+                        state.text("当前密钥：$maskedKey · 支持 OpenAI 兼容接口（OpenCode Go/DeepSeek/豆包/通义/Ollama）"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -427,9 +307,9 @@ fun SettingsScreen(state: AppState) {
                             }) { Text(state.text("删除配置")) }
                         }
                     }
-                    if (statusText != null) {
+                    statusText?.let { msg ->
                         Text(
-                            statusText!!,
+                            msg,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (statusError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.padding(horizontal = 8.dp),
@@ -506,9 +386,9 @@ fun SettingsScreen(state: AppState) {
                                 linkError = "链接格式无法识别，请检查 year 与 place 是否一一对应"
                             }
                         }) { Text(state.text("跳转")) }
-                        if (linkError != null) {
+                        linkError?.let { err ->
                             Text(
-                                state.text(linkError!!),
+                                state.text(err),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),

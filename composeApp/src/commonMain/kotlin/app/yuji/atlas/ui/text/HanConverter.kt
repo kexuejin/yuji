@@ -2,6 +2,7 @@ package app.yuji.atlas.ui.text
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
 
 /**
  * 简 → 繁转换，整份表从上游 `zh_hant.js` 搬来（见 tools/build-data/build_hant_table.py）。
@@ -25,14 +26,18 @@ object HanConverter {
         val chars: Chars = Chars(),
     )
 
+    private data class CompiledTable(
+        val byFirst: Map<Char, List<Pair<String, String>>>,
+        val chars: Map<Char, Char>,
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
 
-    private var byFirst: Map<Char, List<Pair<String, String>>> = emptyMap()
-    private var chars: Map<Char, Char> = emptyMap()
+    @Volatile
+    private var compiled: CompiledTable? = null
 
     /** 表是否装载成功。没装载时 [toHant] 原样返回，界面退化成简体，不会崩。 */
-    var loaded: Boolean = false
-        private set
+    val loaded: Boolean get() = compiled != null
 
     fun load(raw: String): Boolean {
         if (raw.isBlank()) return false
@@ -40,23 +45,23 @@ object HanConverter {
         val grouped = LinkedHashMap<Char, MutableList<Pair<String, String>>>()
         table.phrases.entries.sortedWith(compareByDescending<Map.Entry<String, String>> { it.key.length }.thenBy { it.key })
             .forEach { (s, t) -> grouped.getOrPut(s.first()) { mutableListOf() }.add(s to t) }
-        byFirst = grouped
-        chars = buildMap {
+        val charMap = buildMap {
             table.chars.s.forEachIndexed { i, c ->
                 val t = table.chars.t.getOrNull(i) ?: return@forEachIndexed
                 if (c != t) put(c, t)
             }
         }
-        loaded = true
+        compiled = CompiledTable(grouped, charMap)
         return true
     }
 
     fun toHant(input: String): String {
-        if (!loaded || input.isEmpty()) return input
+        val snap = compiled
+        if (snap == null || input.isEmpty()) return input
         val out = StringBuilder(input.length + 8)
         var i = 0
         while (i < input.length) {
-            val candidates = byFirst[input[i]]
+            val candidates = snap.byFirst[input[i]]
             var hit = false
             if (candidates != null) {
                 for ((s, t) in candidates) {
@@ -69,7 +74,7 @@ object HanConverter {
                 }
             }
             if (!hit) {
-                out.append(chars[input[i]] ?: input[i])
+                out.append(snap.chars[input[i]] ?: input[i])
                 i++
             }
         }
@@ -78,8 +83,6 @@ object HanConverter {
 
     /** 测试用：清空装载状态。 */
     internal fun resetForTest() {
-        byFirst = emptyMap()
-        chars = emptyMap()
-        loaded = false
+        compiled = null
     }
 }

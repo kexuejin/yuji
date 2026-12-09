@@ -466,7 +466,7 @@ fun MapScrubber(
                             onClick = {
                                 showDynastyDialog = false
                                 val slot = slots[idx]
-                                state.zoomToWindow(slot, d.year.coerceIn(slot))
+                                state.zoomToWindow(slot, d.fromYear.coerceIn(slot))
                             },
                             shape = RoundedCornerShape(10.dp),
                             color = if (isCurrent) secondaryContainer else MaterialTheme.colorScheme.background.copy(alpha = 0.6f),

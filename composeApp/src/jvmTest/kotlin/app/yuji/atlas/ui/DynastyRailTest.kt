@@ -67,7 +67,7 @@ class DynastyRailTest {
         openDynastyPicker()
         onNode(hasText("秦  ", substring = true)).performScrollTo().performClick()
         waitForIdle()
-        assertEquals(-225..-111, state.timelineRange, "点秦应把视窗设成秦那一段")
+        assertEquals(-221..-203, state.timelineRange, "点秦应把视窗设成秦那一段")
         assertNotEquals(state.repo.yearRange(), state.timelineRange)
     }
 
@@ -78,8 +78,8 @@ class DynastyRailTest {
         openDynastyPicker()
         onNode(hasText("五代  ", substring = true)).performScrollTo().performClick()
         waitForIdle()
-        assertEquals(955..975, state.timelineRange)
-        onNodeWithText("20年").performClick()
+        assertEquals(907..959, state.timelineRange)
+        onNodeWithText("52年").performClick()
         waitForIdle()
         assertEquals(state.repo.yearRange(), state.timelineRange, "点视窗跨度胶囊应退回全域")
     }

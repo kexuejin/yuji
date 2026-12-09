@@ -15,8 +15,8 @@ class EventStoryRealDataTest {
     private fun repo(): AtlasRepository {
         val candidates = listOf(
             File("src/commonMain/composeResources/files/atlas/lore.json.gz"),
+            File("composeApp/src/commonMain/composeResources/files/atlas/lore.json.gz"),
             File("../composeApp/src/commonMain/composeResources/files/atlas/lore.json.gz"),
-            File("/Volumes/Kapp/source/jiangshan-mobile/composeApp/src/commonMain/composeResources/files/atlas/lore.json.gz"),
         )
         val f = candidates.firstOrNull { it.isFile } ?: error("找不到 lore.json.gz：${candidates.map { it.path }}")
         val out = ByteArrayOutputStream()

@@ -44,7 +44,7 @@ class PackProtocolV1Test {
         )
         val decision = PackResolver.select(listOf(high, low), "tang", 750, Dimension.RELATIONS)
         assertTrue(decision is PackResolver.Decision.Apply)
-        assertEquals(listOf("wikidata-rel", "tang-shi"), (decision as PackResolver.Decision.Apply).winners.map { it.id })
+        assertEquals(listOf("wikidata-rel", "tang-shi"), decision.winners.map { it.id })
     }
 
     @Test

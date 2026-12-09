@@ -1,8 +1,13 @@
 package app.yuji.atlas.core
 
+import kotlinx.cinterop.BooleanVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.dataWithContentsOfFile
@@ -31,14 +36,17 @@ actual class DirectoryAssetSource actual constructor(
         return out
     }
 
-    override suspend fun list(prefix: String): List<String> {
-        val enumerator = NSFileManager.defaultManager.enumeratorAtPath(root) ?: return emptyList()
+    override suspend fun list(prefix: String): List<String> = memScoped {
+        val fm = NSFileManager.defaultManager
+        val enumerator = fm.enumeratorAtPath(root) ?: return emptyList()
         val out = mutableListOf<String>()
+        val isDir = alloc<BooleanVar>()
         while (true) {
             val rel = enumerator.nextObject() as? String ?: break
             if (!rel.startsWith(prefix)) continue
-            if (NSData.dataWithContentsOfFile("$root/$rel") != null) out += rel
+            val exists = fm.fileExistsAtPath("$root/$rel", isDirectory = isDir.ptr)
+            if (exists && !isDir.value) out += rel
         }
-        return out.sorted()
+        out.sorted()
     }
 }

@@ -21,33 +21,35 @@ object Strings {
     /** 覆盖率到这个比例才在设置页露出 English。 */
     const val READY_AT = 0.90f
 
+    private data class Snapshot(val coverage: Float, val en: Map<String, String>)
+
     private val json = Json { ignoreUnknownKeys = true }
 
-    private var en: Map<String, String> = emptyMap()
+    @kotlin.concurrent.Volatile
+    private var state: Snapshot = Snapshot(0f, emptyMap())
 
     /** 已翻译条数 / 界面唯一文案总数，由 `tools/build-data/build_english_strings.py` 写进文件。 */
-    var coverage: Float = 0f
-        private set
+    val coverage: Float get() = state.coverage
 
     /** 设置页据此决定要不要给出 English 选项。 */
-    val englishReady: Boolean get() = coverage >= READY_AT
+    val englishReady: Boolean get() = state.coverage >= READY_AT
 
     fun load(raw: String): Boolean = runCatching {
         val root = json.parseToJsonElement(raw).jsonObject
-        coverage = root["coverage"]?.jsonPrimitive?.contentOrNull?.toFloatOrNull() ?: 0f
-        en = root["strings"]?.jsonObject
+        val cov = root["coverage"]?.jsonPrimitive?.contentOrNull?.toFloatOrNull() ?: 0f
+        val map = root["strings"]?.jsonObject
             ?.mapNotNull { (zh, v) -> v.jsonPrimitive.contentOrNull?.let { zh to it } }
             ?.toMap()
             ?: emptyMap()
+        state = Snapshot(cov, map)
         true
     }.getOrDefault(false)
 
-    fun en(zh: String): String? = en[zh]
+    fun en(zh: String): String? = state.en[zh]
 
-    fun translated(): Int = en.size
+    fun translated(): Int = state.en.size
 
     fun resetForTest() {
-        en = emptyMap()
-        coverage = 0f
+        state = Snapshot(0f, emptyMap())
     }
 }

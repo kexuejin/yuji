@@ -21,7 +21,7 @@ class XihanPackTest {
 
     @Test
     fun shipped_demo_pack_loads_and_merges_persons() = runTest {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess, "真实 base 数据应能加载（jvmTest 跑在 composeResources 上）")
         val load = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         assertTrue(load.rejected.isEmpty(), "示范包不应被拒：${load.rejected}")

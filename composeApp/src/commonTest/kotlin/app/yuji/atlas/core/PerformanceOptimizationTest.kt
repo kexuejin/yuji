@@ -7,7 +7,7 @@ import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackManifest
 import app.yuji.atlas.core.pack.PackScope
 import app.yuji.atlas.data.AtlasRepository
-import app.yuji.atlas.map.GeoJsonDecoder
+import app.yuji.atlas.model.GeoJsonDecoder
 import app.yuji.atlas.map.ringSignature
 import app.yuji.atlas.model.Geometry
 import com.rafambn.kflate.KFlate

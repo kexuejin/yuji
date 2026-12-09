@@ -17,30 +17,36 @@ object TimelineWindow {
     /**
      * 最窄视窗（年）。与 [app.yuji.atlas.ui.AppState.setTimelineRange] 的钳制同值，
      * 由门禁 `zoom-keeps-min-span` 盯着两处不分叉。
+     *
+     * 取值 18 是被数据逼出来的：秦的窗口是前221—前203（19 个年份，按本文件的
+     * 「结束年 − 起始年」度量是 18），若仍按旧的 20，`previewWindow` 会把窗口撑到
+     * -221..-201，盖住汉的第一年（前202）——与 2026-12-09 的归属 bug 同源。
      */
-    const val MIN_SPAN = 20
+    const val MIN_SPAN = 18
 
     fun totalYears(): Float = ChronicleData.dynasties.sumOf { it.years }.toFloat()
 
     /** 吸附点：14 个朝代锚点 + 全域两端（去重升序）。 */
     fun anchors(global: IntRange): List<Int> =
-        (ChronicleData.dynasties.map { it.year } + listOf(global.first, global.last))
+        (ChronicleData.dynasties.map { it.fromYear } + listOf(global.first, global.last))
             .distinct()
             .sorted()
 
     /**
-     * 第 [index] 个朝代的「脊槽」：锚点到下一锚点，最后一槽到全域末。
+     * 第 [index] 个朝代的「脊槽」：真实起始年到下一朝起始年，最后一槽到全域末。
      *
-     * 注意这是**脊坐标里的槽**，不等于朝代文本里的真实起止年（汉的槽是前111—238，
-     * 而汉实际前202—220）。锚点同时承担「插值唯一点」和「选中归属」两个职责，
-     * 引入真实起止年就得改纵轴比例，等于否定「秦 15 年细如线」的定稿视觉。
+     * 槽边界与归属判定同源（都取 [DynastySpan.fromYear]），所以「点明=进 1368—1644」
+     * 与「1368 年标为明」永远一致；纵轴高度仍由 [DynastySpan.years] 决定，
+     * 「秦 15 年细如线」的定稿视觉不受影响。
      */
     fun slotOf(index: Int, global: IntRange): IntRange {
         val d = ChronicleData.dynasties
         if (index !in d.indices) return global
-        val lo = d[index].year
-        val hi = (d.getOrNull(index + 1)?.year ?: global.last).coerceAtLeast(lo + MIN_SPAN)
-        return lo..hi.coerceAtMost(global.last)
+        val lo = d[index].fromYear
+        val hi = (ChronicleData.realRangeOf(index, global).last)
+            .coerceAtMost(global.last)
+            .coerceAtLeast(lo)
+        return lo..hi
     }
 
     /**
@@ -75,7 +81,7 @@ object TimelineWindow {
                 WindowEntry(
                     name = ChronicleData.dynasties[i].name,
                     range = slotOf(i, global),
-                    anchor = ChronicleData.dynasties[i].year,
+                    anchor = ChronicleData.dynasties[i].fromYear,
                 )
             }
 }

@@ -1,6 +1,6 @@
 package app.yuji.atlas
 
-import app.yuji.atlas.map.GeoJsonDecoder
+import app.yuji.atlas.model.GeoJsonDecoder
 import com.rafambn.kflate.KFlate
 import com.rafambn.kflate.decompression.Gzip
 import kotlinx.serialization.json.Json

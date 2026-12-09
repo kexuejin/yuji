@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 /** 批次 H19：哪个朝代算「当前这一朝」，以及这一朝的简介怎么挑。 */
 class DynastyBriefTest {
 
-    private val global = ChronicleData.dynasties.first().year..1948
+    private val global = ChronicleData.dynasties.first().fromYear..1948
 
     // 上游原样：西汉 / 东汉 是两条，书脊只有「汉」一档
     private val briefs = listOf(

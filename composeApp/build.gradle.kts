@@ -39,6 +39,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            api(projects.atlasCore)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -49,8 +50,6 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kflate)
-            implementation(libs.compose.media.player)
-            implementation(libs.windowsizeclass)
             implementation(libs.compose.media.player)
             implementation(libs.windowsizeclass)
             implementation(libs.lucide.icons)

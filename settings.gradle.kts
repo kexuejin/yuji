@@ -42,6 +42,7 @@ dependencyResolutionManagement {
     }
 }
 
+include(":atlasCore")
 include(":composeApp")
 include(":androidApp")
 include(":baselineprofile")

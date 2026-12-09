@@ -9,7 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.core.ai.GuideContext
-import app.yuji.atlas.data.NarrativeIndex
+import app.yuji.atlas.core.pack.DynastyKeys
 import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.Selection
@@ -84,24 +84,30 @@ fun ExploreWorkbenchPane(state: AppState, guideScope: CoroutineScope = rememberC
                 AppState.ExploreTab.Guide -> {
                     val anchorSnap = remember(aiAnchorYear) { state.repo.snapshotCovering(aiAnchorYear) }
                     val anchorDynasty = remember(anchorSnap, aiAnchorYear) {
-                        inferDynastyKey(anchorSnap?.caption.orEmpty(), aiAnchorYear)
+                        inferDynastyKey(anchorSnap?.caption.orEmpty(), aiAnchorYear, anchorSnap?.name.orEmpty())
                     }
-                    val rev = NarrativeIndex.revision
-                    val hints = remember(anchorDynasty, rev) { NarrativeIndex.guideHintsFor(anchorDynasty) }
+                    val rev = state.repo.narrative.revision
+                    val hints = remember(anchorDynasty, rev) { state.repo.narrative.guideHintsFor(anchorDynasty) }
+                    val defaultContext = GuideContext(
+                        year = aiAnchorYear,
+                        dynastyKey = anchorDynasty.ifBlank { null },
+                        entityLabel = state.yearText(aiAnchorYear),
+                        locale = state.locale.tag,
+                        guideHints = hints,
+                    )
+                    val effectiveContext = state.aiGuide.activeContextOverride ?: defaultContext
+                    val queuedQuestion = state.aiGuide.pendingInitialQuestion.orEmpty()
                     AiGuideSheet(
                         state = state,
                         // 工作台没有「收起 sheet」语义：收起工作台由头部按钮负责。
                         onClose = null,
                         // 切页签 / 收起工作台不该取消正在生成的回答（会话本身已上提到 AppState）。
                         cancelOnLeave = false,
+                        fillHeight = true,
                         scope = guideScope,
-                        context = GuideContext(
-                            year = aiAnchorYear,
-                            dynastyKey = anchorDynasty.ifBlank { null },
-                            entityLabel = state.yearText(aiAnchorYear),
-                            locale = state.locale.tag,
-                            guideHints = hints,
-                        ),
+                        context = effectiveContext,
+                        initialQuestion = queuedQuestion,
+                        onInitialQuestionConsumed = { state.aiGuide.pendingInitialQuestion = null },
                     )
                 }
             }
@@ -123,7 +129,10 @@ fun ExploreWorkbenchPane(state: AppState, guideScope: CoroutineScope = rememberC
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { aiAnchorYear = liveYear }) {
+                    TextButton(onClick = {
+                        aiAnchorYear = liveYear
+                        state.aiGuide.activeContextOverride = null
+                    }) {
                         Text(state.text("同步上下文"), style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -157,12 +166,12 @@ internal fun StoryArcContent(
     includeWorld: Boolean = true,
     onOpenGuide: (dynastyKey: String) -> Unit,
 ) {
-    val rev = NarrativeIndex.revision
+    val rev = state.repo.narrative.revision
     val snap = remember(year) { state.repo.snapshotCovering(year) }
     val caption = snap?.caption.orEmpty()
-    val dynastyKey = remember(caption, year) { inferDynastyKey(caption, year) }
-    val arc = remember(dynastyKey, caption, rev) { NarrativeIndex.arcForPolity(dynastyKey, caption) }
-    val resources = remember(dynastyKey, rev) { NarrativeIndex.resourcesFor(dynastyKey = dynastyKey) }
+    val dynastyKey = remember(caption, year, snap?.name) { inferDynastyKey(caption, year, snap?.name.orEmpty()) }
+    val arc = remember(dynastyKey, caption, rev) { state.repo.narrative.arcForPolity(dynastyKey, caption) }
+    val resources = remember(dynastyKey, rev) { state.repo.narrative.resourcesFor(dynastyKey = dynastyKey) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
@@ -199,17 +208,19 @@ internal fun RelationsContent(
     year: Int,
     contentPadding: androidx.compose.ui.unit.Dp = 16.dp,
 ) {
-    val rev = NarrativeIndex.revision
+    val rev = state.repo.narrative.revision
     val selectedPerson = (state.selection as? Selection.Person)?.key
     val snap = remember(year) { state.repo.snapshotCovering(year) }
-    val curDynastyKey = remember(snap?.caption, year) { inferDynastyKey(snap?.caption.orEmpty(), year) }
+    val curDynastyKey = remember(snap?.caption, snap?.name, year) {
+        inferDynastyKey(snap?.caption.orEmpty(), year, snap?.name.orEmpty())
+    }
     var activeFocus by remember(selectedPerson) {
         mutableStateOf<GraphFocus>(GraphFocus.Person(selectedPerson ?: "weiqing"))
     }
     val selectedPersonKey = (activeFocus as? GraphFocus.Person)?.key
-    val loadedThemes = remember(rev) { NarrativeIndex.themes() }
+    val loadedThemes = remember(rev) { state.repo.narrative.themes() }
     val media = remember(selectedPersonKey, rev) {
-        selectedPersonKey?.let { NarrativeIndex.resourcesFor(personKey = it) }.orEmpty()
+        selectedPersonKey?.let { state.repo.narrative.resourcesFor(personKey = it) }.orEmpty()
     }
 
     Column(
@@ -269,12 +280,24 @@ internal fun RelationsContent(
     }
 }
 
-internal fun inferDynastyKey(caption: String, year: Int): String = when {
-    caption.contains("秦") || year in -221..-206 -> "qin"
-    caption.contains("西汉") || year in -202..8 -> "xihan"
-    caption.contains("唐") || year in 618..907 -> "tang"
-    caption.contains("宋") || year in 960..1279 -> "beisong"
-    caption.contains("明") || year in 1368..1644 -> "ming"
-    caption.contains("清") || year in 1644..1912 -> "qing"
-    else -> ""
+/**
+ * 年份锚点 → 朝代 key。**优先用快照名**（`s_zhanguo_a0…` → `zhanguo`），
+ * 因为它是权威来源、覆盖全部 17 个朝代前缀；caption / 年份只作兜底。
+ *
+ * 历史 bug：旧实现只按 caption 关键词与 6 个朝代年份窗猜，战国、三国、西晋、
+ * 东晋、南北朝、隋、五代、元 全部落空返回 ""，于是这些朝代的兴衰脉络（arcs）
+ * 在探索页整片空白——包里有数据却从不显示。
+ */
+internal fun inferDynastyKey(caption: String, year: Int, snapshotName: String = ""): String {
+    DynastyKeys.of(snapshotName).takeIf { it.isNotEmpty() }?.let { return it }
+    DynastyKeys.labelOfCaption(caption).takeIf { it.isNotEmpty() }?.let { return it }
+    return when {
+        caption.contains("秦") || year in -221..-206 -> "qin"
+        caption.contains("西汉") || year in -202..8 -> "xihan"
+        caption.contains("唐") || year in 618..907 -> "tang"
+        caption.contains("宋") || year in 960..1279 -> "beisong"
+        caption.contains("明") || year in 1368..1644 -> "ming"
+        caption.contains("清") || year in 1644..1912 -> "qing"
+        else -> ""
+    }
 }

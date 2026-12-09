@@ -17,12 +17,16 @@ import kotlin.test.assertTrue
 class PackInstallerTest {
 
     private class FakeHttpTransport(private val files: Map<String, ByteArray>) : HttpTransport {
+        val requestCounts = mutableMapOf<String, Int>()
+
         override suspend fun getJson(url: String, headers: Map<String, String>, timeoutMs: Long): HttpResponse {
+            requestCounts[url] = (requestCounts[url] ?: 0) + 1
             val bytes = files[url] ?: return HttpResponse(404, "", "Not found: $url")
             return HttpResponse(200, bytes.decodeToString())
         }
 
         override suspend fun getBytes(url: String, headers: Map<String, String>, timeoutMs: Long): BinaryHttpResponse {
+            requestCounts[url] = (requestCounts[url] ?: 0) + 1
             val bytes = files[url] ?: return BinaryHttpResponse(404, error = "Not found: $url")
             return BinaryHttpResponse(200, bytes = bytes)
         }
@@ -250,6 +254,183 @@ class PackInstallerTest {
             )
             assertTrue(oversizedInstall is InstallResult.Failed)
             assertTrue(oversizedInstall.reason.contains("上限"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun installWithDependenciesAutoInstallsPrerequisiteAndSupportsLocalImport() = runTest {
+        val tempRoot = Files.createTempDirectory("yuji-pack-deps").toFile()
+        try {
+            val storage = platformPackStorage(tempRoot.absolutePath)
+            val basePayload = "[]".encodeToByteArray()
+            val childPayload = "[]".encodeToByteArray()
+            val baseManifest = manifestBytes("base-pack", version = 1, payload = basePayload)
+            val childManifest = """
+                {
+                  "id": "child-pack",
+                  "version": 1,
+                  "kind": "CONTENT",
+                  "scope": {"dynasties": ["tang"], "from": 618, "to": 907, "dimensions": ["EVENTS"]},
+                  "license": "GPL-3.0",
+                  "priority": 20,
+                  "merge": "OVERLAY",
+                  "requiresBaseSchema": ${PackSchema.BASE_VERSION},
+                  "dependencies": [{"id": "base-pack", "minVersion": 1}],
+                  "files": [{"path": "events.json.gz", "sha256": "${Sha256.hex(childPayload)}", "bytes": ${childPayload.size}}]
+                }
+            """.trimIndent().encodeToByteArray()
+
+            val baseEntry = RemotePackEntry(
+                id = "base-pack",
+                version = 1,
+                manifestUrl = "https://example.test/base/manifest.json",
+                baseUrl = "https://example.test/base",
+            )
+            val childEntry = RemotePackEntry(
+                id = "child-pack",
+                version = 1,
+                manifestUrl = "https://example.test/child/manifest.json",
+                baseUrl = "https://example.test/child",
+            )
+            val installer = PackInstaller(
+                FakeHttpTransport(
+                    mapOf(
+                        baseEntry.manifestUrl to baseManifest,
+                        "${baseEntry.baseUrl}/events.json.gz" to basePayload,
+                        childEntry.manifestUrl to childManifest,
+                        "${childEntry.baseUrl}/events.json.gz" to childPayload,
+                    ),
+                ),
+                storage,
+            )
+
+            val res = installer.installWithDependencies(
+                entry = childEntry,
+                installedPacks = emptyList(),
+                catalog = listOf(baseEntry, childEntry),
+            )
+            assertTrue(res is InstallResult.Installed)
+            assertEquals(listOf("base-pack", "child-pack"), storage.listInstalled().sorted())
+
+            // 离线本地导入：校验通过后原子落盘
+            val localPayload = "[]".encodeToByteArray()
+            val localManifest = manifestBytes("local-pack", version = 1, payload = localPayload)
+            val localRes = installer.importLocalPack(
+                manifestBytes = localManifest,
+                files = mapOf("events.json.gz" to localPayload),
+            )
+            assertTrue(localRes is InstallResult.Installed)
+            assertTrue("local-pack" in storage.listInstalled())
+
+            // 单包 manifest.json 直链安装：自动推导 baseUrl 并完成 SHA-256 校验落盘
+            val directRes = installer.installFromManifestUrl("https://example.test/base/manifest.json")
+            assertTrue(directRes is InstallResult.Installed)
+            assertEquals("base-pack", directRes.manifest.id)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun installWithDependenciesValidatesManifestBeforeDepsAndFetchesOnce() = runTest {
+        val tempRoot = Files.createTempDirectory("yuji-pack-dep-guard").toFile()
+        try {
+            val storage = platformPackStorage(tempRoot.absolutePath)
+            val basePayload = "[]".encodeToByteArray()
+            val childPayload = "[]".encodeToByteArray()
+            val baseManifest = manifestBytes("base-pack", version = 1, payload = basePayload)
+            val childManifest = """
+                {
+                  "id": "child-pack",
+                  "version": 1,
+                  "kind": "CONTENT",
+                  "scope": {"dynasties": ["tang"], "from": 618, "to": 907, "dimensions": ["EVENTS"]},
+                  "license": "GPL-3.0",
+                  "priority": 20,
+                  "merge": "OVERLAY",
+                  "requiresBaseSchema": ${PackSchema.BASE_VERSION},
+                  "dependencies": [{"id": "base-pack", "minVersion": 1}],
+                  "files": [{"path": "events.json.gz", "sha256": "${Sha256.hex(childPayload)}", "bytes": ${childPayload.size}}]
+                }
+            """.trimIndent().encodeToByteArray()
+
+            val baseEntry = RemotePackEntry(
+                id = "base-pack",
+                version = 1,
+                manifestUrl = "https://example.test/base/manifest.json",
+                baseUrl = "https://example.test/base",
+                manifestSha256 = Sha256.hex(baseManifest),
+            )
+            val childEntry = RemotePackEntry(
+                id = "child-pack",
+                version = 1,
+                manifestUrl = "https://example.test/child/manifest.json",
+                baseUrl = "https://example.test/child",
+                manifestSha256 = Sha256.hex(childManifest),
+            )
+            val transport = FakeHttpTransport(
+                mapOf(
+                    baseEntry.manifestUrl to baseManifest,
+                    "${baseEntry.baseUrl}/events.json.gz" to basePayload,
+                    childEntry.manifestUrl to childManifest,
+                    "${childEntry.baseUrl}/events.json.gz" to childPayload,
+                ),
+            )
+            val installer = PackInstaller(transport, storage)
+
+            // 1. manifestSha256 不匹配必须在安装任何前置依赖之前直接拒绝
+            val badRes = installer.installWithDependencies(
+                entry = childEntry.copy(manifestSha256 = "0".repeat(64)),
+                installedPacks = emptyList(),
+                catalog = listOf(baseEntry, childEntry),
+            )
+            assertTrue(badRes is InstallResult.Failed)
+            assertTrue(storage.listInstalled().isEmpty(), "父包清单校验失败时不应残留已安装的前置依赖")
+
+            // 2. 合法安装：child manifest.json 仅拉取一次（不再重复下载）
+            transport.requestCounts.clear()
+            val okRes = installer.installWithDependencies(
+                entry = childEntry,
+                installedPacks = emptyList(),
+                catalog = listOf(baseEntry, childEntry),
+            )
+            assertTrue(okRes is InstallResult.Installed)
+            assertEquals(1, transport.requestCounts[childEntry.manifestUrl])
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importLocalPackRejectsDuplicateFilePath() = runTest {
+        val tempRoot = Files.createTempDirectory("yuji-pack-dup-path").toFile()
+        try {
+            val storage = platformPackStorage(tempRoot.absolutePath)
+            val payload = "[]".encodeToByteArray()
+            val sha = Sha256.hex(payload)
+            val dupManifest = """
+                {
+                  "id": "dup-pack",
+                  "version": 1,
+                  "kind": "CONTENT",
+                  "scope": {"dynasties": ["tang"], "from": 618, "to": 907, "dimensions": ["EVENTS"]},
+                  "license": "GPL-3.0",
+                  "priority": 20,
+                  "merge": "OVERLAY",
+                  "requiresBaseSchema": ${PackSchema.BASE_VERSION},
+                  "files": [
+                    {"path": "events.json.gz", "sha256": "$sha", "bytes": ${payload.size}},
+                    {"path": "events.json.gz", "sha256": "$sha", "bytes": ${payload.size}}
+                  ]
+                }
+            """.trimIndent().encodeToByteArray()
+            val installer = PackInstaller(FakeHttpTransport(emptyMap()), storage)
+            val res = installer.importLocalPack(dupManifest, mapOf("events.json.gz" to payload))
+            assertTrue(res is InstallResult.Failed)
+            assertTrue(res.reason.contains("重复声明"))
+            assertTrue(storage.listInstalled().isEmpty())
         } finally {
             tempRoot.deleteRecursively()
         }

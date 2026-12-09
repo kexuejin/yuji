@@ -37,7 +37,7 @@ class PackOverlayIntegrationTest {
 
     @Test
     fun installed_pack_events_are_visible_only_inside_scope() = runBlocking {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
         val year = 755
         val base = repo.eventsForYear(year).map { it.id }
@@ -58,7 +58,7 @@ class PackOverlayIntegrationTest {
 
     @Test
     fun pack_in_span_and_years_include_overlay() = runBlocking {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
         repo.installPackEvents(listOf(PackEvents(manifest("唐"), listOf(event(755, "tang")))))
         assertTrue(repo.eventsInSpan(750, 760).any { it.id == "own:test:755" })

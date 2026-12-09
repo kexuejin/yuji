@@ -75,8 +75,8 @@ class TimelinePinchTest {
     fun pinchOutCannotExceedFullRange() = runComposeUiTest {
         val state = AppState(repo())
         val global = state.repo.yearRange()
-        state.setTimelineRange(-225, -111) // 先缩到秦
-        assertEquals(-225..-111, state.timelineRange)
+        state.setTimelineRange(-221, -203) // 先缩到秦
+        assertEquals(-221..-203, state.timelineRange)
         setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxWidth()) { MapScrubber(state) }

@@ -51,8 +51,8 @@ fun EventsOverview(state: AppState) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
     ) {
-        val stories = remember { state.repo.stories().sortedBy { it.span.firstOrNull() ?: 0 } }
-        val allEvents = remember { state.repo.eventsByDynasty() }
+        val stories = remember(state.packRevision) { state.repo.stories().sortedBy { it.span.firstOrNull() ?: 0 } }
+        val allEvents = remember(state.packRevision) { state.repo.eventsByDynasty() }
         val eventCount = remember(allEvents) { allEvents.values.sumOf { it.size } }
 
         Row(
@@ -116,7 +116,7 @@ private fun DynastyGroups(state: AppState, groups: Map<String, List<app.yuji.atl
         val year = state.timeline.year()
         // ChronicleData 是 14 朝，dynastyKey 是 18 个值；映射不上的年份就全不展开。
         app.yuji.atlas.ui.components.ChronicleData.dynasties
-            .lastOrNull { it.year <= year }?.name
+            .lastOrNull { it.fromYear <= year }?.name
             ?.let { zh -> app.yuji.atlas.ui.components.EventGroups.all.firstOrNull { it.second == zh }?.first }
     }
     var open by remember { mutableStateOf(setOfNotNull(currentKey)) }
@@ -127,7 +127,7 @@ private fun DynastyGroups(state: AppState, groups: Map<String, List<app.yuji.atl
     }
     ordered.forEach { (key, events) ->
         val name = app.yuji.atlas.ui.components.EventGroups.zhOf(key)
-        val polities = remember(key) { state.repo.politiesFor(key) }
+        val polities = remember(key, state.packRevision) { state.repo.politiesFor(key) }
         val isOpen = key in open
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
             Row(

@@ -57,7 +57,8 @@ internal class AndroidPackStorage(private val rootPath: String?) : PackStorage {
             backupDir.deleteRecursively()
         } catch (t: Throwable) {
             stagingDir.deleteRecursively()
-            if (backedUp && backupDir.exists() && !targetDir.exists()) {
+            if (backedUp && backupDir.exists()) {
+                if (targetDir.exists()) targetDir.deleteRecursively()
                 runCatching { moveDir(backupDir, targetDir) }
             }
             throw t

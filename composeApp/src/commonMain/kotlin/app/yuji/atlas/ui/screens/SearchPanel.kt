@@ -66,8 +66,8 @@ internal fun SearchPanel(state: AppState) {
         miss = !state.searchPlace(query)
     }
 
-    // 批次 H12：输入即搜。757 条大事 + 87 城 + 148 人，四组各取前 6。
-    val results = remember(query) {
+    // 批次 H12：输入即搜。757 条大事 + 87 城 + 148 人（含已启用扩展包），四组各取前 6。
+    val results = remember(query, state.packRevision) {
         if (query.isBlank()) null else state.repo.searchAll(query)
     }
 

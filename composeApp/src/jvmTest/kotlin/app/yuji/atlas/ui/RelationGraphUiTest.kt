@@ -20,7 +20,6 @@ import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackPersons
 import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.data.AtlasRepository
-import app.yuji.atlas.data.NarrativeIndex
 import app.yuji.atlas.data.NarrativeOverlay
 import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.ui.components.InteractiveRelationGraphCard
@@ -32,7 +31,7 @@ import kotlin.test.assertTrue
 class RelationGraphUiTest {
 
     private fun loadRealState(): AppState = runBlocking {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
         val packs = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         val content = PackContent(repo.assets)
@@ -43,7 +42,7 @@ class RelationGraphUiTest {
         repo.installPackPersons(
             contentPacks.map { PackPersons(it, runCatching { content.persons(it) }.getOrDefault(emptyList())) },
         )
-        NarrativeIndex.installPackOverlays(
+        repo.narrative.installPackOverlays(
             contentPacks.map { pack ->
                 NarrativeOverlay(
                     relations = runCatching { content.relations(pack) }.getOrDefault(emptyList()),

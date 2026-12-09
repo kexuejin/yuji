@@ -8,6 +8,7 @@ package app.yuji.atlas.ui.text
  * 不需要 id 映射，也不会出现"包换了 key 之后界面静默回退中文"。
  */
 object TranslationOverlay {
+    @kotlin.concurrent.Volatile
     private var entries: Map<String, String> = emptyMap()
 
     val size: Int get() = entries.size

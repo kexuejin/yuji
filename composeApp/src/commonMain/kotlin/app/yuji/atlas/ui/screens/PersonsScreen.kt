@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import app.yuji.atlas.core.ai.GuideContext
-import app.yuji.atlas.data.NarrativeIndex
 import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.model.PersonProfile
 import app.yuji.atlas.ui.AppState
@@ -104,7 +103,7 @@ fun PersonsScreen(state: AppState) {
 @Composable
 private fun JourneysAndSandboxTab(state: AppState) {
     var query by remember { mutableStateOf("") }
-    val persons = remember(query) {
+    val persons = remember(query, state.packRevision) {
         val all = state.repo.persons()
         if (query.isBlank()) all else all.filter {
             it.zh.contains(query, ignoreCase = true) || it.en.contains(query, ignoreCase = true) ||

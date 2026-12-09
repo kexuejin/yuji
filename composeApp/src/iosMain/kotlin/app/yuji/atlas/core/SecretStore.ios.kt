@@ -25,6 +25,8 @@ import platform.CoreFoundation.CFTypeRef
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFStringEncodingUTF8
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -60,22 +62,32 @@ private class IosKeychainSecretStore : SecretStore {
         val status = SecItemCopyMatching(query, result.ptr)
         CFRelease(query)
         if (status != errSecSuccess) return null
-        val data = (result.value as CFDataRef?)?: return null
-        val length = CFDataGetLength(data).toInt()
-        val bytes = CFDataGetBytePtr(data)
-        CFRelease(data)
-        if (bytes == null || length <= 0) null else bytes.readBytes(length).decodeToString()
+        val data = (result.value as CFDataRef?) ?: return null
+        try {
+            val length = CFDataGetLength(data).toInt()
+            val bytes = CFDataGetBytePtr(data)
+            if (bytes == null || length <= 0) null else bytes.readBytes(length).decodeToString()
+        } finally {
+            CFRelease(data)
+        }
     }
 
     override fun put(key: String, value: String) {
         clear(key)
         val payload = value.encodeToByteArray()
-        val data = payload.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret<UByteVar>(), payload.size.toLong()) }
+        val data = if (payload.isEmpty()) {
+            CFDataCreate(null, null, 0L)
+        } else {
+            payload.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret<UByteVar>(), payload.size.toLong()) }
+        }
         val query = newQuery(key)
-        add(query, kSecValueData, data)
-        SecItemAdd(query, null)
-        CFRelease(query)
-        CFRelease(data)
+        try {
+            if (data != null) add(query, kSecValueData, data)
+            SecItemAdd(query, null)
+        } finally {
+            CFRelease(query)
+            if (data != null) CFRelease(data)
+        }
     }
 
     override fun clear(key: String) {
@@ -85,7 +97,12 @@ private class IosKeychainSecretStore : SecretStore {
     }
 
     private fun newQuery(key: String): CFDictionaryRef {
-        val query = CFDictionaryCreateMutable(null, 4, null, null)
+        val query = CFDictionaryCreateMutable(
+            null,
+            6,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        )
         val cls: CFStringRef? = kSecClassGenericPassword
         val svc = CFStringCreateWithCString(null, service, kCFStringEncodingUTF8)
         val account = CFStringCreateWithCString(null, key, kCFStringEncodingUTF8)

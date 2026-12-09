@@ -33,14 +33,18 @@ import io.github.kexuejin.hearth.ToolSpec as HearthToolSpec
  */
 class YujiHttpStreamPort(
     private val transport: HttpTransport,
+    private val extraHeaders: Map<String, String> = emptyMap(),
 ) : HttpStreamPort {
     override suspend fun stream(
         request: HttpRequestSpec,
         onChunk: (ByteArray) -> Unit,
     ): HttpStreamResult {
-        val headers = request.headers
-            .filter { it.size >= 2 }
-            .associate { it[0] to it[1] }
+        val headers = buildMap {
+            putAll(extraHeaders)
+            request.headers
+                .filter { it.size >= 2 }
+                .forEach { put(it[0], it[1]) }
+        }
         val resp = transport.postJsonStream(
             url = request.url,
             headers = headers,
@@ -97,10 +101,11 @@ class YujiHearthGuide(
     suspend fun askGuided(
         question: String,
         onProgress: ((GuideProgress) -> Unit)? = null,
-    ): AiOrchestrator.Outcome = runHearthTurn(
+    ): AiOutcome = runHearthTurn(
         engine = engine,
         registry = registry,
         transport = transport,
+        extraHeaders = profile.extraHeaders(sessionId),
         strategy = strategy,
         context = context,
         anchorValidator = anchorValidator,
@@ -155,19 +160,19 @@ class YujiHearthSession(
         strategy: GuideStrategy,
         context: GuideContext,
         onProgress: ((GuideProgress) -> Unit)?,
-    ): AiOrchestrator.Outcome {
+    ): AiOutcome {
         val cleaned = question.trim()
-        if (cleaned.isEmpty()) return AiOrchestrator.Outcome.Failed("问题为空")
+        if (cleaned.isEmpty()) return AiOutcome.Failed("问题为空")
 
         val validationErrors = profile.validate()
         if (validationErrors.isNotEmpty()) {
-            return AiOrchestrator.Outcome.Failed(validationErrors.first(), LlmErrorKind.AUTH)
+            return AiOutcome.Failed(validationErrors.first(), LlmErrorKind.AUTH)
         }
         val rawKey = apiKeyProvider()?.trim().orEmpty()
         val effectiveKey = when {
             rawKey.isNotEmpty() -> rawKey
             profile.preset == AiProviderPreset.OLLAMA -> "ollama"
-            else -> return AiOrchestrator.Outcome.Failed("尚未配置 AI 密钥", LlmErrorKind.AUTH)
+            else -> return AiOutcome.Failed("尚未配置 AI 密钥", LlmErrorKind.AUTH)
         }
 
         val currentEngine = engine ?: UniffiHearthEngineAdapter.fromConfig(
@@ -186,10 +191,12 @@ class YujiHearthSession(
         }
 
         val prompt = buildTurnPrompt(cleaned, context, previousContext = lastContext)
+        val extraHeaders = profile.extraHeaders(sessionId)
         val first = runHearthTurn(
             engine = currentEngine,
             registry = registry,
             transport = transport,
+            extraHeaders = extraHeaders,
             strategy = strategy,
             context = context,
             anchorValidator = anchorValidator,
@@ -200,7 +207,7 @@ class YujiHearthSession(
             onEngineRollback = { engine = it },
         )
 
-        val outcome = if (first is AiOrchestrator.Outcome.Failed &&
+        val outcome = if (first is AiOutcome.Failed &&
             first.errorKind == LlmErrorKind.CONTEXT_LENGTH_EXCEEDED &&
             turns.isNotEmpty()
         ) {
@@ -226,6 +233,7 @@ class YujiHearthSession(
                 engine = freshEngine,
                 registry = registry,
                 transport = transport,
+                extraHeaders = extraHeaders,
                 strategy = strategy,
                 context = context,
                 anchorValidator = anchorValidator,
@@ -239,7 +247,7 @@ class YujiHearthSession(
             first
         }
 
-        if (outcome is AiOrchestrator.Outcome.Ok) {
+        if (outcome is AiOutcome.Ok) {
             lastContext = context
             turns += AiSession.TurnRecord(cleaned, outcome.answer)
             while (turns.size > maxTurns) {
@@ -321,6 +329,7 @@ private suspend fun runHearthTurn(
     engine: HearthEnginePort,
     registry: ToolRegistry,
     transport: HttpTransport,
+    extraHeaders: Map<String, String> = emptyMap(),
     strategy: GuideStrategy,
     context: GuideContext,
     anchorValidator: AnchorValidator?,
@@ -329,8 +338,8 @@ private suspend fun runHearthTurn(
     prompt: String,
     onProgress: ((GuideProgress) -> Unit)?,
     onEngineRollback: (HearthEnginePort) -> Unit,
-): AiOrchestrator.Outcome {
-    if (prompt.isBlank()) return AiOrchestrator.Outcome.Failed("问题为空")
+): AiOutcome {
+    if (prompt.isBlank()) return AiOutcome.Failed("问题为空")
 
     val preTurnSnapshot = runCatching { engine.snapshotJson() }.getOrNull()
     val citations = mutableListOf<Citation>()
@@ -371,7 +380,7 @@ private suspend fun runHearthTurn(
     val controller = AgentController(
         sessionId = sessionId,
         engine = engine,
-        http = YujiHttpStreamPort(transport),
+        http = YujiHttpStreamPort(transport, extraHeaders),
         tools = toolExecutor,
         interaction = interaction,
         store = store,
@@ -387,7 +396,7 @@ private suspend fun runHearthTurn(
                             val delta = env.data?.jsonObject?.get("delta")?.jsonPrimitive?.content.orEmpty()
                             if (delta.isNotEmpty()) {
                                 buf.append(delta)
-                                val preview = AiOrchestrator.stripFollowUpFenceForPreview(buf.toString())
+                                val preview = stripFollowUpFenceForPreview(buf.toString())
                                 if (preview.isNotEmpty()) {
                                     onProgress(GuideProgress.StreamingText(preview))
                                 }
@@ -414,7 +423,7 @@ private suspend fun runHearthTurn(
         is TurnOutcome.Done -> {
             val rawText = turnOutcome.finalText.trim()
             if (rawText.isEmpty()) {
-                AiOrchestrator.Outcome.Failed("模型没有返回内容")
+                AiOutcome.Failed("模型没有返回内容")
             } else {
                 val parsed = FollowUpParser.parse(rawText, citations, context, anchorValidator)
                 AnswerBuilder.guided(
@@ -424,8 +433,8 @@ private suspend fun runHearthTurn(
                     toolTrace = trace.toList(),
                     isGroundedFallback = sawToolMiss && citations.isEmpty(),
                 ).fold(
-                    onSuccess = { AiOrchestrator.Outcome.Ok(it) },
-                    onFailure = { AiOrchestrator.Outcome.Failed(it.message ?: "回答为空") },
+                    onSuccess = { AiOutcome.Ok(it) },
+                    onFailure = { AiOutcome.Failed(it.message ?: "回答为空") },
                 )
             }
         }
@@ -439,7 +448,7 @@ private suspend fun runHearthTurn(
                 else -> LlmErrorKind.OTHER
             }
             preTurnSnapshot?.let { onEngineRollback(UniffiHearthEngineAdapter.fromSnapshot(it)) }
-            AiOrchestrator.Outcome.Failed(turnOutcome.error.message, kind)
+            AiOutcome.Failed(turnOutcome.error.message, kind)
         }
     }
 }

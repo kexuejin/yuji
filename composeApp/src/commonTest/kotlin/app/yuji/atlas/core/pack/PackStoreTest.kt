@@ -71,7 +71,7 @@ class PackStoreTest {
         ).load()
         val decision = result.select("tang", 700, Dimension.EVENTS)
         assertTrue(decision is PackResolver.Decision.Apply)
-        assertEquals("tang-detail", (decision as PackResolver.Decision.Apply).winners.single().id)
+        assertEquals("tang-detail", decision.winners.single().id)
     }
 
     @Test

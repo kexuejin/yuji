@@ -184,8 +184,9 @@ fun GuqinMiniBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val audioError = audio.error
                 val statusLabel = when {
-                    audio.error != null -> audio.error!!
+                    audioError != null -> audioError
                     isBuffering -> state.text("正在加载…")
                     isPlaying -> state.text("伴读中 · 点击右侧切曲")
                     else -> state.text("公版古琴 · 点播放伴读")
@@ -193,7 +194,7 @@ fun GuqinMiniBar(
                 Text(
                     text = statusLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (audio.error != null) MaterialTheme.colorScheme.error
+                    color = if (audioError != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -306,17 +307,23 @@ fun SandboxDock(
     val hasPrev = if (isEvent) state.eventJourney.hasPrev() else state.journey.hasPrev()
     val hasNext = if (isEvent) state.eventJourney.hasNext() else state.journey.hasNext()
 
-    // 自动播放推进并联动年份
+    // 自动播放推进并联动年份与地图聚焦
     LaunchedEffect(isEvent, isPlaying, idx) {
         if (!isPlaying) return@LaunchedEffect
         delay(2200)
         if (isEvent) {
             if (state.eventJourney.autoAdvance()) {
-                state.eventJourney.currentStop()?.let { state.timeline.seek(it.year) }
+                state.eventJourney.currentStop()?.let {
+                    state.timeline.seek(it.year)
+                    state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                }
             }
         } else {
             if (state.journey.autoAdvance()) {
-                state.journey.currentStop()?.let { state.timeline.seek(it.year) }
+                state.journey.currentStop()?.let {
+                    state.timeline.seek(it.year)
+                    state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                }
             }
         }
     }
@@ -403,10 +410,13 @@ fun SandboxDock(
                     overflow = TextOverflow.Ellipsis,
                 )
                 eventStop?.descZh?.takeIf { it.isNotBlank() }?.let {
-                    Text(
+                    AnnotatedNarrativeText(
+                        state = state,
                         text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        dynastyKey = eventStory.dynastyKey,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -421,9 +431,15 @@ fun SandboxDock(
                 IconButton(
                     onClick = {
                         if (isEvent) {
-                            state.eventJourney.prev()?.let { state.timeline.seek(it.year) }
+                            state.eventJourney.prev()?.let {
+                                state.timeline.seek(it.year)
+                                state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                            }
                         } else {
-                            state.journey.prev()?.let { state.timeline.seek(it.year) }
+                            state.journey.prev()?.let {
+                                state.timeline.seek(it.year)
+                                state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                            }
                         }
                     },
                     enabled = hasPrev,
@@ -450,9 +466,15 @@ fun SandboxDock(
                 IconButton(
                     onClick = {
                         if (isEvent) {
-                            state.eventJourney.next()?.let { state.timeline.seek(it.year) }
+                            state.eventJourney.next()?.let {
+                                state.timeline.seek(it.year)
+                                state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                            }
                         } else {
-                            state.journey.next()?.let { state.timeline.seek(it.year) }
+                            state.journey.next()?.let {
+                                state.timeline.seek(it.year)
+                                state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                            }
                         }
                     },
                     enabled = hasNext,

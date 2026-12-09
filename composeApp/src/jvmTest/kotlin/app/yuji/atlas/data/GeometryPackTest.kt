@@ -14,7 +14,7 @@ class GeometryPackTest {
 
     @Test
     fun loadsTangDaoAndReplacesOnlyTangRegionLayer() = runTest {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
 
         val loadResult = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
@@ -66,7 +66,7 @@ class GeometryPackTest {
 
     @Test
     fun doesNotAffectNonTangSnapshots() = runTest {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
         val loadResult = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         val content = PackContent(repo.assets)

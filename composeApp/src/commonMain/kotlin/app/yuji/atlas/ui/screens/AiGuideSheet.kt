@@ -1,13 +1,20 @@
 package app.yuji.atlas.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.yuji.atlas.core.ai.*
 import app.yuji.atlas.ui.AppState
@@ -15,18 +22,14 @@ import app.yuji.atlas.ui.AtlasScreen
 import app.yuji.atlas.ui.components.JacketField
 import app.yuji.atlas.ui.components.JacketFrame
 import app.yuji.atlas.ui.components.JacketSectionTitle
-import app.yuji.atlas.ui.text.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * M7（WP-22）：AI 导游交互抽屉。
- *
- * 严格遵循三条视觉与产品不变量：
- * 1. 本地载籍（可点击回跳地图）与 AI 延伸讲解物理分区；
- * 2. 未配置 Key 时给出明确离线兜底与直达设置入口，绝不空白报错；
- * 3. 支持随时「停止生成」取消协程，防止用户离开后白烧 BYO 额度。
+ * M7（WP-22）+ P0/P1 对话体验重构：AI 导游交互面板。
+ * 子组件与 Markdown 渲染拆分至 [AiGuideComponents.kt]。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiGuideSheet(
     state: AppState,
@@ -38,18 +41,27 @@ fun AiGuideSheet(
     // 宿主自己有「收起」语义时才显示收起按钮；在工作台里 closeSheet() 是错的（会误关别的 sheet）。
     onClose: (() -> Unit)? = null,
     cancelOnLeave: Boolean = true,
+    // 平板持久化工作台为全高容器，对话区应吃满剩余空间；手机抽屉保留弹性高度上限。
+    fillHeight: Boolean = false,
+    onInitialQuestionConsumed: (() -> Unit)? = null,
 ) {
     val hasKey = state.hasAiConfigured()
     val currentToken = state.currentAiToken()
-    // review P1：会话、轮次与输入都放在 AppState 里，离开组合不再丢对话。
+    // 会话、轮次与输入都放在 AppState 里，离开组合不再丢对话。
     val convo = state.aiGuide
     // 仅在切换 AI 端点配置或更新密钥时重建会话，切换年份/同步上下文不清空已有对话
     val session = remember(state.aiProfile, currentToken) { convo.sessionFor(state) }
+    val listState = rememberLazyListState()
+    var profileMenuOpen by remember { mutableStateOf(false) }
 
-    fun sendQuestion(raw: String) {
+    fun sendQuestion(raw: String, overrideContext: GuideContext = context) {
         val q = raw.trim()
         if (q.isEmpty() || convo.loading) return
         convo.errorMsg = null
+        convo.failedQuestion = null
+        convo.pendingQuestion = q
+        convo.completedTools = emptyList()
+        convo.activeTool = null
         convo.statusHint = null
         convo.streamingPreview = ""
         convo.loading = true
@@ -59,13 +71,23 @@ fun AiGuideSheet(
                 val outcome = session.ask(
                     question = q,
                     strategy = GuidedStoryStrategy,
-                    context = context,
+                    context = overrideContext,
                     onProgress = { progress ->
                         when (progress) {
                             is GuideProgress.CallingTool -> {
+                                val prev = convo.activeTool
+                                if (prev != null && prev !in convo.completedTools) {
+                                    convo.completedTools = convo.completedTools + prev
+                                }
+                                convo.activeTool = progress.toolId
                                 convo.statusHint = "正在翻检本地载籍（${toolLabelZh(progress.toolId)}）…"
                             }
                             is GuideProgress.StreamingText -> {
+                                val prev = convo.activeTool
+                                if (prev != null && prev !in convo.completedTools) {
+                                    convo.completedTools = convo.completedTools + prev
+                                }
+                                convo.activeTool = null
                                 convo.statusHint = null
                                 convo.streamingPreview = progress.preview
                             }
@@ -73,24 +95,52 @@ fun AiGuideSheet(
                     },
                 )
                 when (outcome) {
-                    is AiOrchestrator.Outcome.Ok -> {
+                    is AiOutcome.Ok -> {
                         convo.turns = session.history()
+                        convo.pendingQuestion = null
+                        convo.failedQuestion = null
                     }
-                    is AiOrchestrator.Outcome.Failed -> {
+                    is AiOutcome.Failed -> {
                         convo.errorMsg = outcome.reason
+                        convo.failedQuestion = q
+                        convo.pendingQuestion = null
                     }
                 }
             } finally {
                 convo.loading = false
+                convo.activeTool = null
                 convo.statusHint = null
                 convo.streamingPreview = ""
+                convo.completedTools = emptyList()
             }
         }
     }
 
-    LaunchedEffect(session, initialQuestion, hasKey) {
-        if (hasKey && initialQuestion.isNotBlank() && convo.turns.isEmpty()) {
-            sendQuestion(initialQuestion)
+    // 携带新 initialQuestion 进来时自动发起提问（即使已有历史轮次也能继续追加，仅用去重键防重组重发）
+    LaunchedEffect(session, initialQuestion, context.entityId, context.year, hasKey) {
+        val trimmed = initialQuestion.trim()
+        if (!hasKey || trimmed.isEmpty()) return@LaunchedEffect
+        val autoKey = "${context.year}:${context.entityId}:$trimmed"
+        if (convo.lastAutoSubmittedKey != autoKey && !convo.loading) {
+            convo.lastAutoSubmittedKey = autoKey
+            onInitialQuestionConsumed?.invoke()
+            sendQuestion(trimmed, context)
+        }
+    }
+
+    // 新问题发出、新回答落盘或流式增长时自动平滑滚底（用户手动上翻较远时不打断）
+    LaunchedEffect(
+        convo.turns.size,
+        convo.pendingQuestion,
+        convo.streamingPreview.length / 32,
+        convo.errorMsg,
+    ) {
+        val total = listState.layoutInfo.totalItemsCount
+        if (total <= 0) return@LaunchedEffect
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = lastVisible >= total - 3 || convo.pendingQuestion != null
+        if (nearBottom) {
+            runCatching { listState.animateScrollToItem(total - 1) }
         }
     }
 
@@ -98,9 +148,15 @@ fun AiGuideSheet(
         onDispose { if (cancelOnLeave) convo.cancel() }
     }
 
+    val containerModifier = if (fillHeight) {
+        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)
+    } else {
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+    }
+
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        containerModifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -114,11 +170,98 @@ fun AiGuideSheet(
                     horizontalPadding = 4.dp,
                 )
             }
-            // 只有宿主自己有「收起」语义时才给按钮：在工作台里 closeSheet() 会误关别的 sheet。
-            if (onClose != null) {
-                TextButton(onClick = onClose) {
-                    Text(state.text("收起"))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (convo.turns.isNotEmpty() || convo.errorMsg != null || convo.loading) {
+                    TextButton(
+                        onClick = { convo.reset() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(state.text("新对话"), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
+                if (onClose != null) {
+                    TextButton(
+                        onClick = onClose,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(state.text("收起"), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
+        // 顶部状态栏：仅在已配置模型时展示端点切换胶囊 + 扩展包视角标签
+        val hintPackTitles = remember(context.dynastyKey, state.packRevision) {
+            state.guideHintPackTitlesFor(context.dynastyKey.orEmpty())
+        }
+        if (hasKey || hintPackTitles.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (hasKey) Box {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.clickable { profileMenuOpen = true },
+                ) {
+                    Text(
+                        "${state.aiProfile.label} · ${state.aiProfile.model.ifBlank { state.text("未设模型") }} ▾",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = profileMenuOpen,
+                    onDismissRequest = { profileMenuOpen = false },
+                ) {
+                    state.aiProfiles.forEach { prof ->
+                        val active = prof.id == state.aiProfile.id
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    (if (active) "✓ " else "") + "${prof.label} · ${prof.model}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                profileMenuOpen = false
+                                state.selectAiProfile(prof.id)
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                state.text("管理 AI 配置…"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        onClick = {
+                            profileMenuOpen = false
+                            state.clearDetail()
+                            state.screen = AtlasScreen.Settings
+                        },
+                    )
+                }
+            }
+
+            if (hintPackTitles.isNotEmpty()) {
+                Text(
+                    "${state.text("扩展包视角")}：${hintPackTitles.joinToString("、")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -127,28 +270,59 @@ fun AiGuideSheet(
             return@Column
         }
 
+        val listModifier = if (fillHeight) {
+            Modifier.fillMaxWidth().weight(1f)
+        } else {
+            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 180.dp, max = 520.dp)
+        }
+
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 200.dp, max = 460.dp),
+            state = listState,
+            modifier = listModifier,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (convo.turns.isEmpty() && !convo.loading) {
-                item {
+            if (convo.turns.isEmpty() && convo.pendingQuestion == null && !convo.loading) {
+                item(key = "starters") {
                     StarterPromptsCard(state, context) { sendQuestion(it) }
                 }
             }
-            items(convo.turns) { record ->
+            itemsIndexed(
+                items = convo.turns,
+                key = { idx, rec -> "$idx:${rec.userQuestion.hashCode()}" },
+            ) { idx, record ->
+                val isLatestTurn = idx == convo.turns.lastIndex && !convo.loading
                 GuideTurnCard(
                     state = state,
+                    context = context,
                     record = record,
+                    showFollowUps = isLatestTurn,
                     onCitationClick = { cite -> state.jumpToCitation(cite) },
                     onFollowUpClick = { prompt ->
                         prompt.anchorYear?.let { state.timeline.seek(it) }
-                        sendQuestion(prompt.label)
+                        val nextCtx = buildFollowUpContext(context, prompt)
+                        if (state.wideLayout) {
+                            state.aiGuide.activeContextOverride = nextCtx
+                        }
+                        sendQuestion(prompt.label, nextCtx)
                     },
                 )
             }
+            convo.pendingQuestion?.let { pendingQ ->
+                item(key = "pending-user-q") {
+                    UserQuestionBubble(pendingQ)
+                }
+            }
+            if (convo.loading && (convo.completedTools.isNotEmpty() || convo.activeTool != null)) {
+                item(key = "tool-progress") {
+                    ToolProgressStrip(
+                        state = state,
+                        completedTools = convo.completedTools,
+                        activeTool = convo.activeTool,
+                    )
+                }
+            }
             if (convo.loading && convo.streamingPreview.isNotBlank()) {
-                item {
+                item(key = "streaming-preview") {
                     JacketFrame(Modifier.fillMaxWidth()) {
                         Column(
                             Modifier.fillMaxWidth().padding(10.dp),
@@ -160,7 +334,7 @@ fun AiGuideSheet(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                convo.streamingPreview,
+                                renderSimpleMarkdown(convo.streamingPreview),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -169,13 +343,13 @@ fun AiGuideSheet(
                 }
             }
             if (convo.loading) {
-                item {
+                item(key = "loading-bar") {
                     Row(
-                        Modifier.fillMaxWidth().padding(8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(
                             convo.statusHint ?: state.text("正在结合本地载籍整理故事…"),
                             style = MaterialTheme.typography.bodySmall,
@@ -188,43 +362,75 @@ fun AiGuideSheet(
                     }
                 }
             }
-            if (convo.errorMsg != null) {
-                item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            convo.errorMsg!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(10.dp),
-                        )
+        }
+
+        // 错误恢复条固定在输入框上方，避免多轮对话较长时被顶到可视区外
+        convo.errorMsg?.let { errMsg ->
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        errMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    convo.failedQuestion?.let { fq ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = { sendQuestion(fq) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            ) {
+                                Text(state.text("重试"), style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(
+                                onClick = {
+                                    convo.input = fq
+                                    convo.errorMsg = null
+                                    convo.failedQuestion = null
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(state.text("回到输入框"), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             }
         }
 
+        val submitInput = {
+            if (!convo.loading && convo.input.isNotBlank()) {
+                val q = convo.input
+                convo.input = ""
+                sendQuestion(q)
+            }
+        }
+
         Row(
-            // review P2：输入框在右栏底部，键盘弹出时会被遮住。
             Modifier.fillMaxWidth().imePadding(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             JacketField(
                 value = convo.input,
                 onValueChange = { convo.input = it },
                 placeholder = state.text("继续追问人物、因果、诗词或同期世界…"),
+                singleLine = false,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submitInput() }),
                 modifier = Modifier.weight(1f),
             )
             Button(
-                onClick = {
-                    val q = convo.input
-                    convo.input = ""
-                    sendQuestion(q)
-                },
+                onClick = submitInput,
                 enabled = !convo.loading && convo.input.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(state.text("追问"))
             }
@@ -232,204 +438,12 @@ fun AiGuideSheet(
     }
 }
 
-@Composable
-private fun OfflineGuideFallback(state: AppState, context: GuideContext) {
-    JacketFrame(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                state.text("尚未配置 AI 接入（离线图集功能不受影响）"),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                state.text("在「设置 → AI 接入」填入自己的 OpenAI 兼容接口（支持豆包、DeepSeek、通义、本地 Ollama）后，即可解锁故事串讲与连续追问。"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val fallbackPrompts = remember(context) { LocalFollowUpGenerator.generate(emptyList(), context) }
-            if (fallbackPrompts.isNotEmpty()) {
-                Text(
-                    state.text("配置后可直接探索："),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                fallbackPrompts.forEach { p ->
-                    Text(
-                        "· ${p.label}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            Button(
-                onClick = {
-                    state.clearDetail()
-                    state.screen = AtlasScreen.Settings
-                },
-            ) {
-                Text(state.text("前往设置配置 AI"))
-            }
-        }
-    }
-}
-
-@Composable
-private fun StarterPromptsCard(
-    state: AppState,
-    context: GuideContext,
-    onPick: (String) -> Unit,
-) {
-    val label = context.entityLabel ?: context.year?.let { state.yearText(it) } ?: "这段历史"
-    val starters = listOf(
-        "讲讲「$label」背后的来龙去脉与关键人物",
-        "这件事为什么发生？对后来朝代兴衰有什么影响？",
-        "同时期世界其他地方在发生什么？",
+private fun buildFollowUpContext(current: GuideContext, prompt: FollowUpPrompt): GuideContext {
+    val hasValidEntity = prompt.anchorKind != null && !prompt.anchorId.isNullOrBlank()
+    return current.copy(
+        year = prompt.anchorYear ?: current.year,
+        entityKind = if (hasValidEntity) prompt.anchorKind else current.entityKind,
+        entityId = if (hasValidEntity) prompt.anchorId else current.entityId,
+        entityLabel = if (hasValidEntity) prompt.label.take(20) else current.entityLabel,
     )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            state.text("选一个切入点开始："),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        starters.forEach { q ->
-            OutlinedButton(
-                onClick = { onPick(q) },
-                modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Text(q, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GuideTurnCard(
-    state: AppState,
-    record: AiSession.TurnRecord,
-    onCitationClick: (Citation) -> Unit,
-    onFollowUpClick: (FollowUpPrompt) -> Unit,
-) {
-    val ans = record.answer
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.align(Alignment.End),
-        ) {
-            Text(
-                record.userQuestion,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
-        }
-
-        JacketFrame(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // 物理隔离区 1：本地载籍锚点
-                if (ans.citations.isNotEmpty()) {
-                    Text(
-                        state.text("● 本地载籍锚点（点击回跳地图）"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ans.citations.forEach { cite ->
-                            AssistChip(
-                                onClick = { onCitationClick(cite) },
-                                label = { Text(cite.label, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                    }
-                } else if (ans.isGroundedFallback) {
-                    Text(
-                        state.text("▲ 本地图集暂未收录该条目，以下为通用历史背景"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                // 物理隔离区 2：AI 延伸讲解
-                Text(
-                    state.text("◆ AI 延伸讲解"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    ans.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                // 追问芯片区
-                if (ans.followUps.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(
-                        state.text("继续探索"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ans.followUps.forEach { f ->
-                        OutlinedButton(
-                            onClick = { onFollowUpClick(f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    f.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    intentLabelZh(f.intent),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun intentLabelZh(intent: FollowUpIntent): String = when (intent) {
-    FollowUpIntent.PERSON_LINK -> "人物关联"
-    FollowUpIntent.CAUSALITY -> "兴衰因果"
-    FollowUpIntent.POETRY_IDIOM -> "诗词典故"
-    FollowUpIntent.MEDIA_REC -> "书影音"
-    FollowUpIntent.WORLD_SYNC -> "同期世界"
-}
-
-private fun toolLabelZh(toolId: String): String = when (toolId) {
-    "events_by_year" -> "当年大事"
-    "person" -> "人物档案"
-    "place" -> "古今地名"
-    "cities" -> "城池沿革"
-    "passes" -> "关隘要冲"
-    "polities" -> "政权沿革"
-    "person_relations" -> "人物关系"
-    "world_sync" -> "同期世界"
-    else -> toolId
 }

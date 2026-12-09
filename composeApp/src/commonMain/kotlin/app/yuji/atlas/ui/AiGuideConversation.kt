@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import app.yuji.atlas.core.ai.AiEndpointProfile
 import app.yuji.atlas.core.ai.AiGuideSession
 import app.yuji.atlas.core.ai.AiSession
+import app.yuji.atlas.core.ai.GuideContext
 import kotlinx.coroutines.Job
 
 /**
@@ -27,10 +28,25 @@ class AiGuideConversation {
     var turns: List<AiSession.TurnRecord> by mutableStateOf(emptyList())
     var input: String by mutableStateOf("")
     var loading: Boolean by mutableStateOf(false)
+    /** 刚发出、尚未生成完毕的问题（立即上屏，不再让用户面对空白等待）。 */
+    var pendingQuestion: String? by mutableStateOf(null)
+    /** 本轮发送失败时保留的问题，供一键重试或回填编辑。 */
+    var failedQuestion: String? by mutableStateOf(null)
+    /** 本轮已完成翻检的本地工具 ID 列表，用于多步进度展示。 */
+    var completedTools: List<String> by mutableStateOf(emptyList())
+    /** 当前正在翻检的本地工具 ID。 */
+    var activeTool: String? by mutableStateOf(null)
     var statusHint: String? by mutableStateOf(null)
     var streamingPreview: String by mutableStateOf("")
     var errorMsg: String? by mutableStateOf(null)
     var activeJob: Job? = null
+
+    /** 平板从实体卡点「问 AI 导游」或点带实体锚点的追问时，覆盖当前工作台的上下文。 */
+    var activeContextOverride: GuideContext? by mutableStateOf(null)
+    /** 平板工作台待消费的自动提问（切到 Guide 页签后由 AiGuideSheet 发出并清空）。 */
+    var pendingInitialQuestion: String? by mutableStateOf(null)
+    /** 防重组重复自动发同一条 initialQuestion 的去重键。 */
+    var lastAutoSubmittedKey: String? = null
 
     /**
      * 当前端点对应的会话（由 Hearth Sans-IO Rust 引擎驱动）。
@@ -42,26 +58,57 @@ class AiGuideConversation {
         val token = state.currentAiToken(profile)
         val existing = session
         if (existing != null && sessionProfile == profile && sessionToken == token) return existing
+        val isSwitchingProfile = existing != null
+        activeJob?.cancel()
         val created = state.createHearthGuideSession(profile = profile)
         session = created
         sessionProfile = profile
         sessionToken = token
-        turns = emptyList()
-        input = ""
-        loading = false
-        statusHint = null
-        streamingPreview = ""
-        errorMsg = null
-        activeJob = null
+        // 仅在切换端点/密钥时清空旧对话；首次创建会话时保留外部刚写入的上下文或待发问题
+        if (isSwitchingProfile) {
+            clearUiState()
+        }
         return created
     }
 
-    /** 取消正在生成的回答；已完成的轮次与输入框草稿保留。 */
+    /** 取消正在生成的回答；若当前输入框为空，则把被中止的问题回填方便用户微调重发。 */
     fun cancel() {
         activeJob?.cancel()
         activeJob = null
+        val interrupted = pendingQuestion
+        if (!interrupted.isNullOrBlank() && input.isBlank()) {
+            input = interrupted
+        }
         loading = false
+        pendingQuestion = null
+        completedTools = emptyList()
+        activeTool = null
         statusHint = null
         streamingPreview = ""
+    }
+
+    /** 开启新对话：终止当前生成、清空底层 Hearth 会话历史与界面状态。 */
+    fun reset() {
+        activeJob?.cancel()
+        activeJob = null
+        session?.clear()
+        clearUiState()
+    }
+
+    private fun clearUiState() {
+        turns = emptyList()
+        input = ""
+        loading = false
+        pendingQuestion = null
+        failedQuestion = null
+        completedTools = emptyList()
+        activeTool = null
+        statusHint = null
+        streamingPreview = ""
+        errorMsg = null
+        activeContextOverride = null
+        pendingInitialQuestion = null
+        lastAutoSubmittedKey = null
+        activeJob = null
     }
 }

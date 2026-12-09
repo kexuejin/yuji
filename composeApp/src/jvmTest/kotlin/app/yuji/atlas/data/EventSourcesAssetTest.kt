@@ -18,10 +18,11 @@ import kotlin.test.assertTrue
 class EventSourcesAssetTest {
 
     private val root = File("src/commonMain/composeResources/files/atlas")
+    private val json = Json { ignoreUnknownKeys = true }
 
     @Test
     fun `每条出处都指向真实存在的大事`() {
-        val sources = Json { ignoreUnknownKeys = true }
+        val sources = json
             .decodeFromString<EventSourceFile>(File(root, "event_sources.json").readText()).sources
         val ids = GZIPInputStream(File(root, "lore.json.gz").inputStream()).bufferedReader().use { it.readText() }
         val known = Regex("\"id\":\"([^\"]+)\"")
@@ -35,7 +36,7 @@ class EventSourcesAssetTest {
 
     @Test
     fun `书名是简体且不带井号`() {
-        val sources = Json { ignoreUnknownKeys = true }
+        val sources = json
             .decodeFromString<EventSourceFile>(File(root, "event_sources.json").readText()).sources
         val bad = sources.values.flatten()
             .map { it.book }

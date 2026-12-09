@@ -33,8 +33,8 @@ object ChronicleBandMath {
         val total = TimelineWindow.totalYears()
         var y = 0f
         for ((i, dd) in d.withIndex()) {
-            val from = dd.year
-            val to = d.getOrNull(i + 1)?.year ?: yearRange.last
+            val from = dd.fromYear
+            val to = d.getOrNull(i + 1)?.fromYear ?: yearRange.last
             val segH = (dd.years / total) * h
             if (year < to || i == d.lastIndex) {
                 val inSeg = if (to == from) 1f
@@ -54,8 +54,8 @@ object ChronicleBandMath {
             val w = dd.years / total
             if (frac <= acc + w) {
                 val inSeg = ((frac - acc) / w).coerceIn(0f, 1f)
-                val from = dd.year
-                val to = d.getOrNull(i + 1)?.year ?: yearRange.last
+                val from = dd.fromYear
+                val to = d.getOrNull(i + 1)?.fromYear ?: yearRange.last
                 return (from + (to - from) * inSeg).toInt()
             }
             acc += w

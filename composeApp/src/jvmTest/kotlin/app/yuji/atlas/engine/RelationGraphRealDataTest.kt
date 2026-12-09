@@ -4,7 +4,6 @@ import app.yuji.atlas.core.pack.PackContent
 import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackStore
 import app.yuji.atlas.data.AtlasRepository
-import app.yuji.atlas.data.NarrativeIndex
 import app.yuji.atlas.data.NarrativeOverlay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -14,7 +13,7 @@ import kotlin.test.assertTrue
 class RelationGraphRealDataTest {
 
     private suspend fun loadedRealRepo(): AtlasRepository {
-        val repo = AtlasRepository()
+        val repo = AtlasRepository(assets = app.yuji.atlas.core.BundledAssetSource())
         assertTrue(repo.load().isSuccess)
         val packs = PackStore(repo.assets).load(AtlasRepository.BASE_SCHEMA_VERSION)
         val content = PackContent(repo.assets)
@@ -25,7 +24,7 @@ class RelationGraphRealDataTest {
         repo.installPackPersons(
             contentPacks.map { app.yuji.atlas.core.pack.PackPersons(it, runCatching { content.persons(it) }.getOrDefault(emptyList())) },
         )
-        NarrativeIndex.installPackOverlays(
+        repo.narrative.installPackOverlays(
             contentPacks.map { pack ->
                 NarrativeOverlay(
                     relations = runCatching { content.relations(pack) }.getOrDefault(emptyList()),
@@ -84,7 +83,12 @@ class RelationGraphRealDataTest {
         val liuxiu = RelationGraphBuilder.build(repo, GraphFocus.Person("qinshihuang"))
         assertTrue(liuxiu.nodes.isNotEmpty())
         if (liuxiu.edges.isNotEmpty()) {
-            assertTrue(liuxiu.edges.all { it.eventId != null })
+            // 派生边由事件共现生成，必须锚定事件；扩展包里的显式关系边可以不锚事件
+            // （RelationGraphView 对 eventId 为 null 的边已有降级处理），但不能悬空。
+            assertTrue(liuxiu.edges.filter { it.isDerived }.all { it.eventId != null })
+            liuxiu.edges.mapNotNull { it.eventId }.forEach { eid ->
+                assertTrue(repo.findEventById(eid) != null, "图谱边引用了不存在的事件: $eid")
+            }
             assertLayoutInsideBounds(liuxiu, 360f, 300f)
         }
 

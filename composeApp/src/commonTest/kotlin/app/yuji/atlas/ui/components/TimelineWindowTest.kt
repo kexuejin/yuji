@@ -20,16 +20,17 @@ class TimelineWindowTest {
     fun `槽宽加起来正好是全域跨度`() {
         val slots = ChronicleData.dynasties.indices.sumOf { i ->
             val s = TimelineWindow.slotOf(i, global)
-            s.last - s.first
+            s.last - s.first + 1
         }
-        assertEquals(global.last - global.first, slots)
+        assertEquals(global.last - global.first + 1, slots)
     }
 
     @Test
     fun `槽位首尾相接不留缝`() {
+        // 半开语义：每一年只属于一朝，槽位之间不共享端点（汉 -202..219，三国 220..280）。
         for (i in 0 until ChronicleData.dynasties.size - 1) {
             assertEquals(
-                TimelineWindow.slotOf(i, global).last,
+                TimelineWindow.slotOf(i, global).last + 1,
                 TimelineWindow.slotOf(i + 1, global).first,
                 "${ChronicleData.dynasties[i].name} 与下一朝的槽位不相接",
             )
@@ -38,7 +39,7 @@ class TimelineWindowTest {
 
     @Test
     fun `最窄的槽恰好等于最小视窗`() {
-        // 五代 955—975 是最窄一槽（20 年），正是 MIN_SPAN。
+        // 秦 -221..-203 是最窄一槽（19 个年份，差 18），正是 MIN_SPAN。
         // 若有人改动锚点，这条会立刻红，而不是等到真机上发现缩不进去。
         val narrowest = ChronicleData.dynasties.indices.minOf { i ->
             val s = TimelineWindow.slotOf(i, global)
@@ -134,13 +135,16 @@ class TimelineWindowTest {
     }
 
     @Test
-    fun `菜单区间取自脊槽而不是朝代文本`() {
-        // 诚实边界：菜单里的区间是「脊槽」（锚点到下一锚点），不是朝代实际起止年。
-        // 汉的 span 文本写「前202—220」，槽位却是 -111..238。这条把差异钉死，
-        // 免得以后有人「顺手修正」成 span，把「秦 15 年细如线」的纵轴比例一并改坏。
+    fun `脊槽区间与真实起始年同源`() {
+        // 2026-12-09 起：脊槽 = 本朝真实起始年 .. 下一朝真实起始年（与归属判定同源），
+        // 汉的槽因此是 -202..220，和 span 文本一致；纵轴高度仍走 years 权重，
+        // 「秦 15 年细如线」的定稿视觉不受影响。
         val han = ChronicleData.dynasties.first { it.name == "汉" }
-        val slot = TimelineWindow.slotOf(ChronicleData.dynasties.indexOf(han), global)
-        assertEquals(han.year, slot.first)
-        assertEquals(-111..238, slot)
+        val idx = ChronicleData.dynasties.indexOf(han)
+        val slot = TimelineWindow.slotOf(idx, global)
+        assertEquals(han.fromYear, slot.first)
+        assertEquals(-202, slot.first)
+        assertEquals(219, slot.last)
+        assertEquals(ChronicleData.dynasties[idx + 1].fromYear - 1, slot.last)
     }
 }

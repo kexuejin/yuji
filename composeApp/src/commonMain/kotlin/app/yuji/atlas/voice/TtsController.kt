@@ -51,6 +51,15 @@ class TtsController(private val speaker: Speaker = NoSpeaker) {
         speaker.speak(line)
     }
 
+    /** 用户显式点击「朗读」某段内容时直接播报，不受时间轴自动旁白开关限制。 */
+    fun speakNow(text: String) {
+        val line = text.trim()
+        if (line.isEmpty()) return
+        lastSpoken = line
+        speaking = true
+        speaker.speak(line)
+    }
+
     fun stop() {
         speaker.stop()
         speaking = false

@@ -1,6 +1,7 @@
 package app.yuji.atlas
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.window.ComposeUIViewController
 import app.yuji.atlas.ui.AtlasApp
 import app.yuji.atlas.voice.IosSpeaker
@@ -23,5 +24,6 @@ object DeepLinkInbox {
 
 /** iOS 入口：Swift 壳调用 MainViewController() 渲染 Compose UI。 */
 fun MainViewController() = ComposeUIViewController {
-    AtlasApp(deepLink = DeepLinkInbox.pending.value, speaker = IosSpeaker())
+    val speaker = remember { IosSpeaker() }
+    AtlasApp(deepLink = DeepLinkInbox.pending.value, speaker = speaker)
 }
