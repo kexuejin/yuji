@@ -22,8 +22,8 @@ python3 tools/build-data/sanitize_geojson.py --raw data/raw
 # 2. 导出知识层（人物/行迹/城市/大事/纪年）
 node tools/build-data/export_lore.js tools/vendor/jiangshan-map data/raw/lore
 
-# 3. 音频（public domain，从上游 assets 复制）
-mkdir -p data/raw/audio && cp tools/vendor/jiangshan-map/assets/audio/*.mp3 data/raw/audio/
+# 3. 音频：不需要装配。bundle 不含 mp3，App 首次点播时按 GuqinTrack.ogg 从公版来源
+#    （Wikimedia Commons，public domain）下载并缓存到外部数据目录（AudioStore）。
 
 # 3b. 地形晕渲瓦片（283 片 z5/6/7 webp → bundle，逐片校验尺寸/格式并写清单）
 python3 tools/build-data/vendor_relief_tiles.py

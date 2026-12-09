@@ -67,11 +67,14 @@ android {
     // 整包（解压 56MB / 压缩 15MB）只用于构建期门禁，运行期只读分片；不随 APK 分发。
     androidResources {
         // 整包只用于构建期门禁，不随 APK 分发（运行期只读分片）
-        ignoreAssetsPattern = "atlas.json"
+        ignoreAssetsPattern = "atlas.json:audio"
     }
     packaging {
         resources {
             excludes += "composeResources/**/files/atlas/atlas.json.gz"
+            // 音频不进安装包：曲目首次点播时按需下载（AudioStore + GuqinTrack.ogg），
+            // bundle 里若残留 audio/（fetch-atlas 全量拷贝会带进来）也不许进 APK。
+            excludes += "**/files/atlas/audio/**"
         }
     }
     compileOptions {

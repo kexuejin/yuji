@@ -39,8 +39,13 @@ def digest(p: Path) -> str:
     return h.hexdigest()
 
 
+AUDIO_DIR = "audio"  # 音频不进数据包/安装包：App 首次点播时按曲目从公版来源下载 ogg（AudioStore）
+
+
 def collect(bundle: Path, runtime: bool = False) -> list[Path]:
     files = sorted(p for p in bundle.rglob("*") if p.is_file())
+    # 音频不进数据包：App 首播时按 GuqinTrack.ogg 从公版来源按需下载（见 AudioStore）。
+    files = [p for p in files if AUDIO_DIR not in p.relative_to(bundle).parts]
     rel = [p.relative_to(bundle) for p in files]
     for need in (RUNTIME_REQUIRED if runtime else REQUIRED):
         if Path(need) not in rel:

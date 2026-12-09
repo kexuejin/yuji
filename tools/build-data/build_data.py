@@ -6,7 +6,7 @@
   geojson/snapshots/*.geojson  —— 合规导出的疆域快照（已去 CHGIS 层）
   lore/lore.json               —— 知识层（人物/地名/大事/纪年等）
   sources/*.json, topics/*.json —— 来源索引与专题（可选）
-  audio/*.mp3                  —— 古琴音频（public domain）
+  （古琴音频不进数据包：App 首次点播时按曲目从公版来源按需下载）
 
 输出（composeApp/src/commonMain/composeResources/files/atlas/）：
   atlas.json     —— 全量数据（gzip 后落盘为 atlas.json.gz）
@@ -319,14 +319,6 @@ def main() -> int:
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 音频复制（public domain）
-    audio_src = raw / "audio"
-    if audio_src.exists():
-        audio_dst = out / "audio"
-        audio_dst.mkdir(exist_ok=True)
-        for mp3 in audio_src.glob("*.mp3"):
-            shutil.copy2(mp3, audio_dst / mp3.name)
-
     prov = f"""# 数据来源与许可（DATA_PROVENANCE）
 
 生成日期：{date.today()}　数据版本：`{args.vendor_commit}` 
@@ -340,7 +332,7 @@ def main() -> int:
 | 廊道（corridors：长城/运河/丝路/海路） | 江山时序 `data/corridors.geojson` | GPL-3.0 | 按 from/to 年份过滤 |
 | 城邑/里程碑（settlements/milestones） | 江山时序 `data/*.geojson` | GPL-3.0 | 按年份过滤，点要素 |
 | 邻国（neighbors） | 江山时序 `data/neighbors.geojson` | GPL-3.0 | 静态面要素 |
-| 古琴音频 | Wikimedia Commons | public domain | 内置 |
+| 古琴音频 | Wikimedia Commons | public domain | **不进包**：App 首次点播时按曲目按需下载 ogg |
 | 地形晕渲 | 上游 SRTM 派生图 | public domain / GPL | 可选内置 |
 
 边界为示意性复原，非测绘成果，不得用于精确边界论证。转载须标注「江山时序 Jiangshan Atlas」及上游来源。

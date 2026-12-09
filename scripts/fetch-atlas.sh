@@ -51,6 +51,9 @@ fi
 DEST="composeApp/src/commonMain/composeResources/files/atlas"
 rm -rf "$DEST"; mkdir -p "$DEST"
 cp -R "$BUNDLE/." "$DEST/"
+# 音频不进 bundle/安装包：曲目首次点播时由 AudioStore 按 GuqinTrack.ogg 下载。
+# 数据包已不含音频；若拿到旧包（带 audio/ 约 19 MB 的 mp3）也清掉，避免被 Gradle 打进 APK。
+rm -rf "$DEST/audio"
 mkdir -p data/baseline && cp "$BUNDLE/atlas.json.gz" data/baseline/atlas.json.gz
 
 SNAPS=$(find "$DEST/snapshots" -name 's_*.json.gz' | wc -l | tr -d ' ')

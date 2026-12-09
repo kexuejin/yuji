@@ -6,20 +6,21 @@
 - iOS：`iosApp/Yuji.xcodeproj` 的 `CURRENT_PROJECT_VERSION` / `MARKETING_VERSION`
 - Git：`git tag -a vX.Y.Z -m "..."`，推 tag 后在 GitHub 建 Release
 
-## 数据与音频资产（不进 git）
+## 数据资产（不进 git）
 
 ```bash
-# 数据包：223 段拆片 + 图层 + 知识层（约 55 MB）
+# 数据包：223 段拆片 + 图层 + 知识层 + 地形瓦片（约 46 MB，不含音频）
 python3 tools/release-data.py pack \
   --bundle composeApp/src/commonMain/composeResources/files/atlas \
   --version data-v1 --out dist
 # 产出 dist/atlas-data-v1.zip 与 dist/atlas-data-v1.manifest.json（逐文件 sha256）
-
-# 古琴音频（5 首 public domain，约 19 MB）
-# 来源逐首见 DATA_PROVENANCE.md
 ```
 
-发布：`gh release create vX.Y.Z dist/atlas-data-v1.zip dist/atlas-data-v1.manifest.json dist/yuji-audio-v1.zip`
+发布：`gh release create vX.Y.Z dist/atlas-data-v1.zip dist/atlas-data-v1.manifest.json`
+
+> 音频不是发布资产，也不进 APK/data 包：bundle 里没有 mp3，古琴首次点播时按曲目
+> 从公版来源下载 ogg（`AudioStore.ensure`），缓存到 App 外部数据目录。来源见
+> `DATA_PROVENANCE.md`。安装包因此比旧版小约 19 MB，数据包小约 19 MB。
 
 ## 扩展包目录（在线更新入口，可选）
 
@@ -92,12 +93,6 @@ gh secret set ANDROID_KEY_PASSWORD
 ```
 
 > 为什么这一步必须由人来做：AI 代理侧的安全网对 keystore/私钥类路径有硬 deny 规则（连在命令里出现路径都会被整条拦下），这是有意的设计，不是缺权限。脚本因此设计为“在本机跑、值不出本机”。
-
-### 可选仓库 Variable
-
-| Variable | 作用 |
-|---|---|
-| `AUDIO_ZIP_URL` | 音频包直链；设置后 Release 会附带 `yuji-audio-v1.zip`（音频不随数据包，App 也可直接从公版来源按需下载） |
 
 ### 发布步骤
 

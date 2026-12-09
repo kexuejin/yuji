@@ -23,7 +23,6 @@ concurrency:
 env:
   TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
   DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-  AUDIO_ZIP_URL: ${{ vars.AUDIO_ZIP_URL }}
 
 jobs:
   release:
@@ -116,13 +115,6 @@ jobs:
           cp "dist/atlas-${TAG_NAME}-data.zip" "dist/assets/"
           cp "dist/atlas-${TAG_NAME}-data.manifest.json" "dist/assets/"
           (cd dist/assets && sha256sum * > SHA256SUMS)
-
-      - name: 附带音频包（可选）
-        if: env.AUDIO_ZIP_URL != ''
-        run: |
-          set -euo pipefail
-          curl -fsSL "$AUDIO_ZIP_URL" -o "dist/assets/yuji-audio-v1.zip"
-          (cd dist/assets && sha256sum yuji-audio-v1.zip >> SHA256SUMS)
 
       - name: 上传构建产物（dry-run 用）
         if: env.DRY_RUN == 'true'

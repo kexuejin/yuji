@@ -51,4 +51,6 @@ python3 tools/build-data/vendor_relief_tiles.py
 - 事件与人物补丁（灭韩/灭楚、4 条人物标签、4 份小传）在本地
   `tools/build-data/data/supplements/`，已在 2026-12-05 的回灌中并入整包；
   复算时若不含补丁，整包 sha 会不同，`verify_split.py` 会判红。
-- 古琴音频暂不随包：Release 资产单独分发，App 内按需下载（待实现）。
+- 古琴音频不进数据包、也不进 APK：bundle 里没有 mp3，App 首次点播时按曲目从公版来源
+  下载 ogg（`AudioStore.ensure`）并缓存到外部数据目录；曲目来源见上游 `lore` 的
+  `GuqinTrack.ogg`（Wikimedia Commons，public domain）。
