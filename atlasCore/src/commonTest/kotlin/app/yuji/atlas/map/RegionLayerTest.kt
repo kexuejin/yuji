@@ -111,4 +111,21 @@ class RegionLayerTest {
         assertTrue(RegionLayer.matchingPolities(hanSnap, dongHan).isEmpty())
         assertEquals(null, RegionLayer.polityAnchor(hanSnap, dongHan))
     }
+
+    @Test
+    fun `自绘政区几何包识别仅在全部政区为own时成立`() {
+        assertFalse(RegionLayer.usesOwnRegionGeometry(null))
+        assertFalse(RegionLayer.usesOwnRegionGeometry(snap))
+
+        val ownSnap = Snapshot(
+            name = "s_tang_a5",
+            features = listOf(
+                polity("唐", "#c6952b", role = "main"),
+                polity("吐蕃", "#a8583b", role = "rival"),
+                GeoFeature(properties = GeoProperties(layer = "region", title = "关内道", category = "道", kind = "own")),
+                GeoFeature(properties = GeoProperties(layer = "region", title = "陇右道", category = "道", kind = "own")),
+            ),
+        )
+        assertTrue(RegionLayer.usesOwnRegionGeometry(ownSnap))
+    }
 }

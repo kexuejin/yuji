@@ -44,6 +44,15 @@ object RegionLayer {
         snapshot?.features?.filter { it.properties.layer == LAYER } ?: emptyList()
 
     /**
+     * 当前快照的政区是否全部来自自绘几何包（`kind == "own"`，如唐·贞观十道与开元十五道）。
+     * 这类示意政区面向主角朝代绘制，裁切蒙版应仅保留主角政权，避免越界穿入吐蕃/南诏等敌对政权。
+     */
+    fun usesOwnRegionGeometry(snapshot: Snapshot?): Boolean {
+        val regs = regions(snapshot)
+        return regs.isNotEmpty() && regs.all { it.properties.kind == "own" }
+    }
+
+    /**
      * 当前缩放值得写名字的政区。zoom 不够、没有定位锚点、没有名字、
      * 或者不是一级政区，一律不出——宁可少写，也不让地图变成一张字牌。
      */

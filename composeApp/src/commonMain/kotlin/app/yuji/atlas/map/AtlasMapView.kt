@@ -375,8 +375,16 @@ fun AtlasMapView(
             buildPathSet(RegionLayer.regions(snapshot), w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom)
         }
         val polityClipPath = remember(snapshot?.name, w, h, bbox, territoryGroups) {
-            val paths = territoryGroups.flatMap { it.paths }
-            if (paths.size < 2) null else Path().apply {
+            // 政区界线绝不裁进邻邦（neighbor）的近透明占位面，否则自绘道界会穿出河西/塞北落到荒漠里；
+            // 若当前政区全部来自单朝自绘几何包（如 tang-dao），进一步只裁切到主角政权（如唐），不越入吐蕃/南诏。
+            val nonNeighbor = territoryGroups.filterNot { it.isNeighbor }
+            val clipGroups = if (RegionLayer.usesOwnRegionGeometry(snapshot)) {
+                nonNeighbor.filter { it.isMain }.ifEmpty { nonNeighbor }
+            } else {
+                nonNeighbor
+            }
+            val paths = clipGroups.flatMap { it.paths }
+            if (paths.isEmpty()) null else Path().apply {
                 fillType = PathFillType.NonZero
                 for (p in paths) addPath(p)
             }
