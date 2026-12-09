@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.PathEffect
@@ -215,6 +217,33 @@ fun AtlasMapView(
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
         val bbox = snapshot?.bbox?.ifEmpty { null } ?: listOf(58.0, 2.0, 152.0, 62.0)
+        // 地形晕渲瓦片（批次 2026-12）：底图 relief_warped 只有 15 px/度，放大 2× 以上就糊。
+        // 上游 2026-11 起发布 z5/6/7 的 512px 晕渲切片（装配见 tools/build-data/vendor_relief_tiles.py），
+        // 这里按「屏幕像素/度」挑层级铺上去；没放大时仍只用底图，不多解一张图。
+        val reliefTiles = remember {
+            ReliefTileStore(readBytes = { path -> runCatching { Res.readBytes(path) }.getOrNull() })
+        }
+        LaunchedEffect(reliefTiles) { reliefTiles.ensureIndex() }
+        // 计划只在相机/尺寸/索引真的变了才重算：把连续量量化成台阶，否则捏合时每帧都要
+        // 重枚举一遍片键并重排（几十个键 + 排序），还会不停重启加载协程。
+        val reliefPlan = remember(
+            (cam.zoom * 100f).roundToInt(),
+            (cam.panX / 16f).roundToInt(),
+            (cam.panY / 16f).roundToInt(),
+            w, h, bbox, reliefTiles.index, layers.relief,
+        ) {
+            if (!layers.relief) null
+            else reliefTiles.plan(Viewport(bbox, w, h, cam.zoom, cam.panX, cam.panY), BASE_CACHE_MARGIN)
+        }
+        // 整套解码完成的那一帧（null = 还没就绪，继续只画底图）。绘制与缓存键都只看它，
+        // 保证「位图里的瓦片」与「缓存键」永远一致。
+        val reliefFrame = reliefTiles.frame?.takeIf { it.key == reliefPlan?.key }
+        LaunchedEffect(reliefPlan) {
+            val plan = reliefPlan ?: return@LaunchedEffect
+            // 手势停一下再解：捏合途中挑中的层级常常几十毫秒后就被下一档替换（上游去抖 40ms）。
+            delay(80)
+            reliefTiles.load(plan)
+        }
         // 批次5.2：Google Earth 式铺满视口（cover）而非 contain 留白——
         // 定稿设计 :49 与用户 m10746「地图铺满视口」已拍板。z_cover 让 bbox 短边正好铺满视口，
         // 长边因等比投影必然超出（由 clampPan 允许在边界内拖动查看），不再露米纸底。
@@ -468,6 +497,38 @@ fun AtlasMapView(
                 )
             }
 
+            // 地形晕渲瓦片：底图之上、疆域之下（与上游「底图在下、细片压上」同序）。
+            // 片是不透明的（上游 index.html:988 把透明度放在外层 wrapper 上，避免与底图双叠），
+            // 所以每片先按同一矩形铺一层纸底把底图盖掉、再按同一 alpha 画片——否则瓦片覆盖的
+            // 陆地会比周围深一档，在片边界露出一块长方形补丁。
+            val tileFrame = reliefFrame
+            if (tileFrame != null && tileFrame.tiles.isNotEmpty()) {
+                val tileAlpha = if (darkUi) 0.9f else 0.5f
+                val tileTint = if (darkUi) ColorFilter.tint(ReliefDarkTint, BlendMode.Modulate) else null
+                for (t in tileFrame.tiles) {
+                    val (lx, ty) = anchorVp.toScreen(t.tile.lonWest, t.tile.latNorth)
+                    val (rx, by) = anchorVp.toScreen(t.tile.lonEast, t.tile.latSouth)
+                    val left = floor(lx).toInt()
+                    val top = floor(ty).toInt()
+                    // +1px 重叠遮缝：相邻片各自取整会对不齐，露出发丝级纸色缝
+                    val width = ceil(rx).toInt() - left + ReliefTiles.SEAM_OVERLAP_PX
+                    val height = ceil(by).toInt() - top + ReliefTiles.SEAM_OVERLAP_PX
+                    if (width <= 0 || height <= 0) continue
+                    drawRect(
+                        paper,
+                        topLeft = Offset(left.toFloat(), top.toFloat()),
+                        size = Size(width.toFloat(), height.toFloat()),
+                    )
+                    drawImage(
+                        t.image,
+                        dstOffset = IntOffset(left, top),
+                        dstSize = IntSize(width, height),
+                        alpha = tileAlpha,
+                        colorFilter = tileTint,
+                    )
+                }
+            }
+
             if (layers.territory) {
                 // 一政权一色：填充用「tint 抬向纸色」的淡彩，描边用原 tint 加深——
                 // 这样「战国七雄」是七块冷暖不同的地盘，「大一统」是一整块，两者一眼能分开。
@@ -557,9 +618,13 @@ fun AtlasMapView(
         val baseCacheKey = remember(
             snapshot?.name, w, h, bbox, darkUi, layers.relief,
             layers.territory, layers.regions, layers.hydro, layers.corridors, relief, zoomBucket,
+            // 瓦片整套就绪/换层级/换片集时静态位图必须重画（不能只改绘制、不换键：
+            // 位图是缓存产物，键不变就永远是上一版的样子）
+            reliefFrame?.key,
         ) {
             "${snapshot?.name}|$w|$h|$bbox|$darkUi|$relief|${layers.relief}|" +
-                "${layers.territory}|${layers.regions}|${layers.hydro}|${layers.corridors}|$zoomBucket"
+                "${layers.territory}|${layers.regions}|${layers.hydro}|${layers.corridors}|$zoomBucket|" +
+                "${reliefFrame?.key ?: "-"}"
         }
         val cacheDensity = density
         LaunchedEffect(baseCacheKey, snapshot?.name) {
