@@ -47,7 +47,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: 单元测试
-        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
+        run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest -Pyuji.enableHearth=${{ vars.HEARTH_ENABLED == 'true' && 'true' || 'false' }} --console=plain
 
       - name: 装配数据资产（含内置古琴音频）
         env:
@@ -91,7 +91,7 @@ jobs:
       - name: 构建 APK
         run: |
           set -euo pipefail
-          ./gradlew :androidApp:assembleRelease --console=plain
+          ./gradlew :androidApp:assembleRelease -Pyuji.enableHearth=${{ vars.HEARTH_ENABLED == 'true' && 'true' || 'false' }} --console=plain
           if [ "$DRY_RUN" != "true" ]; then
             BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
             "$BT/apksigner" verify --print-certs androidApp/build/outputs/apk/release/androidApp-release.apk
