@@ -101,4 +101,80 @@ class AtlasRepositoryStateTest {
         assertEquals(-215, p.toYear)
         assertEquals(null, p.appear, "显式 null 也要保 null")
     }
+
+    @Test
+    fun `installPackBundle swaps overlay state atomically under concurrent reads`() = runBlocking {
+        val repo = AtlasRepository(readBytes = { gz("[]") })
+        val bundle = """{"lore":{"PERSON_PROFILES":[{"key":"base_p","zh":"基础人物"}]},"snapshots":[]}"""
+        assertTrue(repo.loadFromJsonText(bundle).isSuccess)
+
+        val readerErrors = java.util.concurrent.atomic.AtomicInteger(0)
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val reader = Thread {
+            while (!stop.get()) {
+                try {
+                    repo.allEvents()
+                    repo.findPerson("p0")
+                    repo.persons().size
+                } catch (_: Throwable) {
+                    readerErrors.incrementAndGet()
+                }
+            }
+        }
+        reader.start()
+        try {
+            repeat(30) { round ->
+                val evManifest = app.yuji.atlas.core.pack.PackManifest(
+                    id = "pack-ev-$round",
+                    version = 1,
+                    kind = app.yuji.atlas.core.pack.PackKind.CONTENT,
+                    scope = app.yuji.atlas.core.pack.PackScope(
+                        dynasties = listOf("tang"),
+                        dimensions = listOf(app.yuji.atlas.core.pack.Dimension.EVENTS),
+                    ),
+                    license = "GPL-3.0",
+                )
+                val personManifest = evManifest.copy(
+                    id = "pack-p-$round",
+                    scope = app.yuji.atlas.core.pack.PackScope(
+                        dynasties = listOf("tang"),
+                        dimensions = listOf(app.yuji.atlas.core.pack.Dimension.PERSONS),
+                    ),
+                )
+                val events = listOf(
+                    app.yuji.atlas.core.pack.PackEvents(
+                        evManifest,
+                        listOf(
+                            app.yuji.atlas.model.LandmarkEvent(
+                                id = "ev_$round",
+                                dynastyKey = "tang",
+                                year = 700 + round,
+                                zh = "事件$round",
+                            ),
+                        ),
+                    ),
+                )
+                val persons = listOf(
+                    app.yuji.atlas.core.pack.PackPersons(
+                        personManifest,
+                        listOf(
+                            app.yuji.atlas.model.PersonProfile(
+                                key = "p$round",
+                                zh = "人物$round",
+                            ),
+                        ),
+                    ),
+                )
+                repo.installPackBundle(
+                    app.yuji.atlas.data.PackInstallPayload(events = events, persons = persons),
+                )
+            }
+        } finally {
+            stop.set(true)
+            reader.join(2000)
+        }
+        assertEquals(0, readerErrors.get(), "并发读写叠加状态不能抛异常")
+        assertEquals("事件29", repo.allEvents().single().zh)
+        assertEquals("人物29", repo.findPerson("p29")?.zh)
+    }
 }

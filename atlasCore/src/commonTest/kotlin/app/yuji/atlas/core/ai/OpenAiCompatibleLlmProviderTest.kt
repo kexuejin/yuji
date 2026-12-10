@@ -248,6 +248,75 @@ class OpenAiCompatibleLlmProviderTest {
         assertEquals("-119", toolTurn.toolCalls[0].arguments["year"].toString())
     }
 
+    @Test
+    fun completeStream_returns_error_on_inline_sse_error_and_separates_unindexed_tool_calls() = runTest {
+        val errorSse = listOf(
+            """data: {"choices":[{"delta":{"content":"前半句"}}]}""",
+            """data: {"error":{"code":"context_length_exceeded","message":"context window full"}}""",
+        )
+        val errorTransport = object : HttpTransport {
+            override suspend fun getJson(url: String, headers: Map<String, String>, timeoutMs: Long) =
+                HttpResponse(200, "{}")
+
+            override suspend fun postJson(url: String, headers: Map<String, String>, body: String, timeoutMs: Long) =
+                HttpResponse(200, "")
+
+            override suspend fun postJsonStream(
+                url: String,
+                headers: Map<String, String>,
+                body: String,
+                timeoutMs: Long,
+                onLine: suspend (String) -> Unit,
+            ): HttpResponse {
+                for (line in errorSse) onLine(line)
+                return HttpResponse(200, "")
+            }
+        }
+        val provider = OpenAiCompatibleLlmProvider(
+            AiEndpointProfile.fromPreset("ds", AiProviderPreset.DEEPSEEK),
+            { "tok" },
+            errorTransport,
+        )
+        val errTurn = provider.completeStream(LlmRequest(system = "sys", user = "hi", tools = emptyList())) {}
+        assertEquals("context window full", errTurn.error)
+        assertEquals(LlmErrorKind.CONTEXT_LENGTH_EXCEEDED, errTurn.errorKind)
+
+        // 验证无 index 字段时按 rawId 变化分配独立槽位
+        val noIndexLines = listOf(
+            """data: {"choices":[{"delta":{"tool_calls":[{"id":"call_a","function":{"name":"events_by_year","arguments":"{\"year\":755}"}}]}}]}""",
+            """data: {"choices":[{"delta":{"tool_calls":[{"id":"call_b","function":{"name":"places_by_year","arguments":"{\"year\":755}"}}]}}]}""",
+            """data: [DONE]""",
+        )
+        val noIndexTransport = object : HttpTransport {
+            override suspend fun getJson(url: String, headers: Map<String, String>, timeoutMs: Long) =
+                HttpResponse(200, "{}")
+
+            override suspend fun postJson(url: String, headers: Map<String, String>, body: String, timeoutMs: Long) =
+                HttpResponse(200, "")
+
+            override suspend fun postJsonStream(
+                url: String,
+                headers: Map<String, String>,
+                body: String,
+                timeoutMs: Long,
+                onLine: suspend (String) -> Unit,
+            ): HttpResponse {
+                for (line in noIndexLines) onLine(line)
+                return HttpResponse(200, "")
+            }
+        }
+        val turn = OpenAiCompatibleLlmProvider(
+            AiEndpointProfile.fromPreset("ds", AiProviderPreset.DEEPSEEK),
+            { "tok" },
+            noIndexTransport,
+        ).completeStream(LlmRequest(system = "sys", user = "hi", tools = emptyList())) {}
+        assertEquals(2, turn.toolCalls.size)
+        assertEquals("call_a", turn.toolCalls[0].callId)
+        assertEquals("events_by_year", turn.toolCalls[0].toolId)
+        assertEquals("call_b", turn.toolCalls[1].callId)
+        assertEquals("places_by_year", turn.toolCalls[1].toolId)
+    }
+
     private fun dummyTool(id: String) = object : AtlasTool {
         override val spec = ToolSpec(id, "desc", buildJsonObject { put("type", "object") })
         override suspend fun run(args: JsonObject) = ToolResult(ok = true)

@@ -31,8 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # tag push 时 github.ref 就是该 tag；手动 dispatch 时是所选分支，便于 dry-run 验证当前代码
-          ref: ${{ github.ref }}
+          # 非 dry-run 发布强制检出目标 tag，防止手动 dispatch 在 main 分支误覆盖历史 tag 资产；
+          # dry-run 验证保留当前分支代码。
+          ref: ${{ (env.DRY_RUN != 'true' && github.event.inputs.tag) || github.ref }}
           fetch-depth: 0
 
       - uses: actions/setup-java@v4

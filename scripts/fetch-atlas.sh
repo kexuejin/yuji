@@ -40,7 +40,16 @@ fi
 [ -f "$BUNDLE/atlas.json.gz" ] || { [ -d "$BUNDLE/atlas" ] && BUNDLE="$BUNDLE/atlas"; }
 
 EXPECT_SHA=$(python3 -c 'import json;print(json.load(open("data/atlas.manifest.json"))["atlasSha256"])')
-ACTUAL_SHA=$(shasum -a 256 "$BUNDLE/atlas.json.gz" | cut -d' ' -f1)
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
+  fi
+}
+ACTUAL_SHA=$(sha256_of "$BUNDLE/atlas.json.gz")
 if [ "$EXPECT_SHA" != "$ACTUAL_SHA" ]; then
   echo "✗ 整包 sha256 不匹配" >&2
   echo "  期望 $EXPECT_SHA" >&2
@@ -65,5 +74,9 @@ AUDIO=$(find "$DEST/audio" -name '*.m4a' 2>/dev/null | wc -l | tr -d ' ')
 [ "$SNAPS" -ge 200 ] || { echo "✗ 快照分片只有 $SNAPS 片（<200）" >&2; exit 1; }
 [ "$LAYERS" -ge 7 ] || { echo "✗ 图层只有 $LAYERS 片（<7）" >&2; exit 1; }
 [ "$AUDIO" -ge 5 ] || { echo "✗ 古琴音频只有 $AUDIO 首（<5）：数据包应含 audio/*.m4a" >&2; exit 1; }
+
+if [ -f "tools/build-data/verify_split.py" ]; then
+  python3 tools/build-data/verify_split.py
+fi
 
 echo "✓ 数据装配完成：$SNAPS 快照 / $LAYERS 图层 / $AUDIO 首音频 / 整包 sha256 $ACTUAL_SHA"

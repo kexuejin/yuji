@@ -305,7 +305,7 @@ fun AtlasMapView(
             cam.zoom < 6.4f -> 4f
             else -> 8f
         }
-        val territoryGroups = remember(snapshot?.name, w, h, bbox, zoomBucket) {
+        val territoryGroups = remember(snapshot, w, h, bbox, zoomBucket) {
             RegionLayer.polities(snapshot)
                 .groupBy {
                     Triple(it.properties.tint, it.properties.role == "main", it.properties.role == "neighbor")
@@ -322,17 +322,17 @@ fun AtlasMapView(
                 }
                 .sortedWith(compareBy({ if (it.isNeighbor) 0 else 1 }, { if (it.isMain) 1 else 0 }))
         }
-        val currentSigs = remember(snapshot?.name) {
+        val currentSigs = remember(snapshot) {
             RegionLayer.polities(snapshot).mapNotNull { it.geometry?.ringSignature() }.toSet()
         }
-        val highlightedPolityFeatures = remember(snapshot?.name, highlightedPolity?.key) {
+        val highlightedPolityFeatures = remember(snapshot, highlightedPolity?.key) {
             RegionLayer.matchingPolities(snapshot, highlightedPolity)
         }
-        val highlightedPolityPaths = remember(snapshot?.name, highlightedPolity?.key, w, h, bbox, zoomBucket) {
+        val highlightedPolityPaths = remember(snapshot, highlightedPolity?.key, w, h, bbox, zoomBucket) {
             if (highlightedPolityFeatures.isEmpty()) emptyList<Path>() to null
             else buildPathSet(highlightedPolityFeatures, w, h, bbox, 0.2f / zoomBucket, close = true, merge = false)
         }
-        val ghostPaths = remember(ghost?.name, snapshot?.name, w, h, bbox, zoomBucket) {
+        val ghostPaths = remember(ghost, snapshot, w, h, bbox, zoomBucket) {
             val g = ghost ?: return@remember emptyList<Path>() to null
             val changed = RegionLayer.polities(g).filter { ft ->
                 val sig = ft.geometry?.ringSignature()
@@ -371,10 +371,10 @@ fun AtlasMapView(
                 w, h, bbox, 0.2f / zoomBucket, close = false, merge = mergeForZoom,
             )
         }
-        val regionPaths = remember(snapshot?.name, w, h, bbox, zoomBucket) {
+        val regionPaths = remember(snapshot, w, h, bbox, zoomBucket) {
             buildPathSet(RegionLayer.regions(snapshot), w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom)
         }
-        val polityClipPath = remember(snapshot?.name, w, h, bbox, territoryGroups) {
+        val polityClipPath = remember(snapshot, w, h, bbox, territoryGroups) {
             // 政区界线绝不裁进邻邦（neighbor）的近透明占位面，否则自绘道界会穿出河西/塞北落到荒漠里；
             // 若当前政区全部来自单朝自绘几何包（如 tang-dao），进一步只裁切到主角政权（如唐），不越入吐蕃/南诏。
             val nonNeighbor = territoryGroups.filterNot { it.isNeighbor }
@@ -391,22 +391,32 @@ fun AtlasMapView(
         }
 
         var baseCache by remember { mutableStateOf<BaseMapCache?>(null) }
+        val snapshotFeatureSig = remember(snapshot) {
+            val fs = snapshot?.features
+            "${fs?.size ?: 0}:${RegionLayer.regions(snapshot).size}:${RegionLayer.usesOwnRegionGeometry(snapshot)}"
+        }
         val baseCacheKey = remember(
-            snapshot?.name, w, h, bbox, darkUi, layers.relief,
+            snapshot?.name, snapshotFeatureSig, w, h, bbox, darkUi, layers.relief,
             layers.territory, layers.regions, layers.hydro, layers.corridors, relief, zoomBucket,
             reliefFrame?.key,
         ) {
-            "${snapshot?.name}|$w|$h|$bbox|$darkUi|$relief|${layers.relief}|" +
+            "${snapshot?.name}|$snapshotFeatureSig|$w|$h|$bbox|$darkUi|$relief|${layers.relief}|" +
                 "${layers.territory}|${layers.regions}|${layers.hydro}|${layers.corridors}|$zoomBucket|" +
                 "${reliefFrame?.key ?: "-"}"
         }
         val cacheDensity = density
-        LaunchedEffect(baseCacheKey, snapshot?.name) {
-            if (snapshot == null) {
+        LaunchedEffect(baseCacheKey, snapshot) {
+            if (snapshot == null || w <= 0f || h <= 0f) {
                 baseCache = null
                 return@LaunchedEffect
             }
             val margin = BASE_CACHE_MARGIN
+            val bmpW = (w + margin * 2f).toInt().coerceAtLeast(1)
+            val bmpH = (h + margin * 2f).toInt().coerceAtLeast(1)
+            if (bmpW.toLong() * bmpH.toLong() > MAX_BASE_CACHE_PIXELS) {
+                baseCache = null
+                return@LaunchedEffect
+            }
             snapshotFlow {
                 val c = baseCache
                 val drifted = c == null || c.key != baseCacheKey ||
@@ -419,8 +429,6 @@ fun AtlasMapView(
                 .collectLatest { target ->
                     val (z0, px0, py0) = target ?: return@collectLatest
                     delay(60)
-                    val bmpW = (w + margin * 2f).toInt().coerceAtLeast(1)
-                    val bmpH = (h + margin * 2f).toInt().coerceAtLeast(1)
                     val bitmap = withContext(Dispatchers.Default) {
                         val image = ImageBitmap(bmpW, bmpH)
                         UiCanvas(image).let { offscreen ->

@@ -69,7 +69,7 @@ kotlin {
                 implementation(libs.windowsizeclass)
                 implementation(libs.lucide.icons)
                 if (enableHearth) {
-                    implementation("io.github.kexuejin:hearth:0.1.0")
+                    implementation(libs.hearth)
                 }
             }
         }

@@ -59,7 +59,11 @@ object PackResolver {
         if (manifest.protocolVersion !in 1..PackSchema.PROTOCOL_VERSION) {
             errors += "不支持的扩展包协议版本：${manifest.protocolVersion}（当前支持 ≤ ${PackSchema.PROTOCOL_VERSION}）"
         }
-        if (manifest.id.isBlank()) errors += "id 不能为空"
+        if (manifest.id.isBlank()) {
+            errors += "id 不能为空"
+        } else if (manifest.id.contains('/') || manifest.id.contains('\\') || manifest.id.contains("..") || manifest.id.startsWith('.')) {
+            errors += "非法扩展包 id（禁止路径分隔符或隐藏前缀）：${manifest.id}"
+        }
         if (manifest.requiresBaseSchema > baseSchema) {
             errors += "包需要 base schema ${manifest.requiresBaseSchema}，当前为 $baseSchema；请先更新数据包"
         }

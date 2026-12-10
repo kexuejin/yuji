@@ -18,8 +18,22 @@ jobs:
         with:
           python-version: "3.12"
       - name: python deps（数据门禁用）
-        run: python3 -m pip install --quiet pyyaml
+        run: python3 -m pip install --quiet pyyaml pillow
       - uses: gradle/actions/setup-gradle@v4
+      - name: python & i18n / pack gates
+        run: |
+          python3 -m unittest discover -s tools/ingest/tests -q
+          python3 tools/build-data/extract_strings.py --self-test
+          python3 tools/build-data/extract_strings.py --check
+          python3 tools/build-data/build_english_strings.py --check
+          python3 tools/build-data/verify_packs.py --self-test
+          python3 tools/build-data/verify_packs.py
+          python3 tools/build-data/build_packs.py --self-test
+          python3 tools/build-data/build_tang_shi_pack.py --check
+          python3 tools/build-data/build_tang_dao_pack.py --check
+          python3 tools/build-data/test_pack_pipeline.py
+          python3 tools/build-data/vendor_relief_tiles.py --self-test
+          python3 tools/build-data/vendor_relief_tiles.py --check
       - name: unit tests
         run: ./gradlew :atlasCore:jvmTest :composeApp:jvmTest -Pyuji.enableHearth=${{ vars.HEARTH_ENABLED == 'true' && 'true' || 'false' }} --console=plain
       - name: android debug build

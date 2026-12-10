@@ -79,7 +79,12 @@ class PackInstaller(
             return Result.failure(IllegalArgumentException("包源地址仅支持 HTTPS 或本地回环地址"))
         }
         return try {
-            val resp = http.getBytes(url, timeoutMs = 15_000L)
+            val resp = http.getBytesCapped(
+                url = url,
+                timeoutMs = 15_000L,
+                maxBytes = MAX_MANIFEST_BYTES.toInt(),
+                urlValidator = ::isAllowedUrl,
+            )
             if (!resp.isOk) {
                 return Result.failure(IllegalStateException(resp.error ?: "拉取目录失败（HTTP ${resp.statusCode}）"))
             }
@@ -119,7 +124,12 @@ class PackInstaller(
     ): ManifestFetchResult {
         onProgress(progressText)
         val manifestResp = try {
-            http.getBytes(manifestUrl, timeoutMs = 20_000L)
+            http.getBytesCapped(
+                url = manifestUrl,
+                timeoutMs = 20_000L,
+                maxBytes = MAX_MANIFEST_BYTES.toInt(),
+                urlValidator = ::isAllowedUrl,
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
@@ -187,7 +197,13 @@ class PackInstaller(
                 }
                 onProgress("正在下载并校验 ${file.path}（${idx + 1}/$total）…")
                 val fileUrl = "$base/${file.path}"
-                val fileResp = http.getBytes(fileUrl, timeoutMs = 45_000L)
+                val cap = file.bytes.coerceIn(0L, MAX_FILE_BYTES).toInt()
+                val fileResp = http.getBytesCapped(
+                    url = fileUrl,
+                    timeoutMs = 45_000L,
+                    maxBytes = cap,
+                    urlValidator = ::isAllowedUrl,
+                )
                 if (!fileResp.isOk) {
                     return InstallResult.Failed("${file.path} 下载失败：${fileResp.error ?: "HTTP ${fileResp.statusCode}"}")
                 }

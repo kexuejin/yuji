@@ -77,6 +77,9 @@ class OpenAiCompatibleLlmProvider(
         val textBuf = StringBuilder()
         val reasoningBuf = StringBuilder()
         val toolCallBuilders = linkedMapOf<Int, StreamToolCallAcc>()
+        var streamError: Pair<LlmErrorKind, String>? = null
+        var nextAutoIndex = 0
+        var lastToolId = ""
 
         val resp = transport.postJsonStream(
             url = url,
@@ -85,6 +88,14 @@ class OpenAiCompatibleLlmProvider(
         ) { rawLine ->
             val data = parseSseFrame(rawLine) ?: return@postJsonStream
             val chunk = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@postJsonStream
+            val errObj = chunk["error"] as? JsonObject
+            if (errObj != null) {
+                val msg = errObj["message"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    .ifEmpty { errObj.toString().take(200) }
+                val (kind, formatted) = classifyError(0, errObj.toString())
+                streamError = kind to if (msg.isNotBlank()) msg else formatted
+                return@postJsonStream
+            }
             val choices = chunk["choices"] as? JsonArray ?: return@postJsonStream
             for (choiceElem in choices) {
                 val delta = runCatching { choiceElem.jsonObject["delta"]?.jsonObject }.getOrNull() ?: continue
@@ -98,11 +109,21 @@ class OpenAiCompatibleLlmProvider(
                 val rawCalls = delta["tool_calls"] as? JsonArray ?: continue
                 for (callElem in rawCalls) {
                     val obj = runCatching { callElem.jsonObject }.getOrNull() ?: continue
-                    val idx = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                    val rawId = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val explicitIdx = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    val idx = if (explicitIdx != null) {
+                        explicitIdx
+                    } else {
+                        if (rawId.isNotEmpty() && rawId != lastToolId && toolCallBuilders.isNotEmpty()) {
+                            nextAutoIndex++
+                        }
+                        if (rawId.isNotEmpty()) lastToolId = rawId
+                        nextAutoIndex
+                    }
                     val acc = toolCallBuilders.getOrPut(idx) { StreamToolCallAcc() }
-                    obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { acc.id = it }
+                    if (rawId.isNotEmpty()) acc.id = rawId
                     val fn = obj["function"]?.jsonObject
-                    fn?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { acc.name = it }
+                    fn?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { acc.name += it }
                     fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { acc.args.append(it) }
                 }
             }
@@ -111,6 +132,9 @@ class OpenAiCompatibleLlmProvider(
         if (resp.error != null) return LlmTurn(null, error = resp.error, errorKind = LlmErrorKind.NETWORK)
         if (!resp.isOk) {
             val (kind, msg) = classifyError(resp.statusCode, resp.body)
+            return LlmTurn(null, error = msg, errorKind = kind)
+        }
+        streamError?.let { (kind, msg) ->
             return LlmTurn(null, error = msg, errorKind = kind)
         }
 

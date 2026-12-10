@@ -35,6 +35,9 @@ internal class BaseMapCache(
 /** 静态底图缓存四周多渲染的边距（像素）。 */
 internal const val BASE_CACHE_MARGIN = 260f
 
+/** 离屏底图缓存最大像素数（约 64MB RGBA），超高分屏超出时回退直绘以防 OOM。 */
+internal const val MAX_BASE_CACHE_PIXELS = 16_000_000L
+
 internal fun anchorZoomOf(cache: BaseMapCache, cam: MapCameraState): Float =
     (cam.zoom / cache.zoom).coerceIn(0.05f, 20f)
 

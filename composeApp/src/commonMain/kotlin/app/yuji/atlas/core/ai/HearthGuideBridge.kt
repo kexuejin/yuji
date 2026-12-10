@@ -19,6 +19,7 @@ import io.github.kexuejin.hearth.TurnOutcome
 import io.github.kexuejin.hearth.UniffiHearthEngineAdapter
 import io.github.kexuejin.hearth.UserQuestionRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -211,10 +212,8 @@ class YujiHearthSession(
             first.errorKind == LlmErrorKind.CONTEXT_LENGTH_EXCEEDED &&
             turns.isNotEmpty()
         ) {
-            // 上下文长度溢出：保留较近一半轮次，重建 Hearth 会话并带入简要历史摘要后重试一次
+            // 上下文长度溢出：先在临时副本上压缩并新建引擎重试；仅当重试成功才提交裁剪后的 turns 与新引擎
             val compacted = turns.takeLast((turns.size / 2).coerceAtLeast(1))
-            turns.clear()
-            turns.addAll(compacted)
             val freshEngine = UniffiHearthEngineAdapter.fromConfig(
                 buildHearthSessionConfig(
                     registry = registry,
@@ -227,9 +226,9 @@ class YujiHearthSession(
                     compactedHistorySummary = buildCompactedDigest(compacted),
                 ),
             )
-            engine = freshEngine
-            lastContext = context
-            runHearthTurn(
+            var activeRetryEngine: HearthEnginePort = freshEngine
+            val retryPrompt = buildTurnPrompt(cleaned, context, previousContext = null)
+            val retried = runHearthTurn(
                 engine = freshEngine,
                 registry = registry,
                 transport = transport,
@@ -239,10 +238,17 @@ class YujiHearthSession(
                 anchorValidator = anchorValidator,
                 store = store,
                 sessionId = sessionId,
-                prompt = cleaned,
+                prompt = retryPrompt,
                 onProgress = onProgress,
-                onEngineRollback = { engine = it },
+                onEngineRollback = { activeRetryEngine = it },
             )
+            if (retried is AiOutcome.Ok) {
+                turns.clear()
+                turns.addAll(compacted)
+                engine = activeRetryEngine
+                lastContext = context
+            }
+            retried
         } else {
             first
         }
@@ -351,7 +357,13 @@ private suspend fun runHearthTurn(
             trace += call.name
             onProgress?.invoke(GuideProgress.CallingTool(call.name))
             val argsObj = (call.arguments as? JsonObject) ?: buildJsonObject {}
-            val result = registry.execute(call.name, argsObj)
+            val result = try {
+                registry.execute(call.name, argsObj)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                ToolResult.failure("工具执行异常：${t.message ?: t::class.simpleName ?: "未知错误"}")
+            }
             return if (!result.ok) {
                 sawToolMiss = true
                 val payload = buildJsonObject {
@@ -389,16 +401,19 @@ private suspend fun runHearthTurn(
     val turnOutcome = try {
         coroutineScope {
             val streamJob = if (onProgress != null) {
-                launch {
+                launch(start = CoroutineStart.UNDISPATCHED) {
                     val buf = StringBuilder()
                     controller.events.collect { env ->
-                        if (env.type == "assistant_delta") {
-                            val delta = env.data?.jsonObject?.get("delta")?.jsonPrimitive?.content.orEmpty()
-                            if (delta.isNotEmpty()) {
-                                buf.append(delta)
-                                val preview = stripFollowUpFenceForPreview(buf.toString())
-                                if (preview.isNotEmpty()) {
-                                    onProgress(GuideProgress.StreamingText(preview))
+                        when (env.type) {
+                            "tool_called", "tool_result" -> buf.clear()
+                            "assistant_delta" -> {
+                                val delta = env.data?.jsonObject?.get("delta")?.jsonPrimitive?.content.orEmpty()
+                                if (delta.isNotEmpty()) {
+                                    buf.append(delta)
+                                    val preview = stripFollowUpFenceForPreview(buf.toString())
+                                    if (preview.isNotEmpty()) {
+                                        onProgress(GuideProgress.StreamingText(preview))
+                                    }
                                 }
                             }
                         }
@@ -417,6 +432,9 @@ private suspend fun runHearthTurn(
         // 中途取消时状态机可能停留在 WaitingForLlm，立即用回合前快照回滚，确保下一次提问可用
         preTurnSnapshot?.let { onEngineRollback(UniffiHearthEngineAdapter.fromSnapshot(it)) }
         throw e
+    } catch (t: Throwable) {
+        preTurnSnapshot?.let { onEngineRollback(UniffiHearthEngineAdapter.fromSnapshot(it)) }
+        return AiOutcome.Failed(t.message ?: "导游引擎异常", LlmErrorKind.OTHER)
     }
 
     return when (turnOutcome) {

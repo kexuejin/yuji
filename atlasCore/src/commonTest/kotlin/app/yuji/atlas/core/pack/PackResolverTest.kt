@@ -149,4 +149,12 @@ class PackResolverTest {
         )
         assertTrue(PackResolver.conflicts(listOf(overlay, rel)).isEmpty(), "OVERLAY 不参与冲突且维度不同")
     }
+
+    @Test
+    fun `manifest id 含路径穿越或非法字符必须拒绝`() {
+        assertTrue(PackResolver.validate(manifest("../evil")).any { "路径" in it || "id" in it })
+        assertTrue(PackResolver.validate(manifest("foo/bar")).any { "路径" in it || "id" in it })
+        assertTrue(PackResolver.validate(manifest(".hidden")).any { "路径" in it || "id" in it })
+        assertTrue(PackResolver.validate(manifest("tang-shi")).isEmpty())
+    }
 }

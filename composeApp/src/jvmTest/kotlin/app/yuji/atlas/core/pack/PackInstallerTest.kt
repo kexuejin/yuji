@@ -435,4 +435,22 @@ class PackInstallerTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun rejectsActualResponseExceedingByteCap() = runTest {
+        val tempRoot = Files.createTempDirectory("yuji-pack-cap").toFile()
+        try {
+            val storage = platformPackStorage(tempRoot.absolutePath)
+            val oversizedCatalog = ByteArray((PackInstaller.MAX_MANIFEST_BYTES + 1).toInt()) { ' '.code.toByte() }
+            val installer = PackInstaller(
+                FakeHttpTransport(mapOf("https://example.test/catalog.json" to oversizedCatalog)),
+                storage,
+            )
+            val res = installer.fetchCatalog("https://example.test/catalog.json")
+            assertTrue(res.isFailure, "超过上限的响应体必须被拒绝")
+            assertTrue(res.exceptionOrNull()?.message?.contains("上限") == true)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }

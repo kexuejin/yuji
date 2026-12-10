@@ -63,7 +63,16 @@ actual fun gzipDecompress(bytes: ByteArray, maxOutputSize: Int): ByteArray {
                         }
 
                         when (status) {
-                            Z_STREAM_END -> break
+                            Z_STREAM_END -> {
+                                if (stream.avail_in > 0u) {
+                                    val resetStatus = platform.zlib.inflateReset(stream.ptr)
+                                    if (resetStatus != Z_OK) {
+                                        throw IllegalStateException("zlib inflateReset 失败：$resetStatus")
+                                    }
+                                    continue
+                                }
+                                break
+                            }
                             Z_OK -> continue
                             Z_BUF_ERROR -> {
                                 if (produced == 0) {

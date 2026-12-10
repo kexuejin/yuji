@@ -846,7 +846,7 @@ fun rememberAppState(repo: AtlasRepository, speaker: Speaker = NoSpeaker): AppSt
             s.screen = shell.screen
             s.toggleExplorePane(shell.exploreOpen)
             s.toggleListPane(shell.listCollapsed)
-            s.exploreTab = AppState.ExploreTab.entries[shell.exploreTab]
+            s.exploreTab = AppState.ExploreTab.entries[shell.exploreTab.coerceIn(0, AppState.ExploreTab.entries.lastIndex)]
             if (shell.bareMap != s.bareMap) s.toggleBareMap()
         }
     }

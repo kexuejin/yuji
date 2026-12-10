@@ -45,6 +45,25 @@ interface HttpTransport {
         )
     }
 
+    /**
+     * 带流式字节上限与重定向目标校验的下载；
+     * 平台实现应在读取流时即按 [maxBytes] 熔断（防 OOM），并在每次重定向前校验 [urlValidator]。
+     */
+    suspend fun getBytesCapped(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutMs: Long = 30_000L,
+        maxBytes: Int = Int.MAX_VALUE,
+        urlValidator: ((String) -> Boolean)? = null,
+    ): BinaryHttpResponse {
+        val resp = getBytes(url, headers, timeoutMs)
+        if (!resp.isOk) return resp
+        if (resp.bytes.size > maxBytes) {
+            return BinaryHttpResponse(resp.statusCode, error = "响应体积超出上限（最大 $maxBytes 字节）")
+        }
+        return resp
+    }
+
     suspend fun postJson(
         url: String,
         headers: Map<String, String> = emptyMap(),

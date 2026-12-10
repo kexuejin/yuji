@@ -30,6 +30,8 @@ import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlock
@@ -46,16 +48,15 @@ import kotlin.experimental.ExperimentalNativeApi
 /**
  * iOS：Keychain（kSecClassGenericPassword）。
  *
- * 只做最小必要路径：put = 先 delete 再 add，get = copyMatching，
- * clear = delete。Keychain 项默认随设备解锁后可用（AfterFirstUnlock），
- * 不做 iCloud 同步（kSecAttrSynchronizable 不设）。
+ * put 优先走 SecItemUpdate（仅在 errSecItemNotFound 时带 kSecAttrAccessible 走 SecItemAdd），
+ * 查询/删除字典不混入 kSecAttrAccessible，避免与历史条目属性不一致导致查不到或删不掉。
  */
 @OptIn(ExperimentalForeignApi::class, ExperimentalNativeApi::class)
 private class IosKeychainSecretStore : SecretStore {
     private val service = "app.yuji.atlas"
 
     override fun get(key: String): String? = memScoped {
-        val query = newQuery(key)
+        val query = newQuery(key, capacity = 5)
         add(query, kSecReturnData, kCFBooleanTrue)
         add(query, kSecMatchLimit, kSecMatchLimitOne)
         val result = alloc<CFTypeRefVar>()
@@ -73,33 +74,56 @@ private class IosKeychainSecretStore : SecretStore {
     }
 
     override fun put(key: String, value: String) {
-        clear(key)
         val payload = value.encodeToByteArray()
         val data = if (payload.isEmpty()) {
             CFDataCreate(null, null, 0L)
         } else {
             payload.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret<UByteVar>(), payload.size.toLong()) }
         }
-        val query = newQuery(key)
+        val query = newQuery(key, capacity = 4)
+        val updateAttrs = CFDictionaryCreateMutable(
+            null,
+            2,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        )
         try {
-            if (data != null) add(query, kSecValueData, data)
-            SecItemAdd(query, null)
+            if (data != null) {
+                add(updateAttrs, kSecValueData, data)
+            }
+            val updateStatus = SecItemUpdate(query, updateAttrs)
+            if (updateStatus == errSecSuccess) return
+            if (updateStatus != errSecItemNotFound) {
+                error("Keychain 更新失败（OSStatus=$updateStatus）")
+            }
+            val addQuery = newQuery(key, capacity = 5)
+            try {
+                add(addQuery, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock)
+                if (data != null) add(addQuery, kSecValueData, data)
+                val addStatus = SecItemAdd(addQuery, null)
+                if (addStatus != errSecSuccess) {
+                    error("Keychain 写入失败（OSStatus=$addStatus）")
+                }
+            } finally {
+                CFRelease(addQuery)
+            }
         } finally {
+            if (updateAttrs != null) CFRelease(updateAttrs)
             CFRelease(query)
             if (data != null) CFRelease(data)
         }
     }
 
     override fun clear(key: String) {
-        val query = newQuery(key)
+        val query = newQuery(key, capacity = 3)
         SecItemDelete(query)
         CFRelease(query)
     }
 
-    private fun newQuery(key: String): CFDictionaryRef {
+    private fun newQuery(key: String, capacity: Long): CFDictionaryRef {
         val query = CFDictionaryCreateMutable(
             null,
-            6,
+            capacity,
             kCFTypeDictionaryKeyCallBacks.ptr,
             kCFTypeDictionaryValueCallBacks.ptr,
         )
@@ -109,7 +133,6 @@ private class IosKeychainSecretStore : SecretStore {
         add(query, kSecClass, cls)
         add(query, kSecAttrService, svc)
         add(query, kSecAttrAccount, account)
-        add(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock)
         CFRelease(svc)
         CFRelease(account)
         return query!!

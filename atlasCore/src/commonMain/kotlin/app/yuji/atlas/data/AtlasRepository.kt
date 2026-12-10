@@ -76,19 +76,24 @@ class AtlasRepository(
     /** 有界 LRU（access-order）：拖年份只保留最近 N 片几何。跨平台实现见 [LruCache]。 */
     private val snapshotCache = LruCache<String, List<GeoFeature>>(MAX_CACHED_SNAPSHOTS)
 
-    private val cityIndex = mutableMapOf<String, MutableList<LandmarkEvent>>()
-    private val personIndex = mutableMapOf<String, PersonProfile>()
+    private var cityIndex: Map<String, List<LandmarkEvent>> = emptyMap()
     /** 批次 H12：按年分桶。757 条事件摊在 2351 年上，每次 seek 都线性扫一遍是不必要的。 */
-    private val yearIndex = mutableMapOf<Int, MutableList<LandmarkEvent>>()
-    /** 批次 H12：地名归一。装载时一次建好，之后只读。 */
-    private var placeNames: PlaceNames? = null
+    private var yearIndex: Map<Int, List<LandmarkEvent>> = emptyMap()
     /** 批次 H18：事件 → 史源（199/757 条有）。 */
-    private var eventSources: Map<String, List<MilestoneSource>> = emptyMap()
+    @Volatile private var eventSources: Map<String, List<MilestoneSource>> = emptyMap()
 
     /** 批次 H19：朝代简介（都城 + 大势）。缺文件时为空列表，主屏少一行而已。 */
-    private var dynastyBriefs: List<DynastyBriefInfo> = emptyList()
-    private var hantTable: String = ""
-    private var englishTable: String = ""
+    @Volatile private var dynastyBriefs: List<DynastyBriefInfo> = emptyList()
+    @Volatile private var hantTable: String = ""
+    @Volatile private var englishTable: String = ""
+
+    /**
+     * 扩展包覆盖态与派生索引的不可变快照。
+     * 所有写操作在 [overlayLock] 内构造新快照后原子替换 [@Volatile overlayState]，
+     * 读操作仅抓取一次局部引用即可获得线程安全且无撕裂的视图。
+     */
+    private val overlayLock = PlatformLock()
+    @Volatile private var overlayState = PackOverlayState()
 
     /** 两样都就绪才算装载完成——防止 lore 先赋值、index 失败导致的半装载锁死。 */
     val isLoaded: Boolean get() = lore != null && index.isNotEmpty()
@@ -97,9 +102,9 @@ class AtlasRepository(
     internal val loadedLore: Lore? get() = lore
     internal val loadedCityIndex: Map<String, List<LandmarkEvent>> get() = cityIndex
     internal val loadedEventSources: Map<String, List<MilestoneSource>> get() = eventSources
-    internal val loadedPackEvents: List<PackEvents> get() = packEvents
-    internal val loadedPackPersons: List<PackPersons> get() = packPersons
-    internal val loadedPackSources: List<PackSources> get() = packSources
+    internal val loadedPackEvents: List<PackEvents> get() = overlayState.packEvents
+    internal val loadedPackPersons: List<PackPersons> get() = overlayState.packPersons
+    internal val loadedPackSources: List<PackSources> get() = overlayState.packSources
     internal fun requireLoreInternal(): Lore = requireLore()
     internal fun allPersonsInternal(): List<PersonProfile> = allPersons()
     internal fun allCitiesInternal(): List<CityLore> = allCities()
@@ -163,13 +168,18 @@ class AtlasRepository(
                 )
             }
 
-            buildIndex(payload.lore)
-            lore = payload.lore
-            index = payload.index
-            eventSources = payload.sources
-            dynastyBriefs = payload.briefs
-            hantTable = payload.hant
-            englishTable = payload.english
+            overlayLock.withLock {
+                val (cIdx, yIdx) = buildBaseEventBuckets(payload.lore)
+                cityIndex = cIdx
+                yearIndex = yIdx
+                lore = payload.lore
+                index = payload.index
+                eventSources = payload.sources
+                dynastyBriefs = payload.briefs
+                hantTable = payload.hant
+                englishTable = payload.english
+                overlayState = rebuildOverlayState(payload.lore, overlayState)
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -181,44 +191,20 @@ class AtlasRepository(
 
     /** 清空全部装载态——失败回滚与测试重置共用。 */
     private fun resetLoadedState() {
-        hantTable = ""
-        englishTable = ""
-        lore = null
-        index = emptyList()
-        snapshotCache.clear()
-        layerCache.clear()
-        cityIndex.clear()
-        personIndex.clear()
-        personKeyAliases.clear()
-        yearIndex.clear()
-        placeNames = null
-        eventSources = emptyMap()
-        dynastyBriefs = emptyList()
-        packEvents = emptyList()
-        packPersons = emptyList()
-        packGeometries = emptyList()
-        packCities = emptyList()
-        packPolities = emptyList()
-        packJourneys = emptyList()
-        packSources = emptyList()
-        narrative.clearPackOverlays()
-        invalidateMergedCaches()
-    }
-
-    @Volatile private var cachedPersons: List<PersonProfile>? = null
-    @Volatile private var cachedEvents: List<LandmarkEvent>? = null
-    @Volatile private var cachedCities: List<CityLore>? = null
-    @Volatile private var cachedPolities: List<PolityProfile>? = null
-    @Volatile private var cachedJourneys: List<Journey>? = null
-    @Volatile private var cachedYearsWithEvents: List<Int>? = null
-
-    private fun invalidateMergedCaches() {
-        cachedPersons = null
-        cachedEvents = null
-        cachedCities = null
-        cachedPolities = null
-        cachedJourneys = null
-        cachedYearsWithEvents = null
+        overlayLock.withLock {
+            hantTable = ""
+            englishTable = ""
+            lore = null
+            index = emptyList()
+            snapshotCache.clear()
+            layerCache.clear()
+            cityIndex = emptyMap()
+            yearIndex = emptyMap()
+            eventSources = emptyMap()
+            dynastyBriefs = emptyList()
+            overlayState = PackOverlayState()
+            narrative.clearPackOverlays()
+        }
     }
 
     /** 检查某片快照是否已在内存缓存中（用于 UI 跳过闪烁的加载指示）。 */
@@ -281,10 +267,15 @@ class AtlasRepository(
     /** 从 JSON 文本装载（供单测注入小样本；仍走同一索引结构）。 */
     fun loadFromJsonText(text: String): Result<Unit> = runCatching {
         val parsed = json.decodeFromString<AtlasBundle>(text)
-        buildIndex(parsed.lore)
-        lore = parsed.lore
-        index = parsed.snapshots
-        parsed.snapshots.forEach { snapshotCache[it.name] = it.features }
+        overlayLock.withLock {
+            val (cIdx, yIdx) = buildBaseEventBuckets(parsed.lore)
+            cityIndex = cIdx
+            yearIndex = yIdx
+            lore = parsed.lore
+            index = parsed.snapshots
+            parsed.snapshots.forEach { snapshotCache[it.name] = it.features }
+            overlayState = rebuildOverlayState(parsed.lore, overlayState)
+        }
         Unit
     }.onFailure {
         resetLoadedState()
@@ -306,11 +297,10 @@ class AtlasRepository(
     fun snapshotCovering(year: Int): Snapshot? =
         index.firstOrNull { (it.fromYear ?: Int.MIN_VALUE) <= year && year <= (it.toYear ?: Int.MAX_VALUE) }
 
-    /** 跨包同人去重后保留的次要 key 别名表（确保另一包中引用旧 key 的事件/关系不断链）。 */
-    private val personKeyAliases = mutableMapOf<String, PersonProfile>()
-
-    private fun mergeAllPersons(): Pair<List<PersonProfile>, Map<String, PersonProfile>> {
-        val base = requireLore().persons
+    private fun mergeAllPersons(
+        base: List<PersonProfile>,
+        packPersons: List<PackPersons>,
+    ): Pair<List<PersonProfile>, Map<String, PersonProfile>> {
         if (packPersons.isEmpty()) return base to emptyMap()
         val acc = base.toMutableList()
         val aliases = mutableMapOf<String, PersonProfile>()
@@ -355,7 +345,8 @@ class AtlasRepository(
         return acc to aliases
     }
 
-    private fun allPersons(): List<PersonProfile> = cachedPersons ?: mergeAllPersons().first.also { cachedPersons = it }
+    private fun allPersons(): List<PersonProfile> =
+        overlayState.mergedPersons ?: requireLore().persons
 
     fun persons(): List<PersonProfile> = allPersons().filter { !it.isStory }
     fun stories(): List<PersonProfile> = allPersons().filter { it.isStory && it.stops.isNotEmpty() }
@@ -363,8 +354,9 @@ class AtlasRepository(
         allPersons().firstOrNull { it.isStory && it.key == key && it.stops.isNotEmpty() }
 
     fun findPerson(query: String): PersonProfile? {
+        val st = overlayState
         val q = query.trim().lowercase()
-        return personIndex[q] ?: personKeyAliases[q] ?: persons().firstOrNull { p ->
+        return st.personIndex[q] ?: st.personKeyAliases[q] ?: persons().firstOrNull { p ->
             p.zh == query.trim() || p.aliases.any { it.contains(query.trim(), ignoreCase = true) }
         }
     }
@@ -387,25 +379,28 @@ class AtlasRepository(
     fun dynastyKeyForYear(year: Int): String =
         snapshotForYear(year)?.let { dynastyKeyForSnapshot(it) } ?: ""
 
-    private var packEvents: List<PackEvents> = emptyList()
-    private var packPersons: List<PackPersons> = emptyList()
-    private var packGeometries: List<Pair<PackManifest, List<PackGeometrySlice>>> = emptyList()
-    private var packCities: List<PackCities> = emptyList()
-    private var packPolities: List<PackPolities> = emptyList()
-    private var packJourneys: List<PackJourneys> = emptyList()
-    private var packSources: List<PackSources> = emptyList()
-
     fun installPackEvents(entries: List<PackEvents>) {
-        packEvents = entries.sortedBy { it.manifest.priority }
-        cachedEvents = null
-        cachedYearsWithEvents = null
+        overlayLock.withLock {
+            val sorted = entries.sortedBy { it.manifest.priority }
+            val next = overlayState.copy(packEvents = sorted)
+            overlayState = rebuildOverlayState(lore, next)
+        }
     }
 
     fun installPackGeometries(entries: List<Pair<PackManifest, List<PackGeometrySlice>>>) {
-        val prev = packGeometries
-        val next = entries.sortedByDescending { it.first.priority }
-        if (prev == next) return
-        packGeometries = next
+        overlayLock.withLock {
+            val prev = overlayState.packGeometries
+            val next = entries.sortedByDescending { it.first.priority }
+            if (prev == next) return
+            overlayState = overlayState.copy(packGeometries = next)
+            invalidateGeometrySnapshots(prev, next)
+        }
+    }
+
+    private fun invalidateGeometrySnapshots(
+        prev: List<Pair<PackManifest, List<PackGeometrySlice>>>,
+        next: List<Pair<PackManifest, List<PackGeometrySlice>>>,
+    ) {
         val affectedManifests = (prev + next).map { it.first }
         if (affectedManifests.isEmpty()) return
         for (meta in index) {
@@ -433,6 +428,7 @@ class AtlasRepository(
     }
 
     private fun applyGeometryPack(meta: Snapshot, baseFeatures: List<GeoFeature>): List<GeoFeature> {
+        val packGeometries = overlayState.packGeometries
         if (packGeometries.isEmpty()) return baseFeatures
         val dynastyKey = dynastyKeyForSnapshot(meta)
         val snapFrom = meta.fromYear ?: meta.toYear ?: return baseFeatures
@@ -466,76 +462,73 @@ class AtlasRepository(
     }
 
     fun installPackPersons(entries: List<PackPersons>) {
-        packPersons = entries
-        cachedPersons = null
-        if (lore != null) {
-            val (merged, aliases) = mergeAllPersons()
-            cachedPersons = merged
-            personKeyAliases.clear()
-            personKeyAliases.putAll(aliases)
-            rebuildPersonIndex(merged)
+        overlayLock.withLock {
+            val next = overlayState.copy(packPersons = entries)
+            overlayState = rebuildOverlayState(lore, next)
         }
     }
 
     fun installPackCities(entries: List<PackCities>) {
-        packCities = entries
-        cachedCities = null
-        val l = lore ?: return
-        placeNames = PlaceNames.build(l, allCities().map { it.modern })
+        overlayLock.withLock {
+            val next = overlayState.copy(packCities = entries)
+            overlayState = rebuildOverlayState(lore, next)
+        }
     }
 
     fun installPackPolities(entries: List<PackPolities>) {
-        packPolities = entries
-        cachedPolities = null
+        overlayLock.withLock {
+            val next = overlayState.copy(packPolities = entries)
+            overlayState = rebuildOverlayState(lore, next)
+        }
     }
 
     fun installPackJourneys(entries: List<PackJourneys>) {
-        packJourneys = entries
-        cachedJourneys = null
+        overlayLock.withLock {
+            val next = overlayState.copy(packJourneys = entries)
+            overlayState = rebuildOverlayState(lore, next)
+        }
     }
 
     fun installPackSources(entries: List<PackSources>) {
-        packSources = entries
+        overlayLock.withLock {
+            overlayState = overlayState.copy(packSources = entries)
+        }
     }
 
-    /** 原子提交全部维度的扩展包数据（含立体叙事层），避免 8 次分散调用出现中间态。 */
+    /** 原子提交全部维度的扩展包数据（含立体叙事层），并发读者绝不会看到撕裂的中间态。 */
     fun installPackBundle(payload: PackInstallPayload) {
-        installPackEvents(payload.events)
-        installPackPersons(payload.persons)
-        installPackCities(payload.cities)
-        installPackPolities(payload.polities)
-        installPackJourneys(payload.journeys)
-        installPackSources(payload.sources)
-        installPackGeometries(payload.geometries)
-        narrative.installPackOverlays(payload.overlays)
+        overlayLock.withLock {
+            val prevGeos = overlayState.packGeometries
+            val nextGeos = payload.geometries.sortedByDescending { it.first.priority }
+            val draft = PackOverlayState(
+                packEvents = payload.events.sortedBy { it.manifest.priority },
+                packPersons = payload.persons,
+                packGeometries = nextGeos,
+                packCities = payload.cities,
+                packPolities = payload.polities,
+                packJourneys = payload.journeys,
+                packSources = payload.sources,
+            )
+            overlayState = rebuildOverlayState(lore, draft)
+            if (prevGeos != nextGeos) {
+                invalidateGeometrySnapshots(prevGeos, nextGeos)
+            }
+            narrative.installPackOverlays(payload.overlays)
+        }
     }
 
-    private fun allCities(): List<CityLore> = cachedCities ?: run {
-        var acc = requireLore().cities
-        for (pack in packCities.sortedBy { it.manifest.priority }) {
-            acc = ContentMerge.mergeById(acc, pack.cities, pack.manifest.merge) { it.modern }
-        }
-        acc.also { cachedCities = it }
-    }
+    private fun allCities(): List<CityLore> =
+        overlayState.mergedCities ?: requireLore().cities
 
-    private fun allJourneys(): List<Journey> = cachedJourneys ?: run {
-        var acc = requireLore().journeys
-        for (pack in packJourneys.sortedBy { it.manifest.priority }) {
-            acc = ContentMerge.mergeById(acc, pack.journeys, pack.manifest.merge) { it.key }
-        }
-        acc.also { cachedJourneys = it }
-    }
+    private fun allJourneys(): List<Journey> =
+        overlayState.mergedJourneys ?: requireLore().journeys
 
-    private fun allPolities(): List<PolityProfile> = cachedPolities ?: run {
-        var acc = requireLore().polities
-        for (pack in packPolities.sortedBy { it.manifest.priority }) {
-            acc = ContentMerge.mergeById(acc, pack.polities, pack.manifest.merge) { it.key }
-        }
-        acc.also { cachedPolities = it }
-    }
+    private fun allPolities(): List<PolityProfile> =
+        overlayState.mergedPolities ?: requireLore().polities
 
     fun eventsForYear(year: Int): List<LandmarkEvent> {
         val base = yearIndex[year] ?: emptyList()
+        val packEvents = overlayState.packEvents
         if (packEvents.isEmpty()) return base
         val dynastyKey = snapshotForYear(year)?.let { dynastyKeyForSnapshot(it) } ?: ""
         return PackOverlay.apply(base, year, dynastyKey, packEvents)
@@ -552,9 +545,8 @@ class AtlasRepository(
         return out.sortedBy { it.year }
     }
 
-    fun yearsWithEvents(): List<Int> = cachedYearsWithEvents ?:
-        (yearIndex.keys + packEvents.flatMap { p -> p.events.map { it.year } }).toSet().sorted()
-            .also { cachedYearsWithEvents = it }
+    fun yearsWithEvents(): List<Int> =
+        overlayState.yearsWithEvents ?: yearIndex.keys.sorted()
 
     fun nearestEventBefore(year: Int): LandmarkEvent? {
         val y = yearsWithEvents().filter { it < year }.maxOrNull() ?: return null
@@ -566,22 +558,15 @@ class AtlasRepository(
         return eventsForYear(y).firstOrNull()
     }
 
-    fun resolveCityName(query: String): String? = placeNames?.toCity(query)
-    fun modernAliasOf(query: String): String? = placeNames?.modernOf(query)
+    fun resolveCityName(query: String): String? = overlayState.placeNames?.toCity(query)
+    fun modernAliasOf(query: String): String? = overlayState.placeNames?.modernOf(query)
     fun politiesFor(dynastyKey: String): List<PolityProfile> = politiesForImpl(dynastyKey)
     fun eventsByDynasty(): Map<String, List<LandmarkEvent>> = eventsByDynastyImpl()
     fun searchAll(query: String, limitPerGroup: Int = 6): SearchResults = searchAllImpl(query, limitPerGroup)
 
     fun allEvents(): List<LandmarkEvent> {
         val base = lore?.events ?: return emptyList()
-        cachedEvents?.let { return it }
-        if (packEvents.isEmpty()) return base.also { cachedEvents = it }
-        var acc = base
-        for (pack in packEvents) {
-            if (pack.events.isEmpty()) continue
-            acc = ContentMerge.merge(acc, pack.events, pack.manifest.merge)
-        }
-        return acc.also { cachedEvents = it }
+        return overlayState.mergedEvents ?: base
     }
 
     fun findEventById(id: String): LandmarkEvent? = allEvents().firstOrNull { it.id == id }
@@ -632,31 +617,81 @@ class AtlasRepository(
     fun hantTableJson(): String = hantTable
     fun englishStringsJson(): String = englishTable
 
-    private fun rebuildPersonIndex(persons: List<PersonProfile>) {
-        personIndex.clear()
-        for (p in persons) {
-            personIndex[p.key.lowercase()] = p
-            personIndex[p.zh.lowercase()] = p
-            p.aliases.forEach { personIndex[it.lowercase()] = p }
-            p.sameAs.forEach { tag -> tag.trim().lowercase().takeIf { it.isNotEmpty() }?.let { personIndex[it] = p } }
+    private fun buildBaseEventBuckets(l: Lore): Pair<Map<String, List<LandmarkEvent>>, Map<Int, List<LandmarkEvent>>> {
+        val cIdx = mutableMapOf<String, MutableList<LandmarkEvent>>()
+        val yIdx = mutableMapOf<Int, MutableList<LandmarkEvent>>()
+        for (e in l.events) {
+            cIdx.getOrPut(e.site.lowercase()) { mutableListOf() }.add(e)
+            yIdx.getOrPut(e.year) { mutableListOf() }.add(e)
         }
-        for ((aliasKey, target) in personKeyAliases) {
-            if (aliasKey !in personIndex) personIndex[aliasKey] = target
-        }
+        return cIdx to yIdx
     }
 
-    private fun buildIndex(l: Lore) {
-        invalidateMergedCaches()
-        rebuildPersonIndex(l.persons)
-        cityIndex.clear()
-        yearIndex.clear()
-        for (e in l.events) {
-            cityIndex.getOrPut(e.site.lowercase()) { mutableListOf() }.add(e)
-            yearIndex.getOrPut(e.year) { mutableListOf() }.add(e)
+    private fun rebuildOverlayState(l: Lore?, st: PackOverlayState): PackOverlayState {
+        if (l == null) return st
+        val (mergedPersons, personAliases) = mergeAllPersons(l.persons, st.packPersons)
+        val pIndex = buildMap {
+            for (p in mergedPersons) {
+                put(p.key.lowercase(), p)
+                put(p.zh.lowercase(), p)
+                p.aliases.forEach { put(it.lowercase(), p) }
+                p.sameAs.forEach { tag -> tag.trim().lowercase().takeIf { it.isNotEmpty() }?.let { put(it, p) } }
+            }
+            for ((aliasKey, target) in personAliases) {
+                if (!containsKey(aliasKey)) put(aliasKey, target)
+            }
         }
-        placeNames = PlaceNames.build(l, l.cities.map { it.modern })
+        var mergedCities = l.cities
+        for (pack in st.packCities.sortedBy { it.manifest.priority }) {
+            mergedCities = ContentMerge.mergeById(mergedCities, pack.cities, pack.manifest.merge) { it.modern }
+        }
+        var mergedJourneys = l.journeys
+        for (pack in st.packJourneys.sortedBy { it.manifest.priority }) {
+            mergedJourneys = ContentMerge.mergeById(mergedJourneys, pack.journeys, pack.manifest.merge) { it.key }
+        }
+        var mergedPolities = l.polities
+        for (pack in st.packPolities.sortedBy { it.manifest.priority }) {
+            mergedPolities = ContentMerge.mergeById(mergedPolities, pack.polities, pack.manifest.merge) { it.key }
+        }
+        var mergedEvents = l.events
+        for (pack in st.packEvents) {
+            if (pack.events.isEmpty()) continue
+            mergedEvents = ContentMerge.merge(mergedEvents, pack.events, pack.manifest.merge)
+        }
+        val years = (yearIndex.keys + st.packEvents.flatMap { p -> p.events.map { it.year } }).toSet().sorted()
+        val pNames = PlaceNames.build(l, mergedCities.map { it.modern })
+        return st.copy(
+            personIndex = pIndex,
+            personKeyAliases = personAliases,
+            placeNames = pNames,
+            mergedPersons = mergedPersons,
+            mergedEvents = mergedEvents,
+            mergedCities = mergedCities,
+            mergedPolities = mergedPolities,
+            mergedJourneys = mergedJourneys,
+            yearsWithEvents = years,
+        )
     }
 }
+
+private data class PackOverlayState(
+    val packEvents: List<PackEvents> = emptyList(),
+    val packPersons: List<PackPersons> = emptyList(),
+    val packGeometries: List<Pair<PackManifest, List<PackGeometrySlice>>> = emptyList(),
+    val packCities: List<PackCities> = emptyList(),
+    val packPolities: List<PackPolities> = emptyList(),
+    val packJourneys: List<PackJourneys> = emptyList(),
+    val packSources: List<PackSources> = emptyList(),
+    val personIndex: Map<String, PersonProfile> = emptyMap(),
+    val personKeyAliases: Map<String, PersonProfile> = emptyMap(),
+    val placeNames: PlaceNames? = null,
+    val mergedPersons: List<PersonProfile>? = null,
+    val mergedEvents: List<LandmarkEvent>? = null,
+    val mergedCities: List<CityLore>? = null,
+    val mergedPolities: List<PolityProfile>? = null,
+    val mergedJourneys: List<Journey>? = null,
+    val yearsWithEvents: List<Int>? = null,
+)
 
 private data class StartupPayload(
     val lore: Lore,

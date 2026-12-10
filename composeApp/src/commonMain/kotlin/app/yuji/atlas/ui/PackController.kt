@@ -156,18 +156,29 @@ class PackController(
                     val cacheKey = packCacheKey(pack)
                     val cached = contentCacheSnapshot[cacheKey]
                     async {
-                        if (cached != null) return@async cacheKey to cached
-                        val eventsJob = async { runCatching { content.events(pack) }.getOrDefault(emptyList()) }
-                        val personsJob = async { runCatching { content.persons(pack) }.getOrDefault(emptyList()) }
-                        val relationsJob = async { runCatching { content.relations(pack) }.getOrDefault(emptyList()) }
-                        val resourcesJob = async { runCatching { content.resources(pack) }.getOrDefault(emptyList()) }
-                        val worldSyncJob = async { runCatching { content.worldSync(pack) }.getOrDefault(emptyList()) }
-                        val arcsJob = async { runCatching { content.arcs(pack) }.getOrDefault(emptyList()) }
-                        val themesJob = async { runCatching { content.themes(pack) }.getOrDefault(emptyList()) }
-                        val citiesJob = async { runCatching { content.cities(pack) }.getOrDefault(emptyList()) }
-                        val politiesJob = async { runCatching { content.polities(pack) }.getOrDefault(emptyList()) }
-                        val journeysJob = async { runCatching { content.journeys(pack) }.getOrDefault(emptyList()) }
-                        val sourcesJob = async { runCatching { content.sources(pack) }.getOrDefault(emptyList()) }
+                        if (cached != null) return@async Triple(cacheKey, cached, emptyList<String>())
+                        val parseErrors = mutableListOf<String>()
+                        suspend fun <T> safeRead(label: String, default: T, block: suspend () -> T): T =
+                            try {
+                                block()
+                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                throw ce
+                            } catch (t: Throwable) {
+                                parseErrors += "$label 解析失败：${t.message ?: t::class.simpleName ?: "未知错误"}"
+                                default
+                            }
+
+                        val eventsJob = async { safeRead("events", emptyList()) { content.events(pack) } }
+                        val personsJob = async { safeRead("persons", emptyList()) { content.persons(pack) } }
+                        val relationsJob = async { safeRead("relations", emptyList()) { content.relations(pack) } }
+                        val resourcesJob = async { safeRead("resources", emptyList()) { content.resources(pack) } }
+                        val worldSyncJob = async { safeRead("worldSync", emptyList()) { content.worldSync(pack) } }
+                        val arcsJob = async { safeRead("arcs", emptyList()) { content.arcs(pack) } }
+                        val themesJob = async { safeRead("themes", emptyList()) { content.themes(pack) } }
+                        val citiesJob = async { safeRead("cities", emptyList()) { content.cities(pack) } }
+                        val politiesJob = async { safeRead("polities", emptyList()) { content.polities(pack) } }
+                        val journeysJob = async { safeRead("journeys", emptyList()) { content.journeys(pack) } }
+                        val sourcesJob = async { safeRead("sources", emptyList()) { content.sources(pack) } }
 
                         val hintScopes = pack.scope.dynasties.ifEmpty { listOf("*") }
                         val hintsMap = if (pack.guideHints.isEmpty()) emptyMap() else hintScopes.associateWith { pack.guideHints }
@@ -190,15 +201,23 @@ class PackController(
                                 errata = pack.kind == PackKind.ERRATA,
                             ),
                         )
-                        cacheKey to parsed
+                        Triple(cacheKey, parsed, parseErrors)
                     }
                 }
                 val geoJobs = geoCandidates.map { pack ->
                     val cacheKey = packCacheKey(pack)
                     val cached = geometryCacheSnapshot[cacheKey]
                     async {
-                        val slices = cached ?: runCatching { content.geometry(pack) }.getOrDefault(emptyList())
-                        Triple(cacheKey, pack, slices)
+                        if (cached != null) {
+                            Triple(cacheKey, pack, cached to null as String?)
+                        } else {
+                            val res = runCatching { content.geometry(pack) }
+                            val slices = res.getOrDefault(emptyList())
+                            val err = res.exceptionOrNull()?.let {
+                                "geometry 解析失败：${it.message ?: it::class.simpleName ?: "未知错误"}"
+                            }
+                            Triple(cacheKey, pack, slices to err)
+                        }
                     }
                 }
                 val transJob = async {
@@ -218,8 +237,18 @@ class PackController(
                     }
                     Triple(translations, rejects, newTransCache)
                 }
-                val loadedPairs = contentJobs.map { it.await() }
-                val geoTriples = geoJobs.map { it.await() }
+                val contentResults = contentJobs.map { it.await() }
+                val loadedPairs = contentResults.filter { it.third.isEmpty() }.map { it.first to it.second }
+                val contentRejects = contentResults.mapNotNull { (_, lp, errs) ->
+                    if (errs.isEmpty()) null else PackRejection(lp.events.manifest.id, errs)
+                }
+                val geoResults = geoJobs.map { it.await() }
+                val geoTriples = geoResults.filter { it.third.second == null }.map {
+                    Triple(it.first, it.second, it.third.first)
+                }
+                val geoRejects = geoResults.mapNotNull { (_, pack, pair) ->
+                    pair.second?.let { err -> PackRejection(pack.id, listOf(err)) }
+                }
                 val (translations, translationRejects, newTransCache) = transJob.await()
                 val loadedPacks = loadedPairs.map { it.second }
                 val geometryPacks = geoTriples.mapNotNull { (_, pack, slices) ->
@@ -249,9 +278,10 @@ class PackController(
                     val count = (mergedTransCache[packCacheKey(pack)] as? TranslationLoad.Ok)?.entries?.size ?: 0
                     statsMap[pack.id] = PackStats(translations = count)
                 }
+                val allRejects = contentRejects + geoRejects + translationRejects
                 PackLoadBundle(
-                    result = if (translationRejects.isNotEmpty()) {
-                        result.copy(rejected = result.rejected + translationRejects)
+                    result = if (allRejects.isNotEmpty()) {
+                        result.copy(rejected = result.rejected + allRejects)
                     } else {
                         result
                     },
