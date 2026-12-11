@@ -10,7 +10,12 @@ plugins {
 // 优先读环境变量 YUJI_SIGNING_FILE 指向的 properties，
 // 其次读仓库根目录的 signing.properties（已 gitignore）。STORE_FILE 相对该 properties 所在目录解析。
 // 两者都没有时 release 产物不签名，构建仍可通过（便于先跑门禁）。
-val signingProperties: File? = listOfNotNull(
+val skipSigning: Boolean = providers.environmentVariable("YUJI_SKIP_SIGNING")
+    .map { it.toBoolean() }
+    .orElse(false)
+    .get()
+
+val signingProperties: File? = if (skipSigning) null else listOfNotNull(
     providers.environmentVariable("YUJI_SIGNING_FILE").orNull?.let(::File),
     rootProject.file("signing.properties"),
 ).firstOrNull { it.isFile }
@@ -51,6 +56,12 @@ android {
     }
     buildTypes {
         getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (signingValues != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
