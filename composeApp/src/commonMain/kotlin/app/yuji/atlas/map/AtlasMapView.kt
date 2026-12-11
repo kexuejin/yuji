@@ -305,104 +305,109 @@ fun AtlasMapView(
             cam.zoom < 6.4f -> 4f
             else -> 8f
         }
-        val territoryGroups = remember(snapshot, w, h, bbox, zoomBucket) {
-            RegionLayer.polities(snapshot)
-                .groupBy {
-                    Triple(it.properties.tint, it.properties.role == "main", it.properties.role == "neighbor")
-                }
-                .map { (key, fs) ->
-                    val paths = buildBasePaths(fs, w, h, bbox, simplifyTol = 0.2f / zoomBucket)
-                    TerritoryGroup(
-                        color = parseTint(key.first) ?: AtlasColors.Jade,
-                        isMain = key.second,
-                        isNeighbor = key.third,
-                        paths = paths,
-                        bounds = paths.map { it.getBounds() },
-                    )
-                }
-                .sortedWith(compareBy({ if (it.isNeighbor) 0 else 1 }, { if (it.isMain) 1 else 0 }))
-        }
-        val currentSigs = remember(snapshot) {
-            RegionLayer.polities(snapshot).mapNotNull { it.geometry?.ringSignature() }.toSet()
-        }
-        val highlightedPolityFeatures = remember(snapshot, highlightedPolity?.key) {
-            RegionLayer.matchingPolities(snapshot, highlightedPolity)
-        }
-        val highlightedPolityPaths = remember(snapshot, highlightedPolity?.key, w, h, bbox, zoomBucket) {
-            if (highlightedPolityFeatures.isEmpty()) emptyList<Path>() to null
-            else buildPathSet(highlightedPolityFeatures, w, h, bbox, 0.2f / zoomBucket, close = true, merge = false)
-        }
-        val ghostPaths = remember(ghost, snapshot, w, h, bbox, zoomBucket) {
-            val g = ghost ?: return@remember emptyList<Path>() to null
-            val changed = RegionLayer.polities(g).filter { ft ->
-                val sig = ft.geometry?.ringSignature()
-                sig != null && sig !in currentSigs
-            }
-            buildPathSet(changed, w, h, bbox, 0.2f / zoomBucket, close = true, merge = zoomBucket < 2f)
-        }
-        val mergeForZoom = zoomBucket < 2f
-        val lakePathsByAlpha = remember(hydro, year, w, h, bbox, zoomBucket) {
-            hydro.asSequence()
-                .filter { f ->
-                    (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
-                        (f.geometry?.type?.contains("Polygon") == true)
-                }
-                .groupBy { lakeFillAlpha(it.properties.rank) }
-                .map { (alpha, fs) ->
-                    alpha to buildPathSet(fs, w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom)
-                }
-                .sortedBy { it.first }
-        }
-        val riverPathsByWidth = remember(hydro, year, w, h, bbox, zoomBucket) {
-            hydro.asSequence()
-                .filter { f ->
-                    (year == Int.MIN_VALUE || visibleInYear(f, year)) &&
-                        (f.geometry?.type?.contains("Polygon") != true)
-                }
-                .groupBy { riverWidth(it.properties.rank) }
-                .map { (width, fs) ->
-                    width to buildPathSet(fs, w, h, bbox, 0.2f / zoomBucket, close = false, merge = mergeForZoom)
-                }
-                .sortedBy { it.first }
-        }
-        val corridorPaths = remember(corridors, year, w, h, bbox, zoomBucket) {
-            buildPathSet(
-                corridors.filter { year == Int.MIN_VALUE || visibleInYear(it, year) },
-                w, h, bbox, 0.2f / zoomBucket, close = false, merge = mergeForZoom,
-            )
-        }
-        val regionPaths = remember(snapshot, w, h, bbox, zoomBucket) {
-            buildPathSet(RegionLayer.regions(snapshot), w, h, bbox, 0.2f / zoomBucket, close = true, merge = mergeForZoom)
-        }
-        val polityClipPath = remember(snapshot, w, h, bbox, territoryGroups) {
-            // 政区界线绝不裁进邻邦（neighbor）的近透明占位面，否则自绘道界会穿出河西/塞北落到荒漠里；
-            // 若当前政区全部来自单朝自绘几何包（如 tang-dao），进一步只裁切到主角政权（如唐），不越入吐蕃/南诏。
-            val nonNeighbor = territoryGroups.filterNot { it.isNeighbor }
-            val clipGroups = if (RegionLayer.usesOwnRegionGeometry(snapshot)) {
-                nonNeighbor.filter { it.isMain }.ifEmpty { nonNeighbor }
-            } else {
-                nonNeighbor
-            }
-            val paths = clipGroups.flatMap { it.paths }
-            if (paths.isEmpty()) null else Path().apply {
-                fillType = PathFillType.NonZero
-                for (p in paths) addPath(p)
-            }
-        }
-
-        var baseCache by remember { mutableStateOf<BaseMapCache?>(null) }
         val snapshotFeatureSig = remember(snapshot) {
             val fs = snapshot?.features
             "${fs?.size ?: 0}:${RegionLayer.regions(snapshot).size}:${RegionLayer.usesOwnRegionGeometry(snapshot)}"
         }
+        val highlightedPolityFeatures = remember(snapshot, highlightedPolity?.key) {
+            RegionLayer.matchingPolities(snapshot, highlightedPolity)
+        }
+        val vectorCache = remember { MapVectorGeometryCache(maxEntries = 8) }
+        val vectorKey = remember(
+            snapshot?.name, snapshotFeatureSig, ghost?.name, highlightedPolity?.key,
+            year, hydro.size, corridors.size, w, h, bbox, zoomBucket,
+        ) {
+            MapVectorCacheKey(
+                snapshotName = snapshot?.name,
+                snapshotFeatureSig = snapshotFeatureSig,
+                ghostName = ghost?.name,
+                highlightedPolityKey = highlightedPolity?.key,
+                year = year,
+                hydroSize = hydro.size,
+                corridorsSize = corridors.size,
+                w = w,
+                h = h,
+                bbox = bbox,
+                zoomBucket = zoomBucket,
+            )
+        }
+        val cachedVector = vectorCache.get(vectorKey)
+        var asyncVector by remember { mutableStateOf<Pair<MapVectorCacheKey, MapVectorGeometry>?>(null) }
+        val initialSyncVector = remember(vectorKey, cachedVector, asyncVector == null) {
+            when {
+                cachedVector != null -> cachedVector
+                asyncVector == null -> buildMapVectorGeometry(
+                    snapshot = snapshot,
+                    ghost = ghost,
+                    highlightedPolity = highlightedPolity,
+                    hydro = hydro,
+                    corridors = corridors,
+                    year = year,
+                    w = w,
+                    h = h,
+                    bbox = bbox,
+                    zoomBucket = zoomBucket,
+                ).also { vectorCache.put(vectorKey, it) }
+                else -> null
+            }
+        }
+        LaunchedEffect(vectorKey, snapshot, ghost, highlightedPolity, hydro, corridors) {
+            val existing = vectorCache.get(vectorKey)
+            if (existing != null) {
+                asyncVector = vectorKey to existing
+                return@LaunchedEffect
+            }
+            val built = withContext(Dispatchers.Default) {
+                buildMapVectorGeometry(
+                    snapshot = snapshot,
+                    ghost = ghost,
+                    highlightedPolity = highlightedPolity,
+                    hydro = hydro,
+                    corridors = corridors,
+                    year = year,
+                    w = w,
+                    h = h,
+                    bbox = bbox,
+                    zoomBucket = zoomBucket,
+                )
+            }
+            vectorCache.put(vectorKey, built)
+            asyncVector = vectorKey to built
+        }
+        val vectorGeometry = cachedVector
+            ?: asyncVector?.takeIf { it.first == vectorKey }?.second
+            ?: initialSyncVector
+            ?: asyncVector?.second
+            ?: buildMapVectorGeometry(
+                snapshot = snapshot,
+                ghost = ghost,
+                highlightedPolity = highlightedPolity,
+                hydro = hydro,
+                corridors = corridors,
+                year = year,
+                w = w,
+                h = h,
+                bbox = bbox,
+                zoomBucket = zoomBucket,
+            )
+        val territoryGroups = vectorGeometry.territoryGroups
+        val highlightedPolityPaths = vectorGeometry.highlightedPolityPaths
+        val ghostPaths = vectorGeometry.ghostPaths
+        val lakePathsByAlpha = vectorGeometry.lakePathsByAlpha
+        val riverPathsByWidth = vectorGeometry.riverPathsByWidth
+        val corridorPaths = vectorGeometry.corridorPaths
+        val regionPaths = vectorGeometry.regionPaths
+        val polityClipPath = vectorGeometry.polityClipPath
+
+        var baseCache by remember { mutableStateOf<BaseMapCache?>(null) }
         val baseCacheKey = remember(
             snapshot?.name, snapshotFeatureSig, w, h, bbox, darkUi, layers.relief,
             layers.territory, layers.regions, layers.hydro, layers.corridors, relief, zoomBucket,
-            reliefFrame?.key,
+            reliefFrame?.key, vectorGeometry,
         ) {
             "${snapshot?.name}|$snapshotFeatureSig|$w|$h|$bbox|$darkUi|$relief|${layers.relief}|" +
                 "${layers.territory}|${layers.regions}|${layers.hydro}|${layers.corridors}|$zoomBucket|" +
-                "${reliefFrame?.key ?: "-"}"
+                "${reliefFrame?.key ?: "-"}|${vectorGeometry.hashCode()}"
         }
         val cacheDensity = density
         LaunchedEffect(baseCacheKey, snapshot) {
