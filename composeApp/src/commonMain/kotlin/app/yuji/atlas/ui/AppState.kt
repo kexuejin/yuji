@@ -173,6 +173,10 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     var multiPersons: List<String> by mutableStateOf(emptyList())
         private set
 
+    internal fun setMultiPersonsForDeepLink(persons: List<String>) {
+        multiPersons = persons
+    }
+
     fun addMultiPerson(key: String) {
         if (repo.findPerson(key) == null) return
         if (key !in multiPersons) multiPersons = multiPersons + key
@@ -693,114 +697,10 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
      * 应用内/外部深链统一跳转入口：?year=&place= → 跳年份 + 打开地点详情。
      * 返回 false 表示链接无法识别（调用方据此提示）。
      */
-    fun applyDeepLink(uri: String): Boolean {
-        val t = DeepLinkParser.parse(uri)
-        if (t == null || !t.isValid) {
-            deepLinkNotice = "链接无法识别：请检查是否为 yuji://atlas?year=…&place=…、" +
-                "?persons=甲,乙、?event=qintongyi、?pass=hangu 或 ?probe=经度,纬度"
-            return false
-        }
-        t.personKey?.takeIf { t.isPerson }?.let { key ->
-            clearDetail()
-            if (!openPerson(key)) {
-                deepLinkNotice = "人物不存在：$key"
-                return false
-            }
-            deepLinkNotice = "人物行迹：${repo.findPerson(key)?.zh ?: key}"
-            return true
-        }
-        t.eventKey?.takeIf { t.isEvent }?.let { key ->
-            screen = AtlasScreen.Chronicle
-            clearDetail()
-            if (!openEventStory(key)) {
-                deepLinkNotice = "事件行迹不存在：$key（可用 ${repo.stories().joinToString(" / ") { it.key }}）"
-                return false
-            }
-            deepLinkNotice = "事件行迹：${eventJourney.story()?.zh ?: key} · ${eventJourney.size()} 站"
-            return true
-        }
-        if (t.isMulti) {
-            val resolved = t.persons.map { repo.findPerson(it)?.key ?: it }.distinct()
-            multiPersons = resolved
-            if (!startMultiJourney()) {
-                deepLinkNotice = "并看失败：至少需要 2 人，且每人都要有行迹或史料事件"
-                return false
-            }
-            screen = AtlasScreen.Chronicle
-            clearDetail()
-            openMultiJourney()
-            deepLinkNotice = "多人并看：${multiJourney.tracks().joinToString(" × ") { it.nameZh }}" +
-                " · 同途 ${multiJourney.sharedCount()} 站"
-            return true
-        }
-        t.passKey?.takeIf { t.isPass }?.let { key ->
-            val pass = repo.passes().firstOrNull { it.key == key }
-            if (pass == null) {
-                deepLinkNotice = "关隘不存在：$key"
-                return false
-            }
-            screen = AtlasScreen.Chronicle
-            clearDetail()
-            timeline.seek(pass.focusYear)
-            openDetail(Sheet.PassDetail(key))
-            deepLinkNotice = null
-            return true
-        }
-        t.polityKey?.takeIf { t.isPolity }?.let { key ->
-            val polity = repo.polities().firstOrNull { it.key == key }
-            if (polity == null) {
-                deepLinkNotice = "政权档案不存在：$key"
-                return false
-            }
-            screen = AtlasScreen.Chronicle
-            clearDetail()
-            polityFocusYear(key)?.let { timeline.seek(it) }
-            openDetail(Sheet.Polity(key))
-            deepLinkNotice = null
-            return true
-        }
-        val probeLon = t.probeLon
-        val probeLat = t.probeLat
-        if (t.isProbe && probeLon != null && probeLat != null) {
-            t.years.firstOrNull()?.let { timeline.seek(it) }
-            screen = AtlasScreen.Chronicle
-            clearDetail()
-            pendingProbe = MapLongPress(
-                x = 0f, y = 0f, marker = null,
-                lon = probeLon, lat = probeLat,
-                openEra = true,
-            )
-            deepLinkNotice = null
-            return true
-        }
-        timeline.seek(t.years.first())
-        screen = AtlasScreen.Chronicle
-        clearDetail()
-        val place = t.places.first()
-        val target = resolvePlaceTarget(repo, place)
-        openDetail(Sheet.City(target))
-        deepLinkNotice = if (t.years.size > 1)
-            "这条链接含 ${t.years.size} 站，当前显示首站「$target」；完整行迹请在「探索」页查看。"
-        else null
-        return true
-    }
+    fun applyDeepLink(uri: String): Boolean = DeepLinkRouter.apply(this, uri)
 
     private companion object {
         const val INTRO_SEEN_KEY = "ui.introSeen"
-    }
-}
-
-/**
- * `?place=` 的落点：先把古地名归一（黄州 → 今黄冈），再匹配 cities。
- */
-internal fun resolvePlaceTarget(repo: AtlasRepository, place: String): String {
-    repo.resolveCityName(place)?.let { return it }
-    val gaz = repo.findPlace(place)
-    val city = repo.cities().firstOrNull { it.modern == place || place in it.descZh }
-    return when {
-        city != null -> city.modern
-        gaz != null -> repo.resolveCityName(gaz.modern) ?: gaz.modern
-        else -> place
     }
 }
 
