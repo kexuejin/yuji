@@ -11,11 +11,10 @@
       App Store / TestFlight 书面例外，并存档于
       [`docs/legal/upstream-appstore-permission.md`](legal/upstream-appstore-permission.md)
       （要求：保持源码 GPL-3.0、应用内与文档/商店简介保留可见署名与非官方声明、不含 CHGIS/DataV）。
-- [ ] **剩余第三方 GPL-3.0 版权边界（阻塞项）**：`DeanChensj` 的许可**不覆盖**
-      `aourednik/historical-basemaps`（`polity` 政权轮廓上游，GPL-3.0）及
-      `jiangshan-map` 其余二十余位未签 CLA 社区贡献者的修订。上架前需先处理：
-      最干净的方案是 App Store 构建版不随 IPA 内置上游 GPL 数据包（仅内置自有代码与自有数据），
-      安装后由用户通过 `PackInstaller` 从 GitHub Releases 按需拉取基础包。
+- [x] **App Store 瘦身构建开关已落地**：通过 `-Pyuji.appStoreSlim=true`（或环境变量 `YUJI_APPSTORE_SLIM=true`）
+      构建时，Gradle 自动剔除上游第三方 GPL-3.0 数据分片（`snapshots/`、`layers/`、`lore.json.gz`、
+      `event_sources.json`、`manifest_split.json`、`atlas.json.gz`），仅随包保留自有代码、字体、界面词条、
+      自有扩展包与公版音频，绕开 `aourednik/historical-basemaps` 与未签 CLA 社区贡献者的版权边界。
 - [x] 源码可得：商店描述里放仓库地址；Release 里放对应 tag 的源码包。
 
 ## 2. 中国区地图合规（未处理，可能是真正的墙）
@@ -31,11 +30,11 @@
 
 - [x] 应用图标：`iosApp/Yuji/Assets.xcassets/AppIcon.appiconset`（1024 单尺寸）
 - [x] 隐私清单：`iosApp/Yuji/PrivacyInfo.xcprivacy`（UserDefaults CA92.1）
-- [x] 版本：`CFBundleShortVersionString 0.1.0` / `CFBundleVersion 1`
+- [x] 版本：`CFBundleShortVersionString 0.3.1` / `CFBundleVersion 4`（已与 Android 同步）
 - [x] 加密声明：`ITSAppUsesNonExemptEncryption = false`
 - [x] 深链 `yuji://` 注册
+- [x] 隐私政策页面：已落库 [`docs/legal/PRIVACY_POLICY.md`](legal/PRIVACY_POLICY.md)（中英双语，零收集声明）
 - [ ] 截图与预览：6.9"/6.5" 各 3–5 张（年谱、人物、寻址、设置）
-- [ ] 隐私政策页面（无账号、无遥测时也要写「不收集」）
 - [ ] 审核备注：说明是 GPL 开源项目、源码链接、数据来源与非官方身份
 - [ ] 签名：Team ID 与描述文件（个人账号即可）
 - [ ] 年龄分级：历史内容含战争事件，建议 9+/12+

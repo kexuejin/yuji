@@ -20,6 +20,30 @@ val enableHearth: Boolean = providers.gradleProperty("yuji.enableHearth")
     .orElse(true)
     .get()
 
+// App Store 瘦身构建开关：设 -Pyuji.appStoreSlim=true（或 YUJI_APPSTORE_SLIM=true）时，
+// 剔除上游第三方 GPL-3.0 数据分片（snapshots/layers/lore/event_sources/atlas.json.gz），
+// 仅随包内置自有代码、字体、UI 词条、自有扩展包与公版古琴音频，由用户启动后按需拉取基础包。
+val appStoreSlim: Boolean = providers.gradleProperty("yuji.appStoreSlim")
+    .orElse(providers.environmentVariable("YUJI_APPSTORE_SLIM"))
+    .map { it.toBoolean() }
+    .orElse(false)
+    .get()
+
+if (appStoreSlim) {
+    tasks.withType(org.gradle.api.tasks.AbstractCopyTask::class.java).configureEach {
+        if (name.contains("Resource", ignoreCase = true)) {
+            exclude(
+                "**/files/atlas/snapshots/**",
+                "**/files/atlas/layers/**",
+                "**/files/atlas/lore.json.gz",
+                "**/files/atlas/atlas.json.gz",
+                "**/files/atlas/event_sources.json",
+                "**/files/atlas/manifest_split.json",
+            )
+        }
+    }
+}
+
 kotlin {
     jvm()  // 供 commonTest 在 JVM 上跑单测（引擎逻辑验证）
 
