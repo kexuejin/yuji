@@ -6,6 +6,10 @@ cd "$(dirname "$0")/.."
 echo "== python unit tests =="
 python3 -m unittest discover -s tools/ingest/tests -q
 
+echo "== a11y gate =="
+python3 tools/gate/a11y_check.py --self-test
+python3 tools/gate/a11y_check.py
+
 echo "== unit tests =="
 ./gradlew :atlasCore:jvmTest :composeApp:jvmTest --console=plain
 

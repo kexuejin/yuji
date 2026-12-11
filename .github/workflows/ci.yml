@@ -20,9 +20,11 @@ jobs:
       - name: python deps（数据门禁用）
         run: python3 -m pip install --quiet pyyaml pillow
       - uses: gradle/actions/setup-gradle@v4
-      - name: python & i18n / pack gates
+      - name: python, i18n, pack & a11y gates
         run: |
           python3 -m unittest discover -s tools/ingest/tests -q
+          python3 tools/gate/a11y_check.py --self-test
+          python3 tools/gate/a11y_check.py
           python3 tools/build-data/extract_strings.py --self-test
           python3 tools/build-data/extract_strings.py --check
           python3 tools/build-data/build_english_strings.py --check
@@ -32,6 +34,14 @@ jobs:
           python3 tools/build-data/build_tang_shi_pack.py --check
           python3 tools/build-data/build_tang_dao_pack.py --check
           python3 tools/build-data/test_pack_pipeline.py
+          python3 tools/build-data/fill_event_sources.py --self-test
+          python3 tools/build-data/fill_event_stories.py --self-test
+          python3 tools/build-data/fill_event_stories_en.py --self-test
+          python3 tools/build-data/fill_arc_english.py --self-test
+          python3 tools/build-data/fill_themes.py --self-test
+          python3 tools/build-data/fill_cities.py --self-test
+          python3 tools/build-data/fill_polities.py --self-test
+          python3 tools/build-data/fill_journeys.py --self-test
           python3 tools/build-data/vendor_relief_tiles.py --self-test
           python3 tools/build-data/vendor_relief_tiles.py --check
       - name: unit tests
@@ -51,3 +61,15 @@ jobs:
       - name: data gates skipped（未配置 ATLAS_URL）
         if: vars.ATLAS_URL == ''
         run: echo "::notice::未配置 vars.ATLAS_URL，数据门禁 SKIP（未验证，不等于通过）"
+
+  ios-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: ios simulator framework build
+        run: ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64 -Pyuji.enableHearth=false --console=plain
