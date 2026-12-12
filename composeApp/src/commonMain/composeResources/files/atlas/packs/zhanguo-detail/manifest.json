@@ -26,7 +26,8 @@
       "SOURCES",
       "CITIES",
       "POLITIES",
-      "JOURNEYS"
+      "JOURNEYS",
+      "IDIOMS"
     ],
     "optionalDimensions": [
       "THEMES"
@@ -42,9 +43,9 @@
     {
       "path": "events.json.gz",
       "dimension": "EVENTS",
-      "sha256": "24fb280f0f3ae3f6d14a35e36aa1159ac234e963ac5624ba65b9ced4977c3bc8",
-      "bytes": 51126,
-      "uncompressedBytes": 144256
+      "sha256": "fab522e669e163033e5a251a42c7abf6d50510bd00058892de9b7158365f2513",
+      "bytes": 52185,
+      "uncompressedBytes": 146712
     },
     {
       "path": "relations.json.gz",
@@ -112,9 +113,16 @@
     {
       "path": "journeys.json.gz",
       "dimension": "JOURNEYS",
-      "sha256": "bf189fb6dd81d57ae6d341d1cefd75afaff7dacc92e0c693487caa7a7c73f8a6",
-      "bytes": 8796,
-      "uncompressedBytes": 23610
+      "sha256": "f8e7eea042fc2f3632d3696f11678a17632f8bad1ad53ca9086017e0b99ea508",
+      "bytes": 9153,
+      "uncompressedBytes": 23151
+    },
+    {
+      "path": "idioms.json.gz",
+      "dimension": "IDIOMS",
+      "sha256": "751e80ec718348809ce61c809ab6327836e5eefcbc626379057c21bc3978be19",
+      "bytes": 11830,
+      "uncompressedBytes": 24152
     }
   ]
 }

@@ -25,7 +25,8 @@
       "ARCS",
       "SOURCES",
       "POLITIES",
-      "JOURNEYS"
+      "JOURNEYS",
+      "IDIOMS"
     ],
     "optionalDimensions": [
       "THEMES"
@@ -107,6 +108,13 @@
       "sha256": "f45341db3d39bd39a368db5becf2fd39085f68acddc00702cf864cf24d75b361",
       "bytes": 7387,
       "uncompressedBytes": 22128
+    },
+    {
+      "path": "idioms.json.gz",
+      "dimension": "IDIOMS",
+      "sha256": "c1598bb04da86f0c5f6f8121d675d2f36ffb97647f2305bb2c013a760788e529",
+      "bytes": 5412,
+      "uncompressedBytes": 11214
     }
   ]
 }

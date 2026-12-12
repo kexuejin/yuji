@@ -26,7 +26,8 @@
       "SOURCES",
       "CITIES",
       "POLITIES",
-      "JOURNEYS"
+      "JOURNEYS",
+      "IDIOMS"
     ],
     "optionalDimensions": [
       "THEMES"
@@ -112,9 +113,16 @@
     {
       "path": "journeys.json.gz",
       "dimension": "JOURNEYS",
-      "sha256": "5e97e031bc3f9c7183faebe39afe1cade3d5a7cf41ee25c2f49350117571aaf3",
-      "bytes": 11414,
-      "uncompressedBytes": 28724
+      "sha256": "f7d343ac8f6c6c1dc7593ccb2dfad7771090c88c0d6745efed10af7b19afa1ee",
+      "bytes": 11974,
+      "uncompressedBytes": 29190
+    },
+    {
+      "path": "idioms.json.gz",
+      "dimension": "IDIOMS",
+      "sha256": "139186d7bae9da923acf77b28547424417428a307923c3821236501aaf12e073",
+      "bytes": 17542,
+      "uncompressedBytes": 39954
     }
   ]
 }

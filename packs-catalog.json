@@ -15,7 +15,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/beisong-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/beisong-detail",
-      "manifestSha256": "890ec471d113c3ce385d481dd8655e166bf98383d928bf1924329a8b88b77ee3"
+      "manifestSha256": "b6cd01d96c4891bb7e32cde3ad394793b86c6f7596586dfaa220203e45d60e60"
     },
     {
       "id": "donghan-detail",
@@ -31,7 +31,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/donghan-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/donghan-detail",
-      "manifestSha256": "fef330ca81234a02c3e490c2a8e0b3a55a6b04e8b856f6598ccd33691f189928"
+      "manifestSha256": "fe748ea2da5f5bf786c49629dc3a55b62567383b3398282addd02f5bf997f6df"
     },
     {
       "id": "dongjin-detail",
@@ -47,7 +47,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/dongjin-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/dongjin-detail",
-      "manifestSha256": "d860d362e383293591935d2b5928363488885dbbff9a6d41c709c7f21b4685de"
+      "manifestSha256": "9ad2ec97a0159a0b1535b030cee4b26ae987034500d0ef70c2b9ca58f74149c0"
     },
     {
       "id": "ming-detail",
@@ -63,7 +63,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/ming-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/ming-detail",
-      "manifestSha256": "35d4708b2cc1e3301f83e2ffa48f2bd2e70bb56530644993222b266cf8305dd5"
+      "manifestSha256": "a7f9db0cfa46ce302694e0965a903ca9a99fa381f7457a3a6c4030674aa52b57"
     },
     {
       "id": "nanbei-detail",
@@ -79,7 +79,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/nanbei-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/nanbei-detail",
-      "manifestSha256": "3d6ca73142b4cd7b76e677fc7c9182498ce65885bc0890e0402d41f4cfe90215"
+      "manifestSha256": "64863dd0226bce9c78a4ba0d6c217e6b258658e4c5425fcd03f922195c4b3bfa"
     },
     {
       "id": "nansong-detail",
@@ -95,7 +95,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/nansong-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/nansong-detail",
-      "manifestSha256": "a84d9f702a290a6e779f0828655273777a81546eec6fc15b308672f855ad8af0"
+      "manifestSha256": "1c052bab2c79fae99f385a4d9522978d25ead80923aa4dba58b57146aca7c4b5"
     },
     {
       "id": "qin-unify",
@@ -111,7 +111,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/qin-unify/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/qin-unify",
-      "manifestSha256": "a281b6b9575a6e3ae2dde8a67bc6fbe161bab24137eea78cd1b054382dba29b4"
+      "manifestSha256": "aa45c5284e13ea461bbad30b4c6620aa92d5c553600aeb8eae71e4454e7e3045"
     },
     {
       "id": "qing-detail",
@@ -127,7 +127,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/qing-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/qing-detail",
-      "manifestSha256": "783a4c4f48b23782db32967be95e52f0cef34e4872705288be7633ccd57f0a88"
+      "manifestSha256": "1a1377f9bceb74571a8bd62f2db3ce2ab791e0c2b012ed0cdd306c5b4f520be2"
     },
     {
       "id": "sanguo-detail",
@@ -143,7 +143,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/sanguo-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/sanguo-detail",
-      "manifestSha256": "938d314292ad116c7f9fd091fac426d59afee543507a00234ca5d2c5e5744cb2"
+      "manifestSha256": "a9374604b803919e3715b1ac67d7f20f8a9c595a34db81718c6b02b3cd428abf"
     },
     {
       "id": "sui-detail",
@@ -159,7 +159,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/sui-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/sui-detail",
-      "manifestSha256": "f10bb1c509a5517f0f3f83a398b353da0d06d21d77f4b4c28df5e4822e69c05c"
+      "manifestSha256": "12dc6ad519a070e38e0802c7c0574f2a0c12d34ec15af46c5ae2db00234bc22f"
     },
     {
       "id": "tang-dao",
@@ -191,7 +191,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/tang-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/tang-detail",
-      "manifestSha256": "5047c04ba93897e6a882b466f36431237471709eefbbf3afc2020d18ac10cc54"
+      "manifestSha256": "ca4110604e71c14fcd7b844426b8fc45627e88c19acb37f0486911c598b5d8eb"
     },
     {
       "id": "tang-shi",
@@ -223,7 +223,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/wudai-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/wudai-detail",
-      "manifestSha256": "e41928cfcca570fc1c4a9f6c51f312a30952abc7c67ab8f013fcc848c8acf147"
+      "manifestSha256": "cb0bb93823aeacf7f4dc0d81e1247494ac80f21ce99e0736755bb5eb5e1c7fda"
     },
     {
       "id": "xihan-wudi",
@@ -239,7 +239,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/xihan-wudi/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/xihan-wudi",
-      "manifestSha256": "1c3db268f497cb179306bd4eed604ca8c8b3c1e3b4cc1c6915f7db281d01e437"
+      "manifestSha256": "0d869854208456f463aa070705210ba633c6d39b125ea1499403d0dad44f35ca"
     },
     {
       "id": "xijin-detail",
@@ -255,7 +255,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/xijin-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/xijin-detail",
-      "manifestSha256": "b8bba22f3e3aead9c3fabd3f3fdf664ac8291b72816d0ff91ef39f552d1d3d15"
+      "manifestSha256": "af3deeff3d26a9072e22aedcce29593df94a84817b0b740192b5aba1d574a0e4"
     },
     {
       "id": "yuan-detail",
@@ -271,7 +271,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/yuan-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/yuan-detail",
-      "manifestSha256": "d8ac8cd199cd872e5c4686d02d92e612430fa7dc95424da6efb958e5e1772f93"
+      "manifestSha256": "c8adf54bd6f73ec4178b2201859039de187cbe03ad5ce298a8df940c883a3c80"
     },
     {
       "id": "zhanguo-detail",
@@ -287,7 +287,7 @@
       "license": "GPL-3.0",
       "manifestUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/zhanguo-detail/manifest.json",
       "baseUrl": "https://github.com/kexuejin/yuji/releases/latest/download/packs/zhanguo-detail",
-      "manifestSha256": "7f374dde34811989d5395c7a1292dd3aa6aa8e979ec1258269de380071a2bbf6"
+      "manifestSha256": "d98b8e1e236f4ceeaa65a3eb3cdaea3038e1147c0b25cede49537610bba1a20e"
     }
   ]
 }
