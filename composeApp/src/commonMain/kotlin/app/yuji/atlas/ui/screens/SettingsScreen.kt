@@ -88,7 +88,7 @@ fun SettingsScreen(state: AppState) {
                                 state.text("当前仅运行内置基础包 + 离线种子。进入管理页可扫描本地包或在线获取更新。")
                             else -> buildString {
                                 append("${state.text("已启用")} $enabledCount/${allPacks.size}")
-                                if (totalEntries > 0) append(" · $totalEntries ${state.text("条扩展数据")}")
+                                if (totalEntries > 0) append(state.text(" · {0} 条扩展数据", totalEntries))
                                 if (geoCount > 0) append(" · ${state.text("政区几何")} $geoCount")
                                 if (totalBytes > 0L) append(" · ${formatPackBytes(totalBytes)}")
                             }
@@ -156,7 +156,7 @@ fun SettingsScreen(state: AppState) {
                                     discoveredModels = emptyList()
                                     statusText = null
                                 },
-                                label = { Text(profileItem.label, style = MaterialTheme.typography.labelSmall) },
+                                label = { Text(state.text(profileItem.label), style = MaterialTheme.typography.labelSmall) },
                             )
                         }
                         AssistChip(
@@ -171,7 +171,7 @@ fun SettingsScreen(state: AppState) {
                         )
                     }
                     Text(
-                        state.text("当前密钥：$maskedKey · 支持 OpenAI 兼容接口（OpenCode Go/DeepSeek/豆包/通义/Ollama）"),
+                        state.text("当前密钥：{0} · 支持 OpenAI 兼容接口（OpenCode Go/DeepSeek/豆包/通义/Ollama）", state.text(maskedKey)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -341,7 +341,7 @@ fun SettingsScreen(state: AppState) {
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "$playingTitle · ${state.text("读图时不打断")}",
+                            state.text("{0} · 读图时不打断", playingTitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -365,7 +365,7 @@ fun SettingsScreen(state: AppState) {
                 ) {
                     JacketSectionTitle(tr("打开深链"), "应用内闭环", horizontalPadding = 8.dp)
                     Text(
-                        "粘贴 yuji://atlas?year=…&place=… 链接，跳到对应年份与地点",
+                        state.text("粘贴 {0} 链接，跳到对应年份与地点", "yuji://atlas?year=…&place=…"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -475,8 +475,7 @@ fun SettingsScreen(state: AppState) {
                     }
                     Text(
                         state.text(
-                            "用系统自带语音引擎（Android 文本转语音 / iOS 语音合成），不联网、不外发任何内容。"
-                                + "没声音时先确认系统里装了中文语音包。",
+                            "用系统自带语音引擎（Android 文本转语音 / iOS 语音合成），不联网、不外发任何内容。没声音时先确认系统里装了中文语音包。",
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

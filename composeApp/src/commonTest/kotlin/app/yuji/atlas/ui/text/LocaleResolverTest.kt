@@ -39,6 +39,15 @@ class LocaleResolverTest {
         assertEquals("Settings", AppLocale.En.translate("设置"))
     }
 
+    @Test
+    fun template_translation_formats_after_lookup() {
+        Strings.load("""{"coverage":1.0,"strings":{"第 {0} / {1} 题":"Question {0} / {1}","封官：{0}":"Rank: {0}"}}""")
+        assertEquals("Question 2 / 5", AppLocale.En.translate("第 {0} / {1} 题", 2, 5))
+        assertEquals("第 2 / 5 题", AppLocale.Hans.translate("第 {0} / {1} 题", 2, 5))
+        assertEquals("封官：1", AppLocale.Hans.translate("封官：{0}", 1))
+        assertEquals("Rank: 1", AppLocale.En.translate("封官：{0}", 1))
+    }
+
     @AfterTest
     fun cleanup() {
         TranslationOverlay.clear()

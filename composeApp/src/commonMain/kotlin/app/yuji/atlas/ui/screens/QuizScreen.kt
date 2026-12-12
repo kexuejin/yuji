@@ -191,8 +191,8 @@ fun QuizScreen(state: AppState) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         val maxScore = (quiz.totalQuestions() * 10).coerceAtLeast(10)
-                        Text(state.text("封官：${quiz.rank()}"), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(state.text("总分 ${quiz.score()} / $maxScore"), style = MaterialTheme.typography.titleMedium)
+                        Text(state.text("封官：{0}", state.text(quiz.rank())), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(state.text("总分 {0} / {1}", quiz.score(), maxScore), style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(onClick = { started = false; resetRoundState() }) {
                                 Text(state.text("返回"))
@@ -247,7 +247,7 @@ fun QuizScreen(state: AppState) {
                                 ?.let { " · ${state.text(it)} (${state.timeline.year()})" }
                                 .orEmpty()
                             Text(
-                                state.text("舆图寻址 · 第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题") + eraSuffix,
+                                state.text("舆图寻址 · 第 {0} / {1} 题", quiz.questionNumber(), quiz.totalQuestions()) + eraSuffix,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -278,7 +278,7 @@ fun QuizScreen(state: AppState) {
                         // 原型 mQuizHint：落针前给操作口径，落针后同一行换成距离/得分回执。
                         Text(
                             text = answer?.let {
-                                state.text("落针距目标约 ${it.distanceKm.toInt()} km · 本题 +${it.points} 分 · 点「下一题」继续")
+                                state.text("落针距目标约 {0} km · 本题 +{1} 分 · 点「下一题」继续", it.distanceKm.toInt(), it.points)
                             } ?: state.text("地名已隐藏 · 凭山河线索，在地图上轻点落针"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -312,7 +312,7 @@ fun QuizScreen(state: AppState) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(state.text("距目标 ${it.distanceKm.toInt()} km · 得 ${it.points} 分"),
+                            Text(state.text("距目标 {0} km · 得 {1} 分", it.distanceKm.toInt(), it.points),
                                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                             answeredReveal?.let { revealText ->
                                 Text(revealText, style = MaterialTheme.typography.bodyMedium,
@@ -327,7 +327,7 @@ fun QuizScreen(state: AppState) {
                                     kotlin.math.abs(dLon) > kotlin.math.abs(dLat) -> if (dLon > 0) "东" else "西"
                                     else -> if (dLat > 0) "北" else "南"
                                 }
-                                Text(state.text("目标在你落点的${dir}方"), style = MaterialTheme.typography.bodySmall,
+                                Text(state.text("目标在你落点的{0}方", state.text(dir)), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(4.dp))

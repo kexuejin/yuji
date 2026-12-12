@@ -81,12 +81,12 @@ fun AudioScreen(state: AppState) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            current?.zh ?: "尚未选曲",
+                            current?.zh ?: state.text("尚未选曲"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            current?.en ?: "点下方曲目开始 · 七弦为记",
+                            current?.en ?: state.text("点下方曲目开始 · 七弦为记"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -114,9 +114,10 @@ fun AudioScreen(state: AppState) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
-                        onClick = { playTrack(current ?: tracks.first()) },
+                        onClick = { (current ?: tracks.firstOrNull())?.let { playTrack(it) } },
+                        enabled = current != null || tracks.isNotEmpty(),
                     ) {
-                        Text(if (playing) "重新播放" else "播放")
+                        Text(state.text(if (playing) "重新播放" else "播放"))
                     }
                     // 只有「暂停有语义」和「已在播」时才出现，避免一排看不见的灰按钮
                     if (playing) {

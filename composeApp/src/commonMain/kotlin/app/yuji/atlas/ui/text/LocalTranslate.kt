@@ -16,6 +16,10 @@ import androidx.compose.runtime.compositionLocalOf
  */
 val LocalTranslate = compositionLocalOf<(String) -> String> { { it } }
 
+val LocalTranslateArgs = compositionLocalOf<(String, Array<out Any?>) -> String> {
+    { template, args -> formatTemplate(template, *args) }
+}
+
 /**
  * 在任意 @Composable 作用域里翻译一句话。
  *
@@ -24,3 +28,6 @@ val LocalTranslate = compositionLocalOf<(String) -> String> { { it } }
  */
 @Composable
 fun tr(text: String): String = LocalTranslate.current(text)
+
+@Composable
+fun tr(template: String, vararg args: Any?): String = LocalTranslateArgs.current(template, args)
