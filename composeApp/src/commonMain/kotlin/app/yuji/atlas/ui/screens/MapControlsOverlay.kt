@@ -37,6 +37,7 @@ import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Music2
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Sparkles
 import kotlinx.coroutines.launch
 
@@ -48,6 +49,7 @@ internal fun MapTopIsland(
     snapshot: Snapshot?,
     showSearchPanel: Boolean,
     onToggleSearch: () -> Unit,
+    onDismissSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val era = state.timeline.currentEra()
@@ -160,7 +162,11 @@ internal fun MapTopIsland(
             enter = expandVertically(tween(180)) + fadeIn(tween(180)),
             exit = shrinkVertically(tween(140)) + fadeOut(tween(140)),
         ) {
-            SearchPanel(state)
+            SearchPanel(
+                state = state,
+                initialExpanded = true,
+                onDismiss = onDismissSearch,
+            )
         }
     }
 }
@@ -302,6 +308,14 @@ internal fun MapRightToolbar(
                             Lucide.Music2,
                             contentDescription = state.text("古琴"),
                             tint = if (state.guqinBarVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = { state.openPoster() }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Lucide.Share2,
+                            contentDescription = state.text("导出舆图海报"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                     }

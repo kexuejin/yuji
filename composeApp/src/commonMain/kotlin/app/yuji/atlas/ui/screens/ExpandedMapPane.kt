@@ -28,10 +28,13 @@ import app.yuji.atlas.ui.Selection
 import app.yuji.atlas.ui.text.Text
 import app.yuji.atlas.ui.toSelection
 import com.composables.icons.lucide.Crosshair
+import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.X
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -160,7 +163,7 @@ internal fun MapDetailWithOverlay(
             }
         }
 
-        var showLayerPanel by remember { mutableStateOf(true) }
+        var showLayerPanel by remember { mutableStateOf(false) }
         var showSearchPanel by remember { mutableStateOf(false) }
 
         if (state.bareMap) {
@@ -258,6 +261,24 @@ internal fun MapDetailWithOverlay(
                             )
                         }
                     }
+
+                    IconButton(onClick = { showLayerPanel = !showLayerPanel }, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Lucide.Layers,
+                            contentDescription = state.text("图层"),
+                            modifier = Modifier.size(16.dp),
+                            tint = if (showLayerPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    IconButton(onClick = { state.openPoster() }, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Lucide.Share2,
+                            contentDescription = state.text("导出舆图海报"),
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 
@@ -319,7 +340,13 @@ internal fun MapDetailWithOverlay(
                     shape = RoundedCornerShape(20.dp),
                     elevation = 10.dp,
                 ) {
-                    Box(Modifier.padding(14.dp)) { SearchPanel(state) }
+                    Box(Modifier.padding(14.dp)) {
+                        SearchPanel(
+                            state = state,
+                            initialExpanded = true,
+                            onDismiss = { showSearchPanel = false },
+                        )
+                    }
                 }
             }
         }
@@ -415,10 +442,11 @@ internal fun MapDetailWithOverlay(
             else -> 280.dp
         }.coerceAtMost((paneMaxWidth - 24.dp).coerceAtLeast(160.dp))
         if (!state.bareMap && (activeAiSheet != null || sel != Selection.None)) {
+            val detailTop = if (showLayerPanel) 142.dp else 88.dp
             app.yuji.atlas.ui.components.PaperIsland(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 14.dp, end = rightReserve)
+                    .padding(top = detailTop, end = rightReserve, bottom = 176.dp)
                     .width(panelWidth)
                     .onGloballyPositioned { chromeRects["detail"] = it.boundsInRoot() },
                 elevation = 6.dp,
@@ -429,18 +457,36 @@ internal fun MapDetailWithOverlay(
                             state, activeAiSheet.context, activeAiSheet.initialQuestion,
                             onClose = { state.closeSheet() },
                         )
-                    } else when (sel) {
-                        is Selection.City -> CitySheet(state, sel.modern, expanded = true)
-                        is Selection.Pass -> PassDetailSheet(state, sel.key)
-                        is Selection.Event -> EventSheet(state, sel.id)
-                        is Selection.Person -> PersonSheet(state, sel.key, stopsPreview = 3)
-                        Selection.MultiJourney -> MultiJourneySheet(state, expanded = false)
-                        Selection.MultiSelect -> MultiSelectSheet(state, expanded = false)
-                        else -> Text(
-                            state.text("此地标暂无详情"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    } else {
+                        Box {
+                            when (sel) {
+                                is Selection.City -> CitySheet(state, sel.modern, expanded = true)
+                                is Selection.Pass -> PassDetailSheet(state, sel.key)
+                                is Selection.Event -> EventSheet(state, sel.id)
+                                is Selection.Person -> PersonSheet(state, sel.key, stopsPreview = 3)
+                                Selection.MultiJourney -> MultiJourneySheet(state, expanded = false)
+                                Selection.MultiSelect -> MultiSelectSheet(state, expanded = false)
+                                else -> Text(
+                                    state.text("此地标暂无详情"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    state.clearPinnedPolity()
+                                    state.select(Selection.None)
+                                },
+                                modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
+                            ) {
+                                Icon(
+                                    Lucide.X,
+                                    contentDescription = state.text("关闭"),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

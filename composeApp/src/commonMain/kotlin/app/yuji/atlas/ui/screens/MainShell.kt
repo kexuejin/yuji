@@ -66,6 +66,10 @@ fun MainShell(state: AppState) {
         singlePane -> CompactShell(state, rail = rail, shortHeight = AdaptiveSpec.isShortHeight(size))
         else -> ExpandedShell(state, size)
     }
+
+    if (state.posterOpen) {
+        AtlasPosterDialog(state = state, onDismiss = { state.closePoster() })
+    }
 }
 
 /**
@@ -506,6 +510,7 @@ private fun SheetContent(state: AppState, shortHeight: Boolean = false) {
                             Sheet.World -> WorldSheet(state)
                             is Sheet.PassDetail -> PassDetailSheet(state, sheet.key)
                             is Sheet.Polity -> PolitySheet(state, sheet.key)
+                            is Sheet.Idiom -> IdiomSheet(state, sheet.id)
                             is Sheet.AiGuide -> AiGuideSheet(
                                 state, sheet.context, sheet.initialQuestion,
                                 onClose = { state.closeSheet() },

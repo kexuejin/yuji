@@ -1,5 +1,7 @@
 package app.yuji.atlas.ui.share
 
+import androidx.compose.ui.graphics.ImageBitmap
+
 /**
  * 调起系统分享面板。文本由调用方拼（通常是一条 `yuji://` 深链）。
  *
@@ -9,3 +11,12 @@ package app.yuji.atlas.ui.share
  * 不该因为它让主流程崩掉。
  */
 expect fun platformShare(text: String)
+
+/** 将离屏渲染的 [ImageBitmap] 编码为 PNG 字节流；编码失败时返回 null。 */
+expect fun encodeImageBitmapToPng(bitmap: ImageBitmap): ByteArray?
+
+/**
+ * 调起系统图片分享面板（带配文与文件名，适用于微信/小红书等社交平台分享舆图海报）。
+ * 返回 true 表示已成功移交系统分享（JVM 调试模式下为已落盘临时目录）。
+ */
+expect fun platformShareImage(pngBytes: ByteArray, fileName: String, caption: String): Boolean

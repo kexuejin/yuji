@@ -257,6 +257,7 @@ private fun MapScreenContent(
                         showCatalogPanel = false
                     }
                 },
+                onDismissSearch = { showSearchPanel = false },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
