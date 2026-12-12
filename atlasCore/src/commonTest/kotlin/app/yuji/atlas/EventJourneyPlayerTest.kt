@@ -82,4 +82,16 @@ class EventJourneyPlayerTest {
         assertFalse(t.isMulti)
         assertEquals("anshi", DeepLinkParser.parse(DeepLinkParser.buildEvent("anshi"))!!.eventKey)
     }
+
+    @Test
+    fun togglePlayingAtEndRewindsToStart() {
+        val p = EventJourneyPlayer(repo())
+        assertTrue(p.load("war"))
+        p.seek(p.size() - 1)
+        assertFalse(p.hasNext())
+        assertFalse(p.isPlaying)
+        p.togglePlaying()
+        assertTrue(p.isPlaying)
+        assertEquals(0, p.index())
+    }
 }

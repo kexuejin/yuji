@@ -57,7 +57,7 @@ fun PersonsScreen(state: AppState) {
             Box(Modifier.weight(1f)) {
                 JacketTabHeader(
                     tr("探索 · 脉络与行迹"),
-                    "${state.text("当前锚定：")}${state.yearText(year)}",
+                    state.text("当前锚定：{0}", state.yearText(year)),
                     "探",
                 )
             }
@@ -132,14 +132,15 @@ private fun JourneysAndSandboxTab(state: AppState) {
         if (persons.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    state.text("没有找到「$query」\n试试别的名字"),
+                    state.text("没有找到「{0}」\n试试别的名字", query),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
-            val withJourney = persons.filter { state.repo.journeyForPerson(it.key) != null }
-            val profileOnly = persons.filter { state.repo.journeyForPerson(it.key) == null }
+            val (withJourney, profileOnly) = remember(persons, state.packRevision) {
+                persons.partition { state.repo.journeyForPerson(it.key) != null }
+            }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                 item {
                     PaperCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -278,7 +279,7 @@ private fun EventRow(story: PersonProfile, onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         ) {
-            Text(tr("${story.stops.size} 站"), style = MaterialTheme.typography.labelSmall,
+            Text(tr("{0} 站", story.stops.size), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary)
         }
     }

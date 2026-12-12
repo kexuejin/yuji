@@ -111,11 +111,14 @@ class AllShippedPacksTest {
             assertTrue(packPolityCount >= blob.polities.size, "政权计数自检")
         }
         for (blob in journeys) {
-            val sample = blob.journeys.first()
-            assertTrue(
-                repo.journeyForPerson(sample.key) != null,
-                "${blob.manifest.id}: 行旅 ${sample.key} 必须能按 key 取到（界面按人物 key 取行迹）",
-            )
+            // 行旅 key 既可能是本包人物（own_<dynasty>_），也可能是 base 人物（tangxuanzong 这类）。
+            // 两种都必须在 repo 里按 key 取得到，否则「人物页行迹入口」对名人永远不显示。
+            for (journey in blob.journeys) {
+                assertTrue(
+                    repo.journeyForPerson(journey.key) != null,
+                    "${blob.manifest.id}: 行旅 ${journey.key} 必须能按 key 取到（界面按人物 key 取行迹）",
+                )
+            }
         }
         for (blob in sources) {
             val sample = blob.sources.first { it.sources.isNotEmpty() }

@@ -24,6 +24,8 @@ sealed interface Sheet {
     /** 同期世界史对照抽屉（原型「同期世界 · 对照 ›」）。 */
     data object World : Sheet
     data class Polity(val key: String) : Sheet
+    /** 成语/典故详情（事件卡、人物卡、城池卡上的 chips 打开）。 */
+    data class Idiom(val id: String) : Sheet
     data class AiGuide(
         val context: app.yuji.atlas.core.ai.GuideContext,
         val initialQuestion: String = "",

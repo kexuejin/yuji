@@ -125,6 +125,7 @@ def sample_stops(stops: list[dict]) -> list[dict]:
 def build_journeys(
     draft: dict,
     base_journey_keys: set[str],
+    base_persons: dict[str, dict] | None = None,
 ) -> list[dict]:
     data = draft.get("data") or {}
     dynasty_key = str(draft.get("dynastyKey") or "").strip()
@@ -140,7 +141,8 @@ def build_journeys(
     for person_key, count in ranked:
         if len(journeys) >= MAX_JOURNEYS:
             break
-        if person_key not in by_key:
+        person_meta = by_key.get(person_key) or (base_persons or {}).get(person_key)
+        if person_meta is None:
             continue
         key = person_key
         if key in base_journey_keys or any(j["key"] == key for j in journeys):
@@ -150,7 +152,7 @@ def build_journeys(
             continue
         if stops[-1]["year"] - stops[0]["year"] < MIN_SPAN_YEARS:
             continue
-        person = by_key[person_key]
+        person = person_meta
         zh = str(person.get("zh") or person_key).strip()
         en = str(person.get("en") or "").strip()
         journeys.append({
@@ -168,11 +170,16 @@ def build_journeys(
     return journeys
 
 
-def journey_problems(journey: dict, dynasty_key: str) -> list[str]:
+def journey_problems(
+    journey: dict,
+    dynasty_key: str,
+    base_person_keys: frozenset[str] = frozenset(),
+) -> list[str]:
     problems: list[str] = []
     key = str(journey.get("key") or "").strip()
-    if not key.startswith(f"own_{dynasty_key}_"):
-        problems.append(f"key={key!r} 必须以 own_{dynasty_key}_ 开头（行旅 key = 人物 key）")
+    # 行旅 key 必须等于人物 key：包内人物沿 own_<dynasty>_ 前缀，base 人物沿用其自身 key。
+    if not key.startswith(f"own_{dynasty_key}_") and key not in base_person_keys:
+        problems.append(f"key={key!r} 必须以 own_{dynasty_key}_ 开头，或是已知 base 人物 key（行旅 key = 人物 key）")
     if str(journey.get("dynastyKey") or "") != dynasty_key:
         problems.append("dynastyKey 与草稿不一致")
     for field in ("shortZh", "titleZh", "spanZh"):
@@ -253,30 +260,54 @@ def self_test() -> int:
     check("站序倒退要拦", bool(journey_problems(bad, "tang")))
     check("dynastyKey 不一致要拦", bool(journey_problems(journey, "song")))
 
+    # base 人物：默认不派生（人物不在本包 persons 里）；--include-base 时按 base 人物 key 派生。
+    base_subject = {"dynastyKey": "sui", "data": {"persons": [], "events": [
+        {"year": 581, "site": "长安", "coord": [108.9, 34.3], "zh": "受禅", "persons": ["yangjian"]},
+        {"year": 583, "site": "洛阳", "coord": [112.45, 34.62], "zh": "营洛", "persons": ["yangjian"]},
+        {"year": 589, "site": "建康", "coord": [118.8, 32.06], "zh": "平陈", "persons": ["yangjian"]},
+        {"year": 592, "site": "长安", "coord": [108.9, 34.3], "zh": "还京", "persons": ["yangjian"]},
+    ]}}
+    check("默认不给 base 人物派生行旅", build_journeys(base_subject, set()) == [])
+    base_people = {"yangjian": {"key": "yangjian", "zh": "杨坚", "en": "Yang Jian"}}
+    base_got = build_journeys(base_subject, set(), base_people)
+    check("include-base 后派生 base 人物行旅", len(base_got) == 1 and base_got[0]["key"] == "yangjian")
+    check("base 人物行旅通过校验", journey_problems(base_got[0], "sui", frozenset({"yangjian"})) == [])
+    check("未知 base key 仍要拦", bool(journey_problems(base_got[0], "sui")))
+
     if failures:
         for name in failures:
             print(f"FAIL {name}", file=sys.stderr)
         return 1
-    print("fill_journeys self-test PASS（同年同地合并 / 站序 / 最少站数 / 跨度 / 校验）")
+    print("fill_journeys self-test PASS（同年同地合并 / 站序 / 最少站数 / 跨度 / base 人物 / 校验）")
     return 0
 
 
-def fill_draft(path: Path, *, apply: bool, refresh: bool = False) -> int:
+def fill_draft(path: Path, *, apply: bool, refresh: bool = False, include_base: bool = False) -> int:
     draft = json.loads(path.read_text(encoding="utf-8"))
     dynasty_key = str(draft.get("dynastyKey") or path.parent.name)
-    base_journey_keys = {str(j.get("key") or "") for j in load_lore().get("HISTORICAL_JOURNEYS") or []}
+    lore = load_lore()
+    base_journey_keys = {str(j.get("key") or "") for j in lore.get("HISTORICAL_JOURNEYS") or []}
+    base_persons = {
+        str(p.get("key") or ""): p
+        for p in lore.get("PERSON_PROFILES") or []
+        if isinstance(p, dict) and str(p.get("key") or "").strip()
+    } if include_base else None
+    base_person_keys = frozenset(base_persons or ())
     data = draft.setdefault("data", {})
     existing = {str(j.get("key") or ""): j for j in data.get("journeys") or [] if isinstance(j, dict)}
     # --refresh：已有行旅整条重建（派生规则改了，比如这次给站点补英文侧）。
     # 派生是确定性的，重建不会丢人工内容——本维从来没有人手写字段。
     if refresh:
         existing = {}
-    fresh = [j for j in build_journeys(draft, base_journey_keys) if j["key"] not in existing]
+    fresh = [
+        j for j in build_journeys(draft, base_journey_keys, base_persons)
+        if j["key"] not in existing
+    ]
     print(f"{path.parent.name}: 已有 {len(existing)}，新派生 {len(fresh)} → {[j['titleZh'] for j in fresh]}")
     if not apply or not fresh:
         return 0
     for journey in fresh:
-        problems = journey_problems(journey, dynasty_key)
+        problems = journey_problems(journey, dynasty_key, base_person_keys)
         if problems:
             print(f"  ✗ {journey.get('key')}: {'; '.join(problems)}", file=sys.stderr)
             continue
@@ -294,6 +325,11 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--refresh", action="store_true", help="重建已有行旅（派生规则变更后补齐字段）")
+    parser.add_argument(
+        "--include-base",
+        action="store_true",
+        help="允许把 base 人物（杨坚、柴荣等不在本包 persons 里的人物）也派生为行旅；key 沿用 base 人物 key",
+    )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -305,15 +341,21 @@ def main() -> int:
     if not drafts:
         parser.error("需要 --draft 或 --all")
     if args.dry_run:
-        base_keys = {str(j.get("key") or "") for j in load_lore().get("HISTORICAL_JOURNEYS") or []}
+        lore = load_lore()
+        base_keys = {str(j.get("key") or "") for j in lore.get("HISTORICAL_JOURNEYS") or []}
+        base_persons = {
+            str(p.get("key") or ""): p
+            for p in lore.get("PERSON_PROFILES") or []
+            if isinstance(p, dict) and str(p.get("key") or "").strip()
+        } if args.include_base else None
         for path in drafts:
             draft = json.loads(path.read_text(encoding="utf-8"))
-            got = build_journeys(draft, base_keys)
+            got = build_journeys(draft, base_keys, base_persons)
             print(f"{path.parent.name}: {len(got)} 条 → {[(j['titleZh'], len(j['stops'])) for j in got]}")
         return 0
     rc = 0
     for path in drafts:
-        rc |= fill_draft(path, apply=args.apply, refresh=args.refresh)
+        rc |= fill_draft(path, apply=args.apply, refresh=args.refresh, include_base=args.include_base)
     return rc
 
 

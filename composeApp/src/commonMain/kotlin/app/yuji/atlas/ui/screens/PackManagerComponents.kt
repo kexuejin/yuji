@@ -253,6 +253,7 @@ private fun dimensionLabel(dim: Dimension): String = when (dim) {
     Dimension.THEMES -> "专题"
     Dimension.JOURNEYS -> "行旅"
     Dimension.SOURCES -> "史源"
+    Dimension.IDIOMS -> "成语典故"
     Dimension.UNKNOWN -> "扩展"
 }
 

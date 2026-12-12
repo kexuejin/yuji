@@ -449,7 +449,24 @@ fun SandboxDock(
                 }
                 FilledIconButton(
                     onClick = {
-                        if (isEvent) state.eventJourney.togglePlaying() else state.journey.togglePlaying()
+                        val wasAtEnd = !isPlaying && !hasNext
+                        if (isEvent) {
+                            state.eventJourney.togglePlaying()
+                            if (wasAtEnd) {
+                                state.eventJourney.currentStop()?.let {
+                                    state.timeline.seek(it.year)
+                                    state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                                }
+                            }
+                        } else {
+                            state.journey.togglePlaying()
+                            if (wasAtEnd) {
+                                state.journey.currentStop()?.let {
+                                    state.timeline.seek(it.year)
+                                    state.focusMapOnCoord(it.coord, minZoom = 2.0f)
+                                }
+                            }
+                        }
                     },
                     modifier = Modifier.size(36.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(

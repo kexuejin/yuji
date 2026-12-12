@@ -114,7 +114,10 @@ fun MapScrubber(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
-                    onClick = { playing = !playing },
+                    onClick = {
+                        if (!playing && year >= hi) state.timeline.seek(lo)
+                        playing = !playing
+                    },
                     shape = CircleShape,
                     color = secondaryContainer,
                     modifier = Modifier.size(28.dp),
@@ -129,7 +132,7 @@ fun MapScrubber(
                     }
                 }
                 Surface(
-                    onClick = { showDynastyDialog = true },
+                    onClick = { playing = false; showDynastyDialog = true },
                     shape = RoundedCornerShape(8.dp),
                     color = secondaryContainer,
                     border = BorderStroke(1.dp, primary.copy(alpha = 0.28f)),
@@ -140,7 +143,7 @@ fun MapScrubber(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "${state.text(curDyn.name)} · ${curDyn.years}${state.text("年")} ▾",
+                            text = state.text("{0} · {1}年 ▾", state.text(curDyn.name), curDyn.years),
                             style = MaterialTheme.typography.labelMedium,
                             color = primary,
                             maxLines = 1,
@@ -167,7 +170,7 @@ fun MapScrubber(
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 38.dp)
-                                .clickable { state.zoomTimelineBy(0.55f, year) }
+                                .clickable { playing = false; state.zoomTimelineBy(0.55f, year) }
                                 .semantics { contentDescription = state.text("缩小时间轴") }
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
@@ -182,6 +185,7 @@ fun MapScrubber(
                             modifier = Modifier
                                 .heightIn(min = 38.dp)
                                 .clickable {
+                                    playing = false
                                     if (isFull) {
                                         val idx = dynasties.indexOf(curDyn).coerceAtLeast(0)
                                         state.enterDynastySlot(idx)
@@ -193,7 +197,7 @@ fun MapScrubber(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (isFull) state.text("全史") else "${span}${state.text("年")}",
+                                text = if (isFull) state.text("全史") else state.text("{0}年", span),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isFull) MaterialTheme.colorScheme.onSurfaceVariant else primary,
                             )
@@ -201,7 +205,7 @@ fun MapScrubber(
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 38.dp)
-                                .clickable { state.zoomTimelineBy(1.8f, year) }
+                                .clickable { playing = false; state.zoomTimelineBy(1.8f, year) }
                                 .semantics { contentDescription = state.text("放大时间轴") }
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
@@ -417,9 +421,15 @@ fun MapScrubber(
                         ) {
                             val showThreshold = if (showDynastyRail) 0.045f else 0.075f
                             if (weight >= showThreshold) {
-                                val label = if (weight >= 0.14f) d.name else d.name.take(1)
+                                val display = if (state.locale == app.yuji.atlas.ui.text.AppLocale.En) {
+                                    val full = state.text(d.name)
+                                    if (weight >= 0.14f) full
+                                    else full.split(' ', '&').filter { it.isNotEmpty() }.joinToString("") { it.take(1) }.take(2)
+                                } else {
+                                    state.text(if (weight >= 0.14f) d.name else d.name.take(1))
+                                }
                                 Text(
-                                    text = state.text(label),
+                                    text = display,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isActive) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

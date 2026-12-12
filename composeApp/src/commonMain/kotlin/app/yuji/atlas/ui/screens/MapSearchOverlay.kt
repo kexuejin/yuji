@@ -43,7 +43,7 @@ internal fun SearchOverlay(
             }
             if (results.isEmpty) {
                 Text(
-                    state.text("未找到「${results.query}」"),
+                    state.text("未找到「{0}」", results.query),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(10.dp),
@@ -85,6 +85,18 @@ internal fun SearchOverlay(
                     SearchRow("${p.zh} · ${p.en}".trim(' ', '·'), p.courtesyZh.ifBlank { null }) {
                         state.focusMapOnCoord(state.repo.journeyForPerson(p.key)?.stops?.firstOrNull()?.coord)
                         state.openDetail(Sheet.Person(p.key))
+                        onClose()
+                    }
+                }
+            }
+            if (results.idioms.isNotEmpty()) {
+                groupTitle(tr("成语典故"))
+                results.idioms.forEach { idiom ->
+                    SearchRow(
+                        title = idiom.idiomZh,
+                        trailing = idiom.pinyin.takeIf { it.isNotBlank() },
+                    ) {
+                        state.openDetail(Sheet.Idiom(idiom.id))
                         onClose()
                     }
                 }

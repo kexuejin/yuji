@@ -52,6 +52,7 @@ DIMENSIONS = {
     "THEMES": "themes.json.gz",
     "JOURNEYS": "journeys.json.gz",
     "SOURCES": "sources.json.gz",
+    "IDIOMS": "idioms.json.gz",
 }
 
 ALLOWED_MANIFEST_KEYS = {
@@ -82,6 +83,7 @@ RECORD_FIELDS = {
     "POLITIES": ("zh",),
     "JOURNEYS": ("titleZh",),
     "SOURCES": ("eventId", "sources"),
+    "IDIOMS": ("idiomZh", "pinyin", "kind", "meaningZh", "meaningEn", "storyZh", "storyEn", "dynastyKey", "year", "sourceBook"),
 }
 
 # 维度主键必须与 docs/PACK_PROTOCOL.md 一致；缺省为 id。
@@ -93,6 +95,31 @@ class VerifyInputError(RuntimeError):
     """输入缺失或损坏。必须上抛为错误，不能退化成空集合被当成「通过」。"""
 
 PERSON_KEY_PREFIX = "own_"
+
+# 成语/典故维度（IDIOMS）的内容红线。
+# 为什么这几条是硬门禁而不是风格建议：
+#  - 四字格必须真是四个字、拼音音节数与字数对齐，否则「成语」条目本身就是假数据；
+#  - 英文侧禁汉字（英文界面出现半句中文等于没译，和 TEXT/ARCS 同一口径）；
+#  - 出处必须在正史/先秦典籍白名单内，网络段子手编的「典故」会把整包可信度拖下水。
+IDIOM_KINDS = {"CHENGYU", "PROVERB", "ALLUSION"}
+IDIOM_SOURCE_BOOKS = {
+    "史记", "汉书", "后汉书", "三国志", "晋书", "宋书", "南齐书", "梁书", "陈书",
+    "魏书", "北齐书", "周书", "隋书", "南史", "北史", "旧唐书", "新唐书",
+    "旧五代史", "新五代史", "宋史", "辽史", "金史", "元史", "明史", "清史稿",
+    "资治通鉴", "续资治通鉴", "左传", "春秋", "国语", "战国策", "竹书纪年",
+    "逸周书", "山海经", "世说新语", "说苑", "新序", "韩非子", "吕氏春秋",
+    "晏子春秋", "荀子", "孟子", "庄子", "墨子", "管子", "商君书", "吴越春秋",
+    "越绝书", "华阳国志", "水经注", "洛阳伽蓝记", "东京梦华录", "梦溪笔谈",
+    "容斋随笔", "本草纲目", "徐霞客游记", "马可·波罗行纪", "汉藏史集",
+    "蒙古秘史", "敦煌文书",
+    # 文集 / 笔记 / 近代著作：晚近朝代的正史不载民间典故与诗文出处，
+    # 但「出处可核验」不能靠放一个 wikisource 占位符——那等于宣称有出处却什么都没说。
+    "欧阳文忠公集", "苏轼文集", "诚意伯文集", "红楼梦", "圆圆曲", "己亥杂诗",
+    "郑板桥集", "日知录", "扬州十日记", "天演论", "劝学篇", "本事诗", "海国图志",
+    "清世祖实录", "台温处树旗谣",
+}
+IDIOM_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+IDIOM_PINYIN_TOKEN = re.compile(r"[a-züê]+[1-5]?")
 
 
 def _safe_rel(path: str) -> bool:
@@ -187,6 +214,7 @@ def verify(
     base_manifest: Path = BASE_MANIFEST,
     base_lore: Path = BASE_LORE,
     registry_path: Path = REGISTRY_FILE,
+    idioms_registry_path: Path | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not base_manifest.is_file():
@@ -288,6 +316,14 @@ def verify(
                     "只应有一个包声明该人物（跨包引用会随卸包变成死链）"
                 )
             owner.setdefault(key, pid)
+
+    errors.extend(
+        _verify_idioms_global(
+            packs_root,
+            parsed_packs,
+            idioms_registry_path or (ROOT / "data" / "registry" / "idioms.json"),
+        )
+    )
 
     # 禁止在 composeResources/files/atlas/packs/ 内残留 packs-catalog.json（客户端不读内置目录，易导致 SHA-256 漂移）
     stale_embedded_catalog = packs_root / "packs-catalog.json"
@@ -710,6 +746,8 @@ def _verify_records(
             errors.extend(_verify_journey(rec, rid, where))
         elif dim == "SOURCES":
             errors.extend(_verify_sources(rec, rid, where, allowed_events))
+        elif dim == "IDIOMS":
+            errors.extend(_verify_idiom(rec, rid, where, allowed_persons, allowed_events, dynasties))
         if dim == "EVENTS":
             story = rec.get("storyZh")
             if story is not None:
@@ -803,6 +841,191 @@ def _english_problems(text: object, field: str, lo: int, hi: int) -> list[str]:
     if not lo <= words <= hi:
         return [f"{field} 词数 {words} 不在 {lo}–{hi}"]
     return []
+
+
+def _han_count(text: str) -> int:
+    return len(IDIOM_HAN.findall(text))
+
+
+def _verify_idiom(
+    rec: dict,
+    rid: str,
+    where: str,
+    allowed_persons: set[str],
+    allowed_events: dict[str, int] | None,
+    dynasties: set[str],
+) -> list[str]:
+    """IDIOMS：一条成语/典故必须「四要素齐」——写法对、释义能读、故事可讲、出处可查、实体可跳。
+
+    只校验结构不校验文采；但结构松了，界面会出现「四字格七个字」「英文栏中文」「出处写抖音」这类
+    把资料包可信度一次性败光的条目，所以这里按硬门禁处理。
+    """
+    errors: list[str] = []
+    if not rid.startswith(PERSON_KEY_PREFIX):
+        errors.append(f"{where}({rid}): 主键必须以 {PERSON_KEY_PREFIX} 开头（包内自有 id，避免与 base 撞键）")
+
+    idiom = rec.get("idiomZh")
+    kind = rec.get("kind")
+    if not isinstance(idiom, str) or not idiom.strip():
+        return errors + [f"{where}({rid}): idiomZh 必须是非空字符串"]
+    idiom = idiom.strip()
+    if kind not in IDIOM_KINDS:
+        errors.append(f"{where}({rid}): kind 非法（{sorted(IDIOM_KINDS)}），实际 {kind!r}")
+    han = _han_count(idiom)
+    if not IDIOM_HAN.search(idiom):
+        errors.append(f"{where}({rid}): idiomZh 必须含汉字：{idiom!r}")
+    elif IDIOM_HAN.sub("", idiom).strip("，。·、 "):
+        errors.append(f"{where}({rid}): idiomZh 只应含汉字（故事/释义请放 meaningZh/storyZh）：{idiom!r}")
+    if kind == "CHENGYU":
+        if han != 4:
+            errors.append(f"{where}({rid}): CHENGYU 必须是四字格，实际 {han} 字：{idiom!r}")
+        if IDIOM_HAN.sub("", idiom):
+            errors.append(f"{where}({rid}): CHENGYU 不应含标点：{idiom!r}")
+    elif kind == "ALLUSION" and not 3 <= han <= 20:
+        # 三字典故是真实存在的（鸿门宴、逐客令、空城计），四字是「成语」的门槛而不是「典故」的
+        errors.append(f"{where}({rid}): ALLUSION 长度 {han} 字，期望 3–20")
+    elif kind == "PROVERB" and not 4 <= han <= 20:
+        errors.append(f"{where}({rid}): PROVERB 长度 {han} 字，期望 4–20")
+
+    pinyin = rec.get("pinyin")
+    if not isinstance(pinyin, str) or not pinyin.strip():
+        errors.append(f"{where}({rid}): 缺 pinyin（成语按音节索引、英文界面靠它读）")
+    else:
+        tokens = pinyin.split()
+        if not tokens or any(not IDIOM_PINYIN_TOKEN.fullmatch(t) for t in tokens):
+            errors.append(f"{where}({rid}): pinyin 含非法音节（小写字母+声调数字）：{pinyin!r}")
+        elif len(tokens) != han:
+            errors.append(f"{where}({rid}): pinyin 音节数 {len(tokens)} 与汉字数 {han} 不一致：{pinyin!r}")
+
+    meaning_zh = rec.get("meaningZh")
+    if not isinstance(meaning_zh, str) or not 6 <= len(meaning_zh.strip()) <= 80:
+        errors.append(f"{where}({rid}): meaningZh 长度须在 6–80 字")
+    errors.extend(f"{where}({rid}): {msg}" for msg in _english_problems(rec.get("meaningEn"), "meaningEn", 4, 60))
+    story_zh = rec.get("storyZh")
+    if not isinstance(story_zh, str) or not 60 <= len(story_zh.strip()) <= 320:
+        errors.append(f"{where}({rid}): storyZh 长度须在 60–320 字（要有可读的故事，不是词典释义）")
+    errors.extend(f"{where}({rid}): {msg}" for msg in _english_problems(rec.get("storyEn"), "storyEn", 40, 220))
+
+    year = rec.get("year")
+    if not isinstance(year, int):
+        errors.append(f"{where}({rid}): year 必须是整数（事迹年份，界面上要能跳年）")
+    elif not -3000 <= year <= 2100:
+        errors.append(f"{where}({rid}): year={year} 越界")
+    dynasty = rec.get("dynastyKey")
+    if dynasty not in dynasties:
+        errors.append(f"{where}({rid}): 悬空朝代引用 {dynasty!r}")
+
+    for key in rec.get("personKeys") or []:
+        if not isinstance(key, str) or key not in allowed_persons:
+            errors.append(f"{where}({rid}): 悬空人物引用 {key!r}")
+    event_id = rec.get("eventId")
+    if event_id:
+        if not isinstance(event_id, str):
+            errors.append(f"{where}({rid}): eventId 必须是字符串或 null")
+        elif allowed_events is not None and event_id not in allowed_events:
+            errors.append(f"{where}({rid}): 悬空事件引用 {event_id}")
+        elif allowed_events is not None and isinstance(year, int):
+            # 必须同年。曾经的 ±2 年窗口会把「请君入瓮(690)」挂到 688 年武则天毁乾元殿、
+            # 「笑里藏刀(656)」挂到 655 年立后——差一年，语义已经是另一件事。
+            # 出处事件是成语卡底部「同一年的大事」那一行，差一年就是错行。
+            ev_year = allowed_events[event_id]
+            if ev_year != year:
+                errors.append(
+                    f"{where}({rid}): 年份与所挂事件冲突（成语 {year} vs 事件 {event_id}={ev_year}）"
+                )
+
+    places = rec.get("placeModerns")
+    if not isinstance(places, list):
+        errors.append(f"{where}({rid}): placeModerns 必须是数组（可为空）")
+    else:
+        for m in places:
+            if not isinstance(m, str) or not m.strip():
+                errors.append(f"{where}({rid}): placeModerns 含空值")
+
+    book = rec.get("sourceBook")
+    if not isinstance(book, str) or not book.strip():
+        errors.append(f"{where}({rid}): sourceBook 必须是非空字符串")
+    elif book.strip() not in IDIOM_SOURCE_BOOKS:
+        errors.append(
+            f"{where}({rid}): sourceBook={book!r} 不在正史/典籍白名单；请给出可核验出处（网络来源不算）"
+        )
+    if not isinstance(rec.get("sourceLoc"), str) or not rec.get("sourceLoc").strip():
+        errors.append(f"{where}({rid}): 缺 sourceLoc（卷次/篇目；只有书名等于没给出处）")
+    for tag in rec.get("tags") or []:
+        if not isinstance(tag, str) or not tag.strip() or len(tag) > 8:
+            errors.append(f"{where}({rid}): tags 含非法项 {tag!r}")
+    return errors
+
+
+def _verify_idioms_global(packs_root: Path, parsed_packs: list[tuple[str, Path]], registry_path: Path | None = None) -> list[str]:
+    """跨包成语唯一性 + 与登记表一致。
+
+    同一条成语只能进一个包：两个朝代包都收「破釜沉舟」，用户装两个包就会在列表里看到两条
+    （卡片上的实体互链还各指自己那份事件），且卸包后另一份的引用会变死链。所以权威源是
+    data/registry/idioms.json：谁登记归谁，包内多收、少收都算错。
+    """
+    errors: list[str] = []
+    owner: dict[str, str] = {}
+    packed: dict[str, set[str]] = {}
+    for pid, pack_dir in parsed_packs:
+        f = pack_dir / "idioms.json.gz"
+        if not f.is_file():
+            continue
+        try:
+            data = json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            errors.append(f"{pid}: idioms.json.gz 无法解析：{exc}")
+            continue
+        if not isinstance(data, list):
+            errors.append(f"{pid}: idioms.json.gz 顶层必须是数组")
+            continue
+        names: set[str] = set()
+        for i, rec in enumerate(data):
+            if not isinstance(rec, dict):
+                continue
+            name = rec.get("idiomZh")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            name = name.strip()
+            names.add(name)
+            prev = owner.get(name)
+            if prev is not None and prev != pid:
+                errors.append(f"成语 {name!r} 同时被 {prev} 与 {pid} 收录；只能归属一个包（见 data/registry/idioms.json）")
+            owner.setdefault(name, pid)
+        packed[pid] = names
+
+    if registry_path is None or not registry_path.is_file():
+        return errors
+    try:
+        reg = json.loads(registry_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"成语登记表 {registry_path} 不是合法 JSON：{exc}")
+        return errors
+    declared = reg.get("idioms")
+    if not isinstance(declared, dict):
+        errors.append(f"成语登记表 {registry_path} 缺 idioms 映射（成语→包 id）")
+        return errors
+    reg_owner: dict[str, str] = {}
+    for name, pack_id in declared.items():
+        if not isinstance(name, str) or not name.strip():
+            errors.append(f"成语登记表含非法成语名：{name!r}")
+            continue
+        if not isinstance(pack_id, str) or not pack_id.strip():
+            errors.append(f"成语登记表 {name!r} 的归属包非法：{pack_id!r}")
+            continue
+        reg_owner[name.strip()] = pack_id
+    for name, pid in reg_owner.items():
+        if pid not in packed:
+            errors.append(f"成语登记表把 {name!r} 登记给 {pid}，但该包没有 idioms 维度（或未装载）")
+        elif name not in packed[pid]:
+            errors.append(f"成语登记表把 {name!r} 登记给 {pid}，但包内没有这条成语")
+    for pid, names in packed.items():
+        for name in sorted(names):
+            if name not in reg_owner:
+                errors.append(f"{pid}: 成语 {name!r} 未在 data/registry/idioms.json 登记（新增成语要先登记归属）")
+            elif reg_owner[name] != pid:
+                errors.append(f"{pid}: 成语 {name!r} 登记归属 {reg_owner[name]}，不能收进 {pid}")
+    return errors
 
 
 def _verify_sources(rec: dict, rid: str, where: str, allowed_events: dict[str, int] | None) -> list[str]:
@@ -950,6 +1173,40 @@ def _verify_person(
 
 # ---------------------------------------------------------------- self-test
 
+IDIOM_STORY_ZH = (
+    "战国时楚国有个贵族，祭祀完祖宗以后，把一壶祭酒赏给帮忙办事的门客。"
+    "门客们人多酒少，于是约定在地上画蛇，谁先画好谁就喝这壶酒。"
+    "一个人最先画完，却多此一举给蛇添上脚，结果被别人抢先画完夺走了酒。"
+)
+IDIOM_STORY_EN = (
+    "During the Warring States period a nobleman in Chu gave a pot of sacrificial wine to his retainers. "
+    "There was not enough for everyone, so they agreed to draw a snake on the ground: whoever finished first "
+    "would drink. One man finished first, but he decided to add feet to his snake. Another man finished and "
+    "snatched the wine, saying that a snake has no feet at all."
+)
+
+
+def _valid_idiom() -> dict:
+    return {
+        "id": "own_xihan_idm_huashetianzu",
+        "idiomZh": "画蛇添足",
+        "pinyin": "hua4 she2 tian1 zu3",
+        "kind": "CHENGYU",
+        "meaningZh": "比喻做了多余的事，反而把事情弄坏。",
+        "meaningEn": "To spoil something by adding what is unnecessary.",
+        "storyZh": IDIOM_STORY_ZH,
+        "storyEn": IDIOM_STORY_EN,
+        "year": -100,
+        "dynastyKey": "xihan",
+        "personKeys": ["a"],
+        "eventId": "e1",
+        "placeModerns": ["荆州"],
+        "sourceBook": "战国策",
+        "sourceLoc": "齐策二",
+        "tags": ["起源", "战争"],
+    }
+
+
 def _build_valid_pack(root: Path) -> Path:
     packs = root / "packs"
     pack = packs / "demo-pack"
@@ -976,6 +1233,7 @@ def _build_valid_pack(root: Path) -> Path:
         ("world_sync.json.gz", "WORLD_SYNC", [{"id": "w1", "titleZh": "石碑", "fromYear": -196}]),
         ("persons.json.gz", "PERSONS", [{"key": "own_xihan_pe_c", "zh": "包内人物", "dynastyKey": "xihan", "span": [-130, -50]}]),
         ("themes.json.gz", "THEMES", [{"id": "t1", "titleZh": "专题", "personKeys": ["a", "own_xihan_pe_c"], "eventIds": ["e1"]}]),
+        ("idioms.json.gz", "IDIOMS", [_valid_idiom()]),
     ]
     files = []
     for name, dim_name, rows in records:
@@ -1003,7 +1261,7 @@ def _build_valid_pack(root: Path) -> Path:
             "dynasties": ["xihan"],
             "from": -202,
             "to": 8,
-            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS", "THEMES"],
+            "dimensions": ["EVENTS", "RELATIONS", "RESOURCES", "WORLD_SYNC", "PERSONS", "THEMES", "IDIOMS"],
             "optionalDimensions": ["THEMES"],
         },
         "source": "own",
@@ -1015,6 +1273,10 @@ def _build_valid_pack(root: Path) -> Path:
         "files": files,
     }
     (pack / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    (root / "idioms-registry.json").write_text(
+        json.dumps({"schemaVersion": 1, "idioms": {"画蛇添足": "demo-pack"}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
     (packs / "index.json").write_text(
         json.dumps({"schemaVersion": 1, "packs": [{"id": "demo-pack", "path": "demo-pack"}]},
                    ensure_ascii=False, indent=1),
@@ -1051,7 +1313,13 @@ def self_test() -> int:
             packs = _build_valid_pack(root)
             mutate(packs)
             registry = (root / registry_rel) if registry_rel else REGISTRY_FILE
-            errors = verify(packs, root / "atlas" / "manifest.json", root / "atlas" / "lore.json.gz", registry)
+            errors = verify(
+                packs,
+                root / "atlas" / "manifest.json",
+                root / "atlas" / "lore.json.gz",
+                registry,
+                idioms_registry_path=root / "idioms-registry.json",
+            )
             hit = any(expect in e for e in errors)
             if not hit:
                 failures += 1
@@ -1060,7 +1328,12 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         packs = _build_valid_pack(root)
-        errors = verify(packs, root / "atlas" / "manifest.json", root / "atlas" / "lore.json.gz")
+        errors = verify(
+            packs,
+            root / "atlas" / "manifest.json",
+            root / "atlas" / "lore.json.gz",
+            idioms_registry_path=root / "idioms-registry.json",
+        )
         if errors:
             failures += 1
             print(f"❌ 自测失败：合法包被误报 {errors}")
@@ -1408,6 +1681,81 @@ def self_test() -> int:
     def mutate_embedded_catalog(packs: Path) -> None:
         (packs / "packs-catalog.json").write_text("{\"schemaVersion\": 1, \"packs\": []}", encoding="utf-8")
     case("禁止内置 packs-catalog.json 残留", mutate_embedded_catalog, "冗余的内置目录文件")
+
+    def mutate_idiom_three_han(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["idiomZh"] = "画蛇足"
+        bad["pinyin"] = "hua4 she2 zu3"
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("CHENGYU 三字成语", mutate_idiom_three_han, "CHENGYU 必须是四字格")
+
+    def mutate_idiom_bad_source(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["sourceBook"] = "某百科网页"
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语出处不在典籍白名单", mutate_idiom_bad_source, "不在正史/典籍白名单")
+
+    def mutate_idiom_unregistered(packs: Path) -> None:
+        (packs.parent / "idioms-registry.json").write_text(
+            json.dumps({"schemaVersion": 1, "idioms": {}}, ensure_ascii=False), encoding="utf-8"
+        )
+    case("成语未登记归属", mutate_idiom_unregistered, "未在 data/registry/idioms.json 登记")
+
+    def mutate_idiom_wrong_owner(packs: Path) -> None:
+        (packs.parent / "idioms-registry.json").write_text(
+            json.dumps({"schemaVersion": 1, "idioms": {"画蛇添足": "other-pack"}}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    case("成语登记归属与包不一致", mutate_idiom_wrong_owner, "登记归属")
+
+    def mutate_idiom_dangling_person(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["personKeys"] = ["ghost"]
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语引用悬空人物", mutate_idiom_dangling_person, "悬空人物引用 'ghost'")
+
+    def mutate_idiom_event_year_gap(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["year"] = -60
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语年份与所挂事件相差过大", mutate_idiom_event_year_gap, "年份与所挂事件冲突")
+
+    def mutate_idiom_placeholder_source(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["sourceBook"] = "wikisource"
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语出处用 wikisource 占位", mutate_idiom_placeholder_source, "不在正史/典籍白名单")
+
+    def mutate_idiom_missing_loc(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["sourceLoc"] = ""
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语只有书名没有卷次篇目", mutate_idiom_missing_loc, "缺 sourceLoc")
+
+    # 正向护栏：文集/笔记类出处必须被接受（晚近朝代的正史不载诗文典故）
+    total_cases += 1
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        packs = _build_valid_pack(root)
+        ok = _valid_idiom()
+        ok["sourceBook"] = "日知录"
+        ok["sourceLoc"] = "卷十三 正始"
+        rewrite_dim(packs, "idioms.json.gz", [ok])
+        errors = verify(
+            packs,
+            root / "atlas" / "manifest.json",
+            root / "atlas" / "lore.json.gz",
+            idioms_registry_path=root / "idioms-registry.json",
+        )
+        if errors:
+            failures += 1
+            print(f"❌ 自测失败：文集出处应通过，实际 {errors}")
+
+    def mutate_idiom_han_in_english(packs: Path) -> None:
+        bad = _valid_idiom()
+        bad["storyEn"] = IDIOM_STORY_EN + " 画蛇添足"
+        rewrite_dim(packs, "idioms.json.gz", [bad])
+    case("成语英文含汉字", mutate_idiom_han_in_english, "storyEn 含中日韩汉字")
 
     # _verify_catalog 反向自测：manifestSha256 过期必被拦
     total_cases += 1

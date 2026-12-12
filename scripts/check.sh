@@ -17,6 +17,7 @@ echo "== i18n / pack gates =="
 python3 tools/build-data/extract_strings.py --self-test
 python3 tools/build-data/extract_strings.py --check
 python3 tools/build-data/build_english_strings.py --check
+python3 tools/build-data/fill_idioms.py --check
 python3 tools/build-data/verify_packs.py --self-test
 python3 tools/build-data/verify_packs.py
 python3 tools/build-data/build_packs.py --self-test
@@ -28,6 +29,7 @@ python3 tools/build-data/fill_event_stories.py --self-test
 python3 tools/build-data/fill_event_stories_en.py --self-test
 python3 tools/build-data/fill_arc_english.py --self-test
 python3 tools/build-data/fill_themes.py --self-test
+python3 tools/build-data/fill_idioms.py --self-test
 python3 tools/build-data/fill_cities.py --self-test
 python3 tools/build-data/fill_polities.py --self-test
 python3 tools/build-data/fill_journeys.py --self-test

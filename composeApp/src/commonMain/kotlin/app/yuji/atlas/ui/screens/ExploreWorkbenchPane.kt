@@ -1,5 +1,6 @@
 package app.yuji.atlas.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -124,7 +125,7 @@ fun ExploreWorkbenchPane(state: AppState, guideScope: CoroutineScope = rememberC
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        state.text("地图已切至 ${state.yearText(liveYear)}"),
+                        state.text("地图已切至 {0}", state.yearText(liveYear)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.weight(1f),
@@ -223,32 +224,36 @@ internal fun RelationsContent(
         selectedPersonKey?.let { state.repo.narrative.resourcesFor(personKey = it) }.orEmpty()
     }
 
+    var themesExpanded by remember { mutableStateOf(false) }
+    val basePresets = listOf(
+        Triple("weiqing", GraphFocus.Person("weiqing"), state.text("西汉 · 卫青")),
+        Triple("libai", GraphFocus.Person("libai"), state.text("盛唐 · 李白")),
+        Triple("liubei", GraphFocus.Person("liubei"), state.text("三国 · 刘备")),
+        Triple("place:changan", GraphFocus.Place("长安"), "${state.text("城池")} · 长安"),
+        Triple("era:now", GraphFocus.Era(curDynastyKey, year), state.text("当前时代")),
+    )
+    val themePresets = loadedThemes.mapNotNull { t ->
+        val focus = when {
+            t.personKeys.size >= 2 -> GraphFocus.Persons(t.personKeys, t.titleZh)
+            t.eventIds.isNotEmpty() -> GraphFocus.Event(t.eventIds.first())
+            t.cityModerns.isNotEmpty() -> GraphFocus.Place(t.cityModerns.first())
+            else -> null
+        } ?: return@mapNotNull null
+        Triple("theme:${t.id}", focus, t.titleZh)
+    }
+    val selectedThemeLabel = themePresets.firstOrNull { it.second == activeFocus }?.third
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FlowRow(
-            Modifier.fillMaxWidth(),
+        // 单行横滑预设条：把关系图谱本体留在首屏可见区域，扩展包专题默认折叠按需展开
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val basePresets = listOf(
-                Triple("weiqing", GraphFocus.Person("weiqing"), state.text("西汉 · 卫青")),
-                Triple("libai", GraphFocus.Person("libai"), state.text("盛唐 · 李白")),
-                Triple("liubei", GraphFocus.Person("liubei"), state.text("三国 · 刘备")),
-                Triple("place:changan", GraphFocus.Place("长安"), "${state.text("城池")} · 长安"),
-                Triple("era:now", GraphFocus.Era(curDynastyKey, year), state.text("当前时代")),
-            )
-            val themePresets = loadedThemes.mapNotNull { t ->
-                val focus = when {
-                    t.personKeys.size >= 2 -> GraphFocus.Persons(t.personKeys, t.titleZh)
-                    t.eventIds.isNotEmpty() -> GraphFocus.Event(t.eventIds.first())
-                    t.cityModerns.isNotEmpty() -> GraphFocus.Place(t.cityModerns.first())
-                    else -> null
-                } ?: return@mapNotNull null
-                Triple("theme:${t.id}", focus, t.titleZh)
-            }
-            (basePresets + themePresets).forEach { (_, focus, label) ->
+            basePresets.forEach { (_, focus, label) ->
                 val isSelected = when {
                     focus is GraphFocus.Era && activeFocus is GraphFocus.Era -> true
                     else -> activeFocus == focus
@@ -256,8 +261,42 @@ internal fun RelationsContent(
                 FilterChip(
                     selected = isSelected,
                     onClick = { activeFocus = focus },
-                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                 )
+            }
+            if (themePresets.isNotEmpty()) {
+                FilterChip(
+                    selected = themesExpanded || selectedThemeLabel != null,
+                    onClick = { themesExpanded = !themesExpanded },
+                    label = {
+                        Text(
+                            state.text(
+                                if (themesExpanded) "收起专题（{0}）" else "专题（{0}）",
+                                themePresets.size,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    },
+                )
+            }
+        }
+        if (themesExpanded && themePresets.isNotEmpty()) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                themePresets.forEach { (_, focus, label) ->
+                    FilterChip(
+                        selected = activeFocus == focus,
+                        onClick = {
+                            activeFocus = focus
+                            themesExpanded = false
+                        },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
             }
         }
         InteractiveRelationGraphCard(

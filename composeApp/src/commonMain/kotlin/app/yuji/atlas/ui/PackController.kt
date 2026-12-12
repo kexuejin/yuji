@@ -13,6 +13,7 @@ import app.yuji.atlas.core.pack.PackContent
 import app.yuji.atlas.core.pack.PackEvents
 import app.yuji.atlas.core.pack.PackGeometrySlice
 import app.yuji.atlas.core.pack.PackInstaller
+import app.yuji.atlas.core.pack.PackIdioms
 import app.yuji.atlas.core.pack.PackJourneys
 import app.yuji.atlas.core.pack.PackKind
 import app.yuji.atlas.core.pack.PackLoadResult
@@ -179,6 +180,7 @@ class PackController(
                         val politiesJob = async { safeRead("polities", emptyList()) { content.polities(pack) } }
                         val journeysJob = async { safeRead("journeys", emptyList()) { content.journeys(pack) } }
                         val sourcesJob = async { safeRead("sources", emptyList()) { content.sources(pack) } }
+                        val idiomsJob = async { safeRead("idioms", emptyList()) { content.idioms(pack) } }
 
                         val hintScopes = pack.scope.dynasties.ifEmpty { listOf("*") }
                         val hintsMap = if (pack.guideHints.isEmpty()) emptyMap() else hintScopes.associateWith { pack.guideHints }
@@ -189,6 +191,7 @@ class PackController(
                             polities = PackPolities(pack, politiesJob.await()),
                             journeys = PackJourneys(pack, journeysJob.await()),
                             sources = PackSources(pack, sourcesJob.await()),
+                            idioms = PackIdioms(pack, idiomsJob.await()),
                             overlay = NarrativeOverlay(
                                 relations = relationsJob.await(),
                                 resources = resourcesJob.await(),
@@ -268,6 +271,7 @@ class PackController(
                         polities = lp.polities.polities.size,
                         journeys = lp.journeys.journeys.size,
                         sources = lp.sources.sources.size,
+                        idioms = lp.idioms.idioms.size,
                     )
                 }
                 geoTriples.forEach { (_, pack, slices) ->
@@ -292,6 +296,7 @@ class PackController(
                     polities = loadedPacks.map { it.polities },
                     journeys = loadedPacks.map { it.journeys },
                     sources = loadedPacks.map { it.sources },
+                    idioms = loadedPacks.map { it.idioms },
                     geometries = geometryPacks,
                     translations = translations,
                     conflicts = conflicts,
@@ -319,6 +324,7 @@ class PackController(
                 polities = loaded.polities,
                 journeys = loaded.journeys,
                 sources = loaded.sources,
+                idioms = loaded.idioms,
                 geometries = loaded.geometries,
                 overlays = loaded.overlays,
             ),
@@ -532,6 +538,7 @@ private data class LoadedPack(
     val polities: PackPolities,
     val journeys: PackJourneys,
     val sources: PackSources,
+    val idioms: PackIdioms,
 )
 
 /** 单个已启用扩展包的各维度真实条目统计。 */
@@ -547,12 +554,13 @@ data class PackStats(
     val polities: Int = 0,
     val journeys: Int = 0,
     val sources: Int = 0,
+    val idioms: Int = 0,
     val geometrySlices: Int = 0,
     val translations: Int = 0,
 ) {
     val totalEntries: Int
         get() = events + persons + relations + resources + worldSync + arcs + themes +
-            cities + polities + journeys + sources + geometrySlices + translations
+            cities + polities + journeys + sources + idioms + geometrySlices + translations
 
     fun countFor(dim: Dimension): Int = when (dim) {
         Dimension.EVENTS -> events
@@ -566,6 +574,7 @@ data class PackStats(
         Dimension.POLITIES -> polities
         Dimension.JOURNEYS -> journeys
         Dimension.SOURCES -> sources
+        Dimension.IDIOMS -> idioms
         Dimension.GEOMETRY -> geometrySlices
         Dimension.TEXT -> translations
         Dimension.UNKNOWN -> 0
@@ -581,6 +590,7 @@ private data class PackLoadBundle(
     val polities: List<PackPolities>,
     val journeys: List<PackJourneys>,
     val sources: List<PackSources>,
+    val idioms: List<PackIdioms>,
     val geometries: List<Pair<PackManifest, List<PackGeometrySlice>>>,
     val translations: Map<String, String>,
     val conflicts: List<String>,

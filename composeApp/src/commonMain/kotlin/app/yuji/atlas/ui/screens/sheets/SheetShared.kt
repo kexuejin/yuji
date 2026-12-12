@@ -44,7 +44,7 @@ internal fun TimelineFocusNote(state: AppState) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                state.text("⏱ 时间视窗聚焦 ${yearSpanLabel(r.first, r.last)}"),
+                state.text("⏱ 时间视窗聚焦 {0}", yearSpanLabel(r.first, r.last)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

@@ -19,7 +19,10 @@ class EventJourneyPlayer(private val repo: AtlasRepository) {
     var isPlaying: Boolean by EngineState.state(false)
         private set
 
-    fun togglePlaying() { isPlaying = !isPlaying }
+    fun togglePlaying() {
+        if (!isPlaying && !hasNext() && size() > 0) seek(0)
+        isPlaying = !isPlaying
+    }
     fun stopPlaying() { isPlaying = false }
     fun clear() {
         story = null

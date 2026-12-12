@@ -44,15 +44,23 @@ import app.yuji.atlas.ui.AppState
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun SearchPanel(state: AppState) {
+internal fun SearchPanel(
+    state: AppState,
+    initialExpanded: Boolean = false,
+    onDismiss: (() -> Unit)? = null,
+) {
     var query by remember { mutableStateOf("") }
     var miss by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(initialExpanded) { mutableStateOf(initialExpanded) }
 
     fun reset() {
-        expanded = false
         query = ""
         miss = false
+        if (onDismiss != null) {
+            onDismiss()
+        } else {
+            expanded = false
+        }
     }
 
     // 交互 L1：抽出搜索动作，空查询给提示；接 IME 回车键。
@@ -63,7 +71,9 @@ internal fun SearchPanel(state: AppState) {
         }
         // 批次 H12：有明确城池命中就直接开卡（老用户已经形成的肌肉记忆），
         // 没有就留在浮层里让人自己挑——不再一律「未找到」。
-        miss = !state.searchPlace(query)
+        val hit = state.searchPlace(query)
+        miss = !hit
+        if (hit && onDismiss != null) reset()
     }
 
     // 批次 H12：输入即搜。757 条大事 + 87 城 + 148 人（含已启用扩展包），四组各取前 6。
@@ -121,8 +131,11 @@ internal fun SearchPanel(state: AppState) {
         SearchOverlay(state, results) { reset() }
     }
     if (miss) {
-        Text(if (query.isBlank()) "请输入地名" else "未找到「$query」",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Text(
+            if (query.isBlank()) state.text("请输入地名") else state.text("未找到「{0}」", query),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

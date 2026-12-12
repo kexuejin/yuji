@@ -51,7 +51,7 @@ fun PassDetailSheet(state: AppState, key: String) {
     val p = state.repo.passes().firstOrNull { it.key == key }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (p == null) {
-            Text(state.text("未找到关隘「$key」"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state.text("未找到关隘「{0}」", key), color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -62,7 +62,7 @@ fun PassDetailSheet(state: AppState, key: String) {
                 modifier = Modifier.align(Alignment.End),
             )
         }
-        Text(state.text("今 ${p.modernZh} · ${p.rangeZh}"), style = MaterialTheme.typography.bodySmall,
+        Text(state.text("今 {0} · {1}", p.modernZh, p.rangeZh), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (p.chokepointZh.isNotBlank()) {
             app.yuji.atlas.ui.components.AnnotatedNarrativeText(
@@ -72,13 +72,17 @@ fun PassDetailSheet(state: AppState, key: String) {
                 focusKey = p.key,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回关隘列表")) }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回关隘列表"), maxLines = 1, softWrap = false) }
             Button(onClick = {
                 state.timeline.seek(p.focusYear)
                 state.focusMapOnCoord(p.coord)
                 if (!state.wideLayout) state.clearDetail()
-            }) { Text(state.text("在舆图上定位（${p.focusYear} 年）")) }
+            }) { Text(state.text("在舆图上定位（{0} 年）", p.focusYear), maxLines = 1, softWrap = false) }
         }
     }
 }
@@ -129,13 +133,13 @@ fun CitiesSheet(state: AppState) {
     val cities = state.repo.cities()
     LazyColumn(Modifier.fillMaxWidth().padding(16.dp)) {
         item {
-            Text(state.text("城市沿革（${cities.size}）"), style = MaterialTheme.typography.titleMedium,
+            Text(state.text("城市沿革（{0}）", cities.size), style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
         }
         items(cities, key = { it.modern }) { city ->
             ListItem(
                 headlineContent = {
-                    Text(tr("${city.tagZh.ifBlank { "古城" }} · ${city.modern}"))
+                    Text(tr("{0} · {1}", tr(city.tagZh.ifBlank { "古城" }), city.modern))
                 },
                 supportingContent = {
                     if (city.descZh.isNotBlank()) Text(

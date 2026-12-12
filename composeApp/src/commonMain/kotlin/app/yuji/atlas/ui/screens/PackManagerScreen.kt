@@ -430,7 +430,7 @@ fun PackManagerScreen(
             text = {
                 val names = dependents.joinToString("、") { it.title.ifBlank { it.id } }
                 Text(
-                    state.text("停用「${target.title.ifBlank { target.id }}」后，依赖它的扩展包（$names）也将暂停生效。是否继续？"),
+                    state.text("停用「{0}」后，依赖它的扩展包（{1}）也将暂停生效。是否继续？", target.title.ifBlank { target.id }, names),
                     style = MaterialTheme.typography.bodySmall,
                 )
             },

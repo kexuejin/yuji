@@ -115,12 +115,25 @@ internal fun AtlasRepository.searchAllImpl(query: String, limitPerGroup: Int): S
         e.zh.contains(q) || e.site.contains(q) || (yearQ != null && e.year == yearQ)
     }.sortedBy { it.year }.take(limitPerGroup)
 
+    // 成语/典故：中文名、拼音（「weiwei jiuzhao」「wei2 wei4」都能中）、释义三路。
+    // 拼音存在两个用途：中文输入法打不出来时能用拼音找；也让「围魏救赵」这类
+    // 只在扩展包里的条目能被手机端键盘直接命中。
+    fun normalizePinyin(raw: String): String =
+        raw.lowercase().filter { it.isLetter() || it in 'a'..'z' }
+    val idiomPinyinQ = normalizePinyin(q)
+    val idioms = idioms().filter { i ->
+        i.idiomZh.contains(q) ||
+            (idiomPinyinQ.isNotEmpty() && normalizePinyin(i.pinyin).contains(idiomPinyinQ)) ||
+            i.meaningZh.contains(q)
+    }.take(limitPerGroup)
+
     return SearchResults(
         query = query,
         cities = cityHits,
         places = places,
         persons = persons,
         events = events,
+        idioms = idioms,
     )
 }
 

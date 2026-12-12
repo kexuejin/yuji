@@ -62,17 +62,17 @@ fun EventsOverview(state: AppState) {
             FilterChip(
                 selected = mode == EventsMode.Sandbox,
                 onClick = { mode = EventsMode.Sandbox },
-                label = { Text(state.text("沙盘（${stories.size}）"), style = MaterialTheme.typography.labelMedium) },
+                label = { Text(state.text("沙盘（{0}）", stories.size), style = MaterialTheme.typography.labelMedium) },
             )
             FilterChip(
                 selected = mode == EventsMode.Chronicle,
                 onClick = { mode = EventsMode.Chronicle },
-                label = { Text(state.text("大事（$eventCount）"), style = MaterialTheme.typography.labelMedium) },
+                label = { Text(state.text("大事（{0}）", eventCount), style = MaterialTheme.typography.labelMedium) },
             )
         }
 
         if (mode == EventsMode.Sandbox) {
-            JacketSectionTitle(tr("历史事件"), "${stories.size} 条 · 双阵营沙盘")
+            JacketSectionTitle(tr("历史事件"), tr("{0} 条 · 双阵营沙盘", stories.size))
             Text(state.text("逐站推进：哪一年、谁攻谁守、版图在哪一站易手。点开任意一条，地图会跟着走。"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -143,7 +143,7 @@ private fun DynastyGroups(state: AppState, groups: Map<String, List<app.yuji.atl
                     modifier = Modifier.weight(1f),
                 )
                 if (polities.isNotEmpty()) {
-                    Text(state.text("${polities.size} 政权"),
+                    Text(state.text("{0} 政权", polities.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
@@ -157,7 +157,7 @@ private fun DynastyGroups(state: AppState, groups: Map<String, List<app.yuji.atl
             if (isOpen) {
                 if (key in openPolities) {
                     // 这一朝同时有哪些政权：读完该朝大事之后的下一个问题，同页最省一次跳转。
-                    Text(state.text("本朝政权（${polities.size}）"),
+                    Text(state.text("本朝政权（{0}）", polities.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     polities.forEach { p ->
@@ -212,7 +212,7 @@ private fun EventOverviewCard(story: PersonProfile, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
-                Text(tr("${story.stops.size} 站"),
+                Text(tr("{0} 站", story.stops.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

@@ -3,6 +3,7 @@ package app.yuji.atlas.core.pack
 import app.yuji.atlas.core.AssetSource
 import app.yuji.atlas.core.gzipDecompress
 import app.yuji.atlas.model.GeoFeature
+import app.yuji.atlas.model.IdiomProfile
 import app.yuji.atlas.model.Journey
 import app.yuji.atlas.model.CityLore
 import app.yuji.atlas.model.LandmarkEvent
@@ -78,6 +79,10 @@ class PackContent(
     /** 包内声明的逐条史源（SOURCES 维度，主键 eventId）；没有该维度时为空列表。 */
     suspend fun sources(pack: PackManifest): List<PackEventSource> =
         readList(pack, "sources", ListSerializer(PackEventSource.serializer()))
+
+    /** 包内声明的成语/典故（IDIOMS 维度，主键 id）；没有该维度时为空列表。 */
+    suspend fun idioms(pack: PackManifest): List<IdiomProfile> =
+        readList(pack, "idioms", ListSerializer(IdiomProfile.serializer()))
 
     /** 包内声明的政区几何替换切片（GEOMETRY 维度）；没有该维度时为空列表。 */
     suspend fun geometry(pack: PackManifest): List<PackGeometrySlice> =

@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import app.yuji.atlas.engine.GraphFocus
 import app.yuji.atlas.engine.GraphNodeKind
 import app.yuji.atlas.engine.LayoutPoint
 import app.yuji.atlas.engine.RelationGraphBuilder
+import app.yuji.atlas.engine.RelationGraphModel
 import app.yuji.atlas.model.RelationType
 import app.yuji.atlas.ui.AppState
 import app.yuji.atlas.ui.theme.AtlasColors
@@ -87,8 +89,7 @@ fun InteractiveRelationGraphCard(
 ) {
     val narrativeRev = state.repo.narrative.revision
     var focusStack by remember(initialFocus) {
-        val initModel = RelationGraphBuilder.build(state.repo, initialFocus, includeDerived = true)
-        mutableStateOf(listOf(FocusCrumb(initialFocus, initModel.title)))
+        mutableStateOf(listOf(FocusCrumb(initialFocus, "")))
     }
     var viewMode by remember { mutableStateOf(GraphViewMode.NETWORK) }
     var richTab by remember { mutableStateOf(RichTabMode.FOCUS) }
@@ -99,6 +100,9 @@ fun InteractiveRelationGraphCard(
     val activeFocus = focusStack.last().focus
     val model = remember(activeFocus, showDerived, narrativeRev, state.packRevision) {
         RelationGraphBuilder.build(state.repo, activeFocus, includeDerived = showDerived)
+    }
+    if (focusStack.lastOrNull()?.label.isNullOrEmpty() && !model.isEmpty) {
+        focusStack = focusStack.dropLast(1) + FocusCrumb(activeFocus, model.title)
     }
     if (model.isEmpty) return
 

@@ -82,6 +82,9 @@ class MultiJourneyPlayerTest {
         while (p.autoAdvance() && guard++ < 50) { /* 推进到末尾 */ }
         assertFalse(p.isPlaying, "到末尾必须自动停播，否则年份会被后台继续推进")
         assertTrue(p.hasNext().not())
+        p.togglePlaying()
+        assertTrue(p.isPlaying, "到末尾再点播放应重头开始")
+        assertEquals(0, p.index())
     }
 
     @Test

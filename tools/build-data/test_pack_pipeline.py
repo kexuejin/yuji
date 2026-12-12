@@ -158,11 +158,19 @@ def main() -> int:
         assert proc2.returncode == 0, f"build_packs failed: {proc2.stdout}\n{proc2.stderr}"
 
         # Step 3: verify_packs 全量验收打包结果 & 核对 catalog manifestSha256
+        # 成语登记表是跨包权威表：这个临时包里没有 idioms 维度，
+        # 不隔离的话全局门禁会拿真实登记表的 156 条去核对临时包（必然报「没有 idioms 维度」）。
+        temp_idiom_registry = root / "idioms-registry.json"
+        temp_idiom_registry.write_text(
+            json.dumps({"schemaVersion": 1, "idioms": {}}, ensure_ascii=False),
+            encoding="utf-8",
+        )
         v_errors = verify_packs.verify(
             packs_root=packs_dir,
             base_manifest=atlas_dir / "manifest.json",
             base_lore=ATLAS / "lore.json.gz",
             registry_path=ROOT / "data-sources/registry.yaml",
+            idioms_registry_path=temp_idiom_registry,
         )
         assert not v_errors, f"verify_packs rejected generated pack: {v_errors}"
 

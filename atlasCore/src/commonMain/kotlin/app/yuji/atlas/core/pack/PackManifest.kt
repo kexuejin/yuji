@@ -78,6 +78,8 @@ enum class Dimension {
     JOURNEYS,
     /** v1：逐条史源（sources.json.gz），主键 `eventId`。 */
     SOURCES,
+    /** v1：成语/典故/谚语（idioms.json.gz），主键 `id`，可挂事件/人物/城池。 */
+    IDIOMS,
     /** 向前兼容占位：旧端遇未知维度时用于与 `optionalDimensions` 对照裁决。 */
     UNKNOWN,
 }

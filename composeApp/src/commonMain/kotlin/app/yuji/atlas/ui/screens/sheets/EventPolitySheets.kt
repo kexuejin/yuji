@@ -93,19 +93,24 @@ fun EventSheet(state: AppState, id: String) {
                     }
                 }
             }
+            IdiomChips(state, "相关成语", state.repo.idiomsForEvent(ev.id))
             val maxYear = state.repo.yearRange().last
             if (ev.year > maxYear) {
-                Text(state.text("疆域图止于 $maxYear 年，此条无对应版图。"),
+                Text(state.text("疆域图止于 {0} 年，此条无对应版图。", maxYear),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回")) }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回"), maxLines = 1, softWrap = false) }
                 Button(onClick = {
                     state.focusMapOnCoord(ev.coord)
                     state.jumpToYear(ev.year)
                 }, enabled = ev.year <= maxYear) {
-                    Text(state.text("跳到这一年"))
+                    Text(state.text("跳到这一年"), maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(onClick = {
                     state.openAiGuide(
@@ -118,7 +123,7 @@ fun EventSheet(state: AppState, id: String) {
                         ),
                         initialQuestion = "讲讲公元 ${ev.year} 年「${state.eventBody(ev)}」的来龙去脉与关键人物",
                     )
-                }) { Text(state.text("讲活这段")) }
+                }) { Text(state.text("讲活这段"), maxLines = 1, softWrap = false) }
             }
             app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
                 state = state,
@@ -151,7 +156,7 @@ fun PolitySheet(state: AppState, key: String) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (p.rulersZh.isNotBlank()) {
-            Text(state.text("国君：${p.rulersZh}"), style = MaterialTheme.typography.bodySmall)
+            Text(state.text("国君：{0}", p.rulersZh), style = MaterialTheme.typography.bodySmall)
         }
         if (p.keywords.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -178,14 +183,18 @@ fun PolitySheet(state: AppState, key: String) {
             app.yuji.atlas.ui.components.MediaResourcesCard(state = state, resources = media)
         }
         val focus = state.polityFocusYear(key)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回")) }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(onClick = { state.goBack() }) { Text(state.text("← 返回"), maxLines = 1, softWrap = false) }
             if (focus != null) {
                 val maxYear = state.repo.yearRange().last
                 val minYear = state.repo.yearRange().first
                 Button(onClick = { state.locatePolityOnMap(key) },
                     enabled = focus in minYear..maxYear) {
-                    Text(state.text("定位（${yearShortLabel(focus)}）"), maxLines = 1)
+                    Text(state.text("定位（{0}）", yearShortLabel(focus)), maxLines = 1, softWrap = false)
                 }
             }
             OutlinedButton(onClick = {

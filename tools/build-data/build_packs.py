@@ -38,6 +38,8 @@ DIM_MAP = [
     ("cities", "CITIES"),
     ("polities", "POLITIES"),
     ("journeys", "JOURNEYS"),
+    # v1.2 IDIOMS：成语/典故（主键 id=own_<朝代>_idm_*，跨包唯一，见 data/registry/idioms.json）。
+    ("idioms", "IDIOMS"),
 ]
 
 

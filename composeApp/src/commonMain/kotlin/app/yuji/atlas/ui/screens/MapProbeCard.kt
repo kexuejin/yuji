@@ -130,7 +130,7 @@ internal fun MapProbeCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = tr("${state.timeline.year()} 年 · 东经 ${fmtDeg(lp.lon)}° · 北纬 ${fmtDeg(lp.lat)}°"),
+                        text = tr("{0} 年 · 东经 {1}° · 北纬 {2}°", state.timeline.year(), fmtDeg(lp.lon), fmtDeg(lp.lat)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                     )
@@ -141,10 +141,10 @@ internal fun MapProbeCard(
                         polity != null && region != null -> "$polity · $region"
                         polity != null -> polity
                         region != null -> region
-                        else -> "此处不在当期疆域内"
+                        else -> tr("此处不在当期疆域内")
                     }
                     Text(
-                        text = tr("${state.timeline.year()} 年 · $belong"),
+                        text = tr("{0} 年 · {1}", state.timeline.year(), belong),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

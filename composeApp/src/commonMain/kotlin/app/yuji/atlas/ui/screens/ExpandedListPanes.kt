@@ -48,7 +48,7 @@ internal fun MapListPane(state: AppState) {
         singleLine = true,
     )
     LazyColumn {
-        item { SectionLabel(tr("城池（${cities.size}）")) }
+        item { SectionLabel(tr("城池（{0}）", cities.size)) }
         val hitCities = results?.cities?.map { it.modern }?.toSet() ?: emptySet()
         val cityOrder = cities.sortedBy { c ->
             when {
@@ -71,7 +71,7 @@ internal fun MapListPane(state: AppState) {
                 selected = state.selection is Selection.City && (state.selection as Selection.City).modern == c.modern,
             )
         }
-        item { SectionLabel(tr("关隘（${passes.size}）")) }
+        item { SectionLabel(tr("关隘（{0}）", passes.size)) }
         items(
             passes.filter { p ->
                 query.isBlank() || p.ancientZh.contains(query) ||
@@ -85,7 +85,7 @@ internal fun MapListPane(state: AppState) {
             })
         }
         if (results != null && results.events.isNotEmpty()) {
-            item { SectionLabel(tr("大事（${results.events.size}）")) }
+            item { SectionLabel(tr("大事（{0}）", results.events.size)) }
             items(results.events, key = { "e:${it.id}" }) { ev ->
                 SelectableRow("✎ ${yearShortLabel(ev.year)} ${state.eventBody(ev)}", onClick = {
                     state.select(Selection.Event(ev.id))
@@ -116,7 +116,7 @@ internal fun PersonListPane(state: AppState) {
                 modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp),
             ) { Text(state.text("多人并看（选 2 人及以上）")) }
         }
-        item { SectionLabel(tr("历史事件（${state.repo.stories().size}）")) }
+        item { SectionLabel(tr("历史事件（{0}）", state.repo.stories().size)) }
         items(state.repo.stories().filter { matchesPersonQuery(it, query) }, key = { "s:${it.key}" }) { s ->
             SelectableRow(
                 "◈ ${s.zh}",
@@ -128,7 +128,7 @@ internal fun PersonListPane(state: AppState) {
                     (state.selection as Selection.EventStory).key == s.key,
             )
         }
-        item { SectionLabel(tr("可播放行迹（${withJourney.size}）")) }
+        item { SectionLabel(tr("可播放行迹（{0}）", withJourney.size)) }
         items(withJourney.filter { matchesPersonQuery(it, query) }, key = { "j:${it.key}" }) { p ->
             SelectableRow(
                 p.zh,
@@ -136,7 +136,7 @@ internal fun PersonListPane(state: AppState) {
                 selected = state.selection is Selection.Person && (state.selection as Selection.Person).key == p.key,
             )
         }
-        item { SectionLabel(tr("人物档案（${profileOnly.size}）")) }
+        item { SectionLabel(tr("人物档案（{0}）", profileOnly.size)) }
         items(profileOnly.filter { matchesPersonQuery(it, query) }, key = { "a:${it.key}" }) { p ->
             SelectableRow(
                 p.zh,
@@ -159,14 +159,14 @@ internal fun QuizListPane(state: AppState) {
         )
         if (!quiz.isFinished() && quiz.totalQuestions() > 0) {
             Text(
-                state.text("第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题"),
+                state.text("第 {0} / {1} 题", quiz.questionNumber(), quiz.totalQuestions()),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(quiz.current()?.prompt ?: "", style = MaterialTheme.typography.titleMedium)
         } else if (quiz.isFinished() && quiz.totalQuestions() > 0) {
-            Text(state.text("封官：${quiz.rank()}"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            Text(state.text("总分 ${quiz.score()} / 100"))
+            Text(state.text("封官：{0}", state.text(quiz.rank())), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text(state.text("总分 {0} / 100", quiz.score()))
         }
         val inProgress = quiz.totalQuestions() > 0 && !quiz.isFinished()
         Button(
@@ -269,7 +269,7 @@ internal fun QuizMapPane(state: AppState) {
                         val eraSuffix = era?.era?.takeIf { it.isNotBlank() }
                             ?.let { " · ${state.text(it)} (${state.timeline.year()})" }.orEmpty()
                         Text(
-                            state.text("舆图寻址 · 第 ${quiz.questionNumber()} / ${quiz.totalQuestions()} 题") + eraSuffix,
+                            state.text("舆图寻址 · 第 {0} / {1} 题", quiz.questionNumber(), quiz.totalQuestions()) + eraSuffix,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -302,7 +302,7 @@ internal fun QuizMapPane(state: AppState) {
                     }
                     Text(
                         answer?.let {
-                            state.text("落针距目标约 ${it.distanceKm.toInt()} km · 本题 +${it.points} 分 · 点「下一题」继续")
+                            state.text("落针距目标约 {0} km · 本题 +{1} 分 · 点「下一题」继续", it.distanceKm.toInt(), it.points)
                         } ?: state.text("地名已隐藏 · 凭山河线索，在地图上轻点落针"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,7 +319,7 @@ internal fun QuizMapPane(state: AppState) {
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                 ) {
                     Text(
-                        state.text("距目标 ${it.distanceKm.toInt()} km · 得 ${it.points} 分"),
+                        state.text("距目标 {0} km · 得 {1} 分", it.distanceKm.toInt(), it.points),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )

@@ -102,6 +102,27 @@ def load_lore() -> dict[str, Any]:
     return json.loads(gzip.decompress(LORE_PATH.read_bytes()).decode("utf-8"))
 
 
+_BASE_PERSON_KEYS: frozenset[str] | None = None
+
+
+def base_person_keys() -> frozenset[str]:
+    """base 已收录人物 key（`lore.PERSON_PROFILES`），供行旅 key 校验复用。
+
+    行旅的接口契约是「journey.key == person.key」（界面用 `journeyForPerson(key)` 找行迹），
+    所以包内行旅既可以指向本包人物（`own_<dynasty>_` 前缀），也可以指向 base 人物
+    （key 就是 base 人物的 key，例如 `tangxuanzong`）。不带这一条时，用名人做行旅会被
+    误判成「越权命名空间」。
+    """
+    global _BASE_PERSON_KEYS
+    if _BASE_PERSON_KEYS is None:
+        _BASE_PERSON_KEYS = frozenset(
+            str(p.get("key") or "")
+            for p in load_lore().get("PERSON_PROFILES") or []
+            if isinstance(p, dict) and str(p.get("key") or "").strip()
+        )
+    return _BASE_PERSON_KEYS
+
+
 def build_ruler_keys(lore: dict[str, Any]) -> set[str]:
     """认出哪些已收录人物是君主/皇帝，供 MONARCH 方向校验与 prompt 提示使用。
 
@@ -825,6 +846,58 @@ def validate_draft(
         if summary is not None and (not isinstance(summary, str) or not 80 <= len(summary) <= 500):
             errors.append(f"polities[{idx}] ({key}): summaryZh 长度必须在 80–500 字之间")
 
+    seen_idiom: set[str] = set()
+    for idx, idiom in enumerate(draft.get("idioms") or []):
+        if not isinstance(idiom, dict):
+            errors.append(f"idioms[{idx}]: 不是对象")
+            continue
+        iid = str(idiom.get("id", "")).strip()
+        if not iid:
+            errors.append(f"idioms[{idx}]: id（主键）必须非空")
+        elif iid in seen_idiom:
+            errors.append(f"idioms[{idx}] ({iid}): id 重复")
+        elif dynasty_key and not iid.startswith(f"own_{dynasty_key}_idm_"):
+            errors.append(f"idioms[{idx}] ({iid}): 主键必须以 own_{dynasty_key}_idm_ 开头")
+        seen_idiom.add(iid)
+        idiom_zh = str(idiom.get("idiomZh", "")).strip()
+        han = len([c for c in idiom_zh if "\u4e00" <= c <= "\u9fff"])
+        kind = idiom.get("kind")
+        if not idiom_zh:
+            errors.append(f"idioms[{idx}] ({iid}): idiomZh 必须非空")
+        elif kind == "CHENGYU" and han != 4:
+            errors.append(f"idioms[{idx}] ({iid}): CHENGYU 必须是四字格，实际 {han} 字")
+        elif kind not in ("CHENGYU", "PROVERB", "ALLUSION"):
+            errors.append(f"idioms[{idx}] ({iid}): kind 必须是 CHENGYU/PROVERB/ALLUSION，实际 {kind!r}")
+        pinyin = str(idiom.get("pinyin", "")).strip()
+        if not pinyin:
+            errors.append(f"idioms[{idx}] ({iid}): 缺 pinyin")
+        elif len(pinyin.split()) != han:
+            errors.append(f"idioms[{idx}] ({iid}): pinyin 音节数与汉字数不一致（{len(pinyin.split())} vs {han}）")
+        if dynasty_key and idiom.get("dynastyKey") != dynasty_key:
+            errors.append(f"idioms[{idx}] ({iid}): dynastyKey={idiom.get('dynastyKey')!r} 与包朝代 {dynasty_key!r} 不一致")
+        year = idiom.get("year")
+        if not isinstance(year, int):
+            errors.append(f"idioms[{idx}] ({iid}): year 必须是整数")
+        elif not (y_from - 60) <= year <= (y_to + 60):
+            errors.append(f"idioms[{idx}] ({iid}): year={year} 超出朝代窗口 {y_from}..{y_to}（±60）")
+        for field, lo, hi in (("meaningZh", 6, 80), ("storyZh", 60, 320)):
+            val = idiom.get(field)
+            if not isinstance(val, str) or not lo <= len(val.strip()) <= hi:
+                errors.append(f"idioms[{idx}] ({iid}): {field} 长度须在 {lo}–{hi} 字")
+        for field, lo, hi in (("meaningEn", 4, 60), ("storyEn", 40, 220)):
+            val = idiom.get(field)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"idioms[{idx}] ({iid}): {field} 必须非空（英文界面要读）")
+            elif re.search(r"[\u4e00-\u9fff]", val):
+                errors.append(f"idioms[{idx}] ({iid}): {field} 含汉字（英文侧只能英文）")
+            elif not lo <= len(val.split()) <= hi:
+                errors.append(f"idioms[{idx}] ({iid}): {field} 词数 {len(val.split())} 不在 {lo}–{hi}")
+        for field in ("personKeys", "placeModerns", "tags"):
+            if not isinstance(idiom.get(field, []), list):
+                errors.append(f"idioms[{idx}] ({iid}): {field} 必须是数组")
+        if not str(idiom.get("sourceBook", "")).strip():
+            errors.append(f"idioms[{idx}] ({iid}): sourceBook 必须非空（可核验出处）")
+
     seen_journey: set[str] = set()
     for idx, journey in enumerate(draft.get("journeys") or []):
         if not isinstance(journey, dict):
@@ -835,8 +908,14 @@ def validate_draft(
             errors.append(f"journeys[{idx}]: key（主键）必须非空")
         elif key in seen_journey:
             errors.append(f"journeys[{idx}] ({key}): key 重复")
-        elif dynasty_key and not key.startswith(f"own_{dynasty_key}_"):
-            errors.append(f"journeys[{idx}] ({key}): 包内行旅 key 必须以 own_{dynasty_key}_ 开头")
+        elif (
+            dynasty_key
+            and not key.startswith(f"own_{dynasty_key}_")
+            and key not in base_person_keys()
+        ):
+            errors.append(
+                f"journeys[{idx}] ({key}): 行旅 key 必须以 own_{dynasty_key}_ 开头，或是已知 base 人物 key"
+            )
         seen_journey.add(key)
         stops = journey.get("stops")
         if not isinstance(stops, list) or len(stops) < 2:
@@ -884,6 +963,7 @@ def quarantine_draft(
         "cities": [],
         "polities": [],
         "journeys": [],
+        "idioms": [],
     }
     quarantined: list[dict[str, Any]] = []
 
@@ -1163,6 +1243,20 @@ def self_test() -> int:
                                      stops=list(reversed(good_journey["journeys"][0]["stops"])))]}
     bj_joined = "\n".join(validate_draft(bad_journey, -202, 8, "xihan", indexes))
     assert "stops 必须按 year 升序" in bj_joined, f"站序倒退必须拦: {bj_joined}"
+    # base 人物行旅：key 就是 base 人物 key（界面 journeyForPerson 按 key 相等找行迹），必须放行
+    base_journey = {"events": [], "relations": [], "resources": [], "world_sync": [],
+                    "journeys": [{"key": "hanwudi", "dynastyKey": "xihan",
+                                  "shortZh": "汉武帝", "titleZh": "汉武帝行迹", "spanZh": "前138年 — 前119年",
+                                  "stops": [
+                                      {"year": -138, "coord": [108.94, 34.34], "ancientZh": "长安", "titleZh": "遣使西域"},
+                                      {"year": -119, "coord": [108.94, 34.34], "ancientZh": "长安", "titleZh": "漠北大捷"},
+                                  ]}]}
+    bj2 = validate_draft(base_journey, -202, 8, "xihan", indexes)
+    assert bj2 == [], f"base 人物 key 的行旅应放行: {bj2}"
+    ghost_journey = {"events": [], "relations": [], "resources": [], "world_sync": [],
+                     "journeys": [dict(base_journey["journeys"][0], key="ghost_person")]}
+    gj = "\n".join(validate_draft(ghost_journey, -202, 8, "xihan", indexes))
+    assert "base 人物 key" in gj, f"既非本包前缀也非 base 人物的 key 必须拦: {gj}"
     # 括号消歧：应天府（南京）用南京坐标必须放行（历史同名的正确写法）
     disambig = {
         "events": [{"id": "own_ming_nanjing", "dynastyKey": "ming", "year": 1405,

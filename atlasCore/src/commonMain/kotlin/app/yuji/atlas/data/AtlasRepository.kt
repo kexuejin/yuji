@@ -11,6 +11,7 @@ import app.yuji.atlas.core.pack.MergeMode
 import app.yuji.atlas.core.pack.PackCities
 import app.yuji.atlas.core.pack.PackEvents
 import app.yuji.atlas.core.pack.PackGeometrySlice
+import app.yuji.atlas.core.pack.PackIdioms
 import app.yuji.atlas.core.pack.PackJourneys
 import app.yuji.atlas.core.pack.PackManifest
 import app.yuji.atlas.core.pack.PackOverlay
@@ -363,6 +364,25 @@ class AtlasRepository(
 
     fun journeys(): List<Journey> = allJourneys()
     fun journeyForPerson(personKey: String): Journey? = allJourneys().firstOrNull { it.key == personKey }
+
+    /** 全部成语/典故（base 无此维度，全部来自扩展包）。 */
+    fun idioms(): List<IdiomProfile> = overlayState.mergedIdioms.orEmpty()
+
+    fun idiomById(id: String): IdiomProfile? = overlayState.idiomIndex[id]
+
+    /** 挂在某条事件上的成语（出处）。 */
+    fun idiomsForEvent(eventId: String): List<IdiomProfile> = overlayState.idiomsByEvent[eventId].orEmpty()
+
+    /** 由某人引出的成语（主角，含别名归一后的 key）。 */
+    fun idiomsForPerson(personKey: String): List<IdiomProfile> = overlayState.idiomsByPerson[personKey].orEmpty()
+
+    /** 发生在某城的典故。 */
+    fun idiomsForPlace(modern: String): List<IdiomProfile> {
+        val idx = overlayState.idiomsByPlace
+        if (idx.isEmpty()) return emptyList()
+        return placeMatchKeys(modern).asSequence()
+            .mapNotNull { idx[it] }.flatten().distinctBy { it.id }.toList()
+    }
     fun cities(): List<CityLore> = allCities()
     fun polities(): List<PolityProfile> = allPolities()
 
@@ -495,6 +515,13 @@ class AtlasRepository(
         }
     }
 
+    fun installPackIdioms(entries: List<PackIdioms>) {
+        overlayLock.withLock {
+            val next = overlayState.copy(packIdioms = entries)
+            overlayState = rebuildOverlayState(lore, next)
+        }
+    }
+
     /** 原子提交全部维度的扩展包数据（含立体叙事层），并发读者绝不会看到撕裂的中间态。 */
     fun installPackBundle(payload: PackInstallPayload) {
         overlayLock.withLock {
@@ -508,6 +535,7 @@ class AtlasRepository(
                 packPolities = payload.polities,
                 packJourneys = payload.journeys,
                 packSources = payload.sources,
+                packIdioms = payload.idioms,
             )
             overlayState = rebuildOverlayState(lore, draft)
             if (prevGeos != nextGeos) {
@@ -653,6 +681,26 @@ class AtlasRepository(
         for (pack in st.packPolities.sortedBy { it.manifest.priority }) {
             mergedPolities = ContentMerge.mergeById(mergedPolities, pack.polities, pack.manifest.merge) { it.key }
         }
+        var mergedIdioms = emptyList<IdiomProfile>()
+        for (pack in st.packIdioms.sortedBy { it.manifest.priority }) {
+            mergedIdioms = ContentMerge.mergeById(mergedIdioms, pack.idioms, pack.manifest.merge) { it.id }
+        }
+        val idiomIndex = mergedIdioms.associateBy { it.id }
+        val idiomsByEvent = mergedIdioms.filter { !it.eventId.isNullOrBlank() }.groupBy { it.eventId!! }
+        // 一条成语可挂多人/多城：每个人物卡、每座城池卡都要能看到它，所以按声明 key 展开建索引。
+        val idiomsByPerson = buildMap<String, MutableList<IdiomProfile>> {
+            for (i in mergedIdioms) for (k in i.personKeys) getOrPut(k) { mutableListOf() }.add(i)
+        }
+        // 地名匹配：成语里写的常是「邢台市」「西安市」这类带行政后缀的写法，而城池卡的
+        // modern 是「邢台」「西安」。两侧都展开成「原名 + 去后缀名」，任一命中即算同地——
+        // 否则数据全对、城池卡上却一条 chip 都不出（只有 18/100 精确命中）。
+        val idiomsByPlace = buildMap<String, MutableList<IdiomProfile>> {
+            for (i in mergedIdioms) {
+                for (m in i.placeModerns) {
+                    for (k in placeMatchKeys(m)) getOrPut(k) { mutableListOf() }.add(i)
+                }
+            }
+        }
         var mergedEvents = l.events
         for (pack in st.packEvents) {
             if (pack.events.isEmpty()) continue
@@ -669,6 +717,11 @@ class AtlasRepository(
             mergedCities = mergedCities,
             mergedPolities = mergedPolities,
             mergedJourneys = mergedJourneys,
+            mergedIdioms = mergedIdioms,
+            idiomIndex = idiomIndex,
+            idiomsByEvent = idiomsByEvent,
+            idiomsByPerson = idiomsByPerson,
+            idiomsByPlace = idiomsByPlace,
             yearsWithEvents = years,
         )
     }
@@ -682,6 +735,7 @@ private data class PackOverlayState(
     val packPolities: List<PackPolities> = emptyList(),
     val packJourneys: List<PackJourneys> = emptyList(),
     val packSources: List<PackSources> = emptyList(),
+    val packIdioms: List<PackIdioms> = emptyList(),
     val personIndex: Map<String, PersonProfile> = emptyMap(),
     val personKeyAliases: Map<String, PersonProfile> = emptyMap(),
     val placeNames: PlaceNames? = null,
@@ -690,6 +744,11 @@ private data class PackOverlayState(
     val mergedCities: List<CityLore>? = null,
     val mergedPolities: List<PolityProfile>? = null,
     val mergedJourneys: List<Journey>? = null,
+    val mergedIdioms: List<IdiomProfile>? = null,
+    val idiomIndex: Map<String, IdiomProfile> = emptyMap(),
+    val idiomsByEvent: Map<String, List<IdiomProfile>> = emptyMap(),
+    val idiomsByPerson: Map<String, List<IdiomProfile>> = emptyMap(),
+    val idiomsByPlace: Map<String, List<IdiomProfile>> = emptyMap(),
     val yearsWithEvents: List<Int>? = null,
 )
 
@@ -709,8 +768,28 @@ data class PackInstallPayload(
     val polities: List<PackPolities> = emptyList(),
     val journeys: List<PackJourneys> = emptyList(),
     val sources: List<PackSources> = emptyList(),
+    val idioms: List<PackIdioms> = emptyList(),
     val geometries: List<Pair<PackManifest, List<PackGeometrySlice>>> = emptyList(),
     val overlays: List<NarrativeOverlay> = emptyList(),
 )
 
 data class EraInfo(val year: Int, val era: String, val emperorZh: String)
+
+/**
+ * 地名的匹配键：原名 + 去掉行政后缀的主名。
+ *
+ * 只做「省/市/县/区/州/盟/旗」这几种确定后缀的剥离，不做同音、简称、古今对照——
+ * 那些需要译名表，猜出来的等于把两座城悄悄并成一座。至少长度 2，避免「县」这类
+ * 单字键把整张索引扩大成噪声。
+ */
+internal fun placeMatchKeys(raw: String): List<String> {
+    val t = raw.trim()
+    if (t.isEmpty()) return emptyList()
+    val keys = linkedSetOf(t)
+    for (suffix in PLACE_SUFFIXES) {
+        if (t.length > suffix.length && t.endsWith(suffix)) keys += t.dropLast(suffix.length)
+    }
+    return keys.filter { it.length >= 2 }
+}
+
+private val PLACE_SUFFIXES = listOf("特别行政区", "自治区", "自治州", "地区", "省", "市", "县", "区", "州", "盟", "旗")

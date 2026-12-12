@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.yuji.atlas.data.Preferences
 import app.yuji.atlas.model.ArcStage
+import app.yuji.atlas.model.IdiomProfile
 import app.yuji.atlas.model.Journey
 import app.yuji.atlas.model.JourneyStop
 import app.yuji.atlas.model.LandmarkEvent
@@ -39,6 +40,8 @@ class AtlasFormatter {
 
     fun text(zh: String): String = locale.translate(zh)
 
+    fun text(template: String, vararg args: Any?): String = locale.translate(template, *args)
+
     /**
      * 数据自带的英文（上游 87 条城池、757 条大事都有 en/descEn）。
      * 与 [text] 的区别：那边查的是界面文案词表，这边优先用数据里现成的译文；
@@ -70,6 +73,20 @@ class AtlasFormatter {
 
     /** 行旅的「外框」文案：标题/简称/跨度。 */
     fun journeyTitle(j: Journey): String = dataText(j.titleZh, j.titleEn.ifBlank { null })
+
+    /**
+     * 成语标题：中文始终显示原文；英文模式并列拼音（成语不翻译，翻掉的正是它的意义）。
+     * 界面靠「拼音 + 释义」理解，所以英文模式给 `po fu chen zhou · 破釜沉舟` 这种双行信息。
+     */
+    fun idiomTitle(i: IdiomProfile): String =
+        if (locale == AppLocale.En && i.pinyin.isNotBlank()) "${i.pinyin} · ${i.idiomZh}" else i.idiomZh
+
+    fun idiomMeaning(i: IdiomProfile): String = dataText(i.meaningZh, i.meaningEn.ifBlank { null })
+
+    fun idiomStory(i: IdiomProfile): String = dataText(i.storyZh, i.storyEn.ifBlank { null })
+
+    /** 出处行：古籍名不译（《史记》写成 Shiji 反而不可核验）。 */
+    fun idiomSource(i: IdiomProfile): String = i.sourceLine
 
     fun journeyShort(j: Journey): String = dataText(j.shortZh, j.shortEn.ifBlank { null })
 

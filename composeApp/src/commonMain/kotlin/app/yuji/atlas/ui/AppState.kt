@@ -120,6 +120,19 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
         packManagerAutoCheck = false
     }
 
+    /** 舆图海报预览与导出弹窗状态：与 sheet 独立，避免在行迹/事件抽屉内打开时丢失当前行迹。 */
+    var posterOpen: Boolean by mutableStateOf(false)
+        private set
+
+    fun openPoster() {
+        stopJourneys()
+        posterOpen = true
+    }
+
+    fun closePoster() {
+        posterOpen = false
+    }
+
     /** 从资料包详情直达地图体验：切回年谱、收窄时间视窗到包覆盖年份并定位首年。 */
     fun openPackInMap(pack: PackManifest) {
         closePackManager()
@@ -425,10 +438,15 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     val locale: AppLocale get() = formatter.locale
     fun chooseLocale(next: AppLocale) = formatter.chooseLocale(next)
     fun text(zh: String): String = formatter.text(zh)
+    fun text(template: String, vararg args: Any?): String = formatter.text(template, *args)
     fun dataText(zh: String, en: String?): String = formatter.dataText(zh, en)
     fun eventSite(ev: LandmarkEvent): String = formatter.eventSite(ev)
     fun eventBody(ev: LandmarkEvent): String = formatter.eventBody(ev)
     fun eventStory(ev: LandmarkEvent): String? = formatter.eventStory(ev)
+    fun idiomTitle(i: app.yuji.atlas.model.IdiomProfile): String = formatter.idiomTitle(i)
+    fun idiomMeaning(i: app.yuji.atlas.model.IdiomProfile): String = formatter.idiomMeaning(i)
+    fun idiomStory(i: app.yuji.atlas.model.IdiomProfile): String = formatter.idiomStory(i)
+    fun idiomSource(i: app.yuji.atlas.model.IdiomProfile): String = formatter.idiomSource(i)
     fun arcTitle(s: ArcStage): String = formatter.arcTitle(s)
     fun arcPolicy(s: ArcStage): String = formatter.arcPolicy(s)
     fun arcCause(s: ArcStage): String = formatter.arcCause(s)
@@ -657,9 +675,13 @@ class AppState(val repo: AtlasRepository, speaker: Speaker = NoSpeaker) {
     }
 
     fun handlesSystemBack(): Boolean =
-        bareMap || packManagerOpen || if (sheet != Sheet.None) wideLayout else screen != AtlasScreen.Chronicle
+        posterOpen || bareMap || packManagerOpen || if (sheet != Sheet.None) wideLayout else screen != AtlasScreen.Chronicle
 
     fun systemBack(): Boolean {
+        if (posterOpen) {
+            closePoster()
+            return true
+        }
         if (bareMap) {
             bareMap = false
             return true

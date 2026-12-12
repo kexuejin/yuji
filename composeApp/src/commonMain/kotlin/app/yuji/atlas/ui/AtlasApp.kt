@@ -81,6 +81,7 @@ fun AtlasApp(
                 }
                 androidx.compose.runtime.CompositionLocalProvider(
                     app.yuji.atlas.ui.text.LocalTranslate provides state::text,
+                    app.yuji.atlas.ui.text.LocalTranslateArgs provides { t, a -> state.text(t, *a) },
                 ) {
                     MainShell(state)
                 }

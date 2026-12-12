@@ -95,6 +95,18 @@ python3 tools/build-data/verify_split.py
 - **示范包**：`xihan-wudi`（西汉文景至武帝）现在与其它朝代包同一条流水线：草稿在
   `data/drafts/xihan-wudi/draft.json`，由 `build_packs.py` 重建（7 维度：事件 / 关系 / 资源 /
   世界史 / 人物 / 专题 / 史源）。旧的手写生成脚本已退役到 `tools/build-data/legacy/`，仅作历史参考。
+- **内容补全工具**（都走同一套「模型起草 → 确定性校验 → 写回草稿」，重跑幂等）：
+  `fill_event_sources.py`（逐条史源）、`fill_person_bios.py`（人物小传，按素材量分档 150–500 字）、
+  `fill_cities.py` / `fill_polities.py`（城池与政权，坐标/年份就近归并）、
+  `fill_journeys.py --refresh`（行旅整条重建 + 英文侧派生；`--include-base` 允许把杨坚、唐玄宗这类 base 名人派生成行旅，key 用 base 人物 key）、`fill_arc_english.py` / `fill_event_stories_en.py`（英文长文）。
+  口诀：**模型只负责写，工具负责判**——每条都要过 `validate_draft()` 或对应门禁，
+  过不了的进 `validationWarnings` 而不是静默丢弃。
+- **成语 / 典故（v0.5，IDIOMS 维度）**：`tools/build-data/fill_idioms.py` 起草，一条成语同时挂
+  事件（`eventId`）、人物（`personKeys`）、地名（`placeModerns`）与年份（`year`），界面在事件卡 /
+  人物卡 / 城池卡三处显示 chips。三条硬规则：①`CHENGYU` 必须恰好四字且拼音音节数等于汉字数；
+  ②`sourceBook` 必须命中正史/先秦典籍白名单（网络来源不算出处）；③**跨包唯一**——
+  `data/registry/idioms.json` 是权威归属表，同一成语只归一个包（`--sync-registry --apply` 可修表，
+  `--check` 双向核对）。多进程并发写登记表用文件锁合并，不会互相覆盖。
 - 门禁已接入 `scripts/check.sh` 与 `scripts/accept.sh`（verify_packs 反向自测 + 真实校验 + build_packs 自测）。
 
 ## 复制到其他项目

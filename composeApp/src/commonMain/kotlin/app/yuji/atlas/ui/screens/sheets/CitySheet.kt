@@ -107,6 +107,7 @@ fun CitySheet(state: AppState, modern: String, expanded: Boolean = false) {
                     )
                 })
             if (lon != null && lat != null) CityEraSection(state, eras, nowAnswer, cur)
+            IdiomChips(state, "此地典故", state.repo.idiomsForPlace(modern))
             if (events.isNotEmpty()) {
                 CityEventsFold(count = events.size, open = eventsOpen,
                     onToggle = { state.toggleCityEvents(modern) })
@@ -137,6 +138,7 @@ fun CitySheet(state: AppState, modern: String, expanded: Boolean = false) {
                     )
                 }) }
             if (lon != null && lat != null) item { CityEraSection(state, eras, nowAnswer, cur) }
+            item { IdiomChips(state, "此地典故", state.repo.idiomsForPlace(modern)) }
             if (events.isNotEmpty()) {
                 item { CityEventsHeader() }
                 items(events, key = { it.id }) { ev -> CityEventRow(state, ev) }
@@ -238,14 +240,14 @@ private fun CityIntro(
             city != null -> narrative(dataText(city.descZh, city.descEn))
             place != null -> {
                 // 古地名：显示今名与坐标，给出路（在人物页看相关行迹）
-                Text(tr("古地名 · 今${place.modern}（${place.coord.getOrNull(0) ?: "?"}, ${place.coord.getOrNull(1) ?: "?"}）"),
+                Text(tr("古地名 · 今{0}（{1}, {2}）", place.modern, place.coord.getOrNull(0) ?: "?", place.coord.getOrNull(1) ?: "?"),
                     style = MaterialTheme.typography.bodyMedium)
-                Text(tr("别名：${place.aliases.joinToString("、")}"), style = MaterialTheme.typography.bodySmall,
+                Text(tr("别名：{0}", place.aliases.joinToString("、")), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(tr("在「人物」页搜苏轼，看他 1080 年贬谪黄州的行迹。"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
             }
-            else -> Text(tr("暂无「$modern」的沿革资料"), style = MaterialTheme.typography.bodySmall,
+            else -> Text(tr("暂无「{0}」的沿革资料", modern), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -285,12 +287,12 @@ private fun CityEraSection(
                 val picked = remember(rows, answer) { rowForAnswer(rows, answer?.row) }
                 CurrentEraLine(state, answer, nearest, cur)
                 if (rows.isEmpty()) {
-                    Text(state.text("已在载的这 ${eras.size} 片里，此地都不在疆域图内"),
+                    Text(state.text("已在载的这 {0} 片里，此地都不在疆域图内", eras.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     if (rows.size == 1) {
-                        Text(state.text("有载的历代皆属「${rows.first().polityZh}」· 无变迁"),
+                        Text(state.text("有载的历代皆属「{0}」· 无变迁", rows.first().polityZh),
                             style = MaterialTheme.typography.bodySmall)
                     }
                     rows.forEach { e ->

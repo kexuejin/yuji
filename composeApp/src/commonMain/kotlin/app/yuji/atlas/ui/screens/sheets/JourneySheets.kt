@@ -45,7 +45,7 @@ fun PersonSheet(
         if (!loaded || journey == null) {
             val profile = state.repo.findPerson(key)
             if (profile == null) {
-                Text(state.text("「$key」暂无资料"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(state.text("「{0}」暂无资料", key), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text(profile.zh, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 state.repo.packForPerson(profile.key)?.let { pack ->
@@ -64,6 +64,7 @@ fun PersonSheet(
                         focusKey = profile.key,
                     )
                 }
+                IdiomChips(state, "与他相关的成语", state.repo.idiomsForPerson(profile.key))
                 app.yuji.atlas.ui.components.InteractiveRelationGraphCard(
                     state = state,
                     initialFocus = app.yuji.atlas.engine.GraphFocus.Person(profile.key),
@@ -78,7 +79,7 @@ fun PersonSheet(
                 }
                 val related = state.repo.eventsForPerson(profile.key)
                 if (profile.span.size >= 2) {
-                    Text(state.text("${state.spanLine(profile.span[0], profile.span[1])} · 相关史料 ${related.size} 条"),
+                    Text(state.text("{0} · 相关史料 {1} 条", state.spanLine(profile.span[0], profile.span[1]), related.size),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(if (related.isEmpty()) "暂无正式行迹${if (profile.descZh.isBlank()) "，也没有关联的史料大事。" else "；以上为人物小传。"}"
@@ -108,6 +109,7 @@ fun PersonSheet(
         state.repo.packForPerson(key)?.let { pack ->
             PackProvenanceTag(state, pack)
         }
+        IdiomChips(state, "与他相关的成语", state.repo.idiomsForPerson(key))
         Text(state.journeySpan(journey), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TimelineFocusNote(state)
 
@@ -140,23 +142,29 @@ fun PersonSheet(
                 Text(state.stopTitle(stop), style = MaterialTheme.typography.bodySmall)
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val tight = maxWidth < 300.dp
-            val pad = if (tight) PaddingValues(horizontal = 10.dp) else ButtonDefaults.ContentPadding
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { state.journey.togglePlaying() }, contentPadding = pad,
-                    modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (state.journey.isPlaying) "⏸ 暂停" else "▶ 播放")
-                }
-                SpeedChip()
-                Button(onClick = { state.journey.prev(); syncYear() },
-                    enabled = state.journey.hasPrev(), contentPadding = pad,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("上一站")) }
-                Button(onClick = { state.journey.next(); syncYear() },
-                    enabled = state.journey.hasNext(), contentPadding = pad,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("下一站")) }
+        val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = {
+                val wasAtEnd = !state.journey.isPlaying && !state.journey.hasNext()
+                state.journey.togglePlaying()
+                if (wasAtEnd) syncYear()
+            }, contentPadding = pad,
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(state.text(if (state.journey.isPlaying) "⏸ 暂停" else "▶ 播放"), maxLines = 1, softWrap = false)
             }
+            SpeedChip()
+            Button(onClick = { state.journey.prev(); syncYear() },
+                enabled = state.journey.hasPrev(), contentPadding = pad,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("上一站"), maxLines = 1, softWrap = false) }
+            Button(onClick = { state.journey.next(); syncYear() },
+                enabled = state.journey.hasNext(), contentPadding = pad,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("下一站"), maxLines = 1, softWrap = false) }
         }
 
         state.journey.currentStop()?.let { stop ->
@@ -221,13 +229,17 @@ fun PersonSheet(
                 )
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(state.text("用 AI 导游讲活「$personZh」")) }
+        ) { Text(state.text("用 AI 导游讲活「{0}」", personZh)) }
 
         val stops = state.journey.allStops()
         val shareLink = app.yuji.atlas.engine.DeepLinkParser.build(
             stops.map { it.year },
             stops.map { it.ancientZh },
         )
+        OutlinedButton(
+            onClick = { state.openPoster() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(state.text("导出行迹舆图海报")) }
         Text(state.text("分享此行迹（长按复制）："), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(shareLink, style = MaterialTheme.typography.bodySmall,
@@ -241,7 +253,7 @@ fun PersonSheet(
                 if (stops.size > stopsPreview) {
                     TextButton(onClick = { state.screen = AtlasScreen.Persons },
                         contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        Text(state.text("在「人物」页看全部 ${stops.size} 站 ›"),
+                        Text(state.text("在「人物」页看全部 {0} 站 ›", stops.size),
                             style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -436,7 +448,7 @@ private fun MultiJourneyBody(
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             if (step.shared) {
                 val who = step.meeting.mapNotNull { k -> state.repo.findPerson(k)?.zh }.joinToString("、")
-                Text(state.text("◈ 同途交汇 · $who 也在此站"),
+                Text(state.text("◈ 同途交汇 · {0} 也在此站", who),
                     style = MaterialTheme.typography.labelMedium,
                     color = app.yuji.atlas.ui.theme.AtlasColors.Gold)
             }
@@ -447,26 +459,44 @@ private fun MultiJourneyBody(
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { multi.togglePlaying() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (multi.isPlaying) "⏸ 暂停" else "▶ 并看")
+        val multiPad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = {
+                val wasAtEnd = !multi.isPlaying && !multi.hasNext()
+                multi.togglePlaying()
+                if (wasAtEnd) multi.current()?.year?.let { state.timeline.seek(it) }
+            }, contentPadding = multiPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(state.text(if (multi.isPlaying) "⏸ 暂停" else "▶ 并看"), maxLines = 1, softWrap = false)
             }
             SpeedChip()
             Button(onClick = { multi.prev(); multi.current()?.year?.let { state.timeline.seek(it) } },
-                enabled = multi.hasPrev(), modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("上一站")) }
+                enabled = multi.hasPrev(), contentPadding = multiPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(state.text("上一站"), maxLines = 1, softWrap = false)
+            }
             Button(onClick = { multi.next(); multi.current()?.year?.let { state.timeline.seek(it) } },
-                enabled = multi.hasNext(), modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("下一站")) }
+                enabled = multi.hasNext(), contentPadding = multiPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(state.text("下一站"), maxLines = 1, softWrap = false)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = multi.sharedOnly, onClick = {
                 multi.toggleSharedOnly()
                 multi.current()?.year?.let { state.timeline.seek(it) }
-            }, label = { Text(state.text("只看同途 ${multi.sharedCount()}")) })
+            }, label = { Text(state.text("只看同途 {0}", multi.sharedCount())) })
             TextButton(onClick = { state.openMultiSelect() }) { Text(state.text("＋ 加人 / 减人")) }
         }
 
         val link = app.yuji.atlas.engine.DeepLinkParser.buildMulti(state.multiPersons)
+        OutlinedButton(
+            onClick = { state.openPoster() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(state.text("导出并看舆图海报")) }
         Text(state.text("分享并看（长按复制）："), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
@@ -539,7 +569,7 @@ fun EventJourneySheet(state: AppState, key: String, expanded: Boolean = false) {
     else Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())
     if (!loaded || story == null) {
         Column(rootModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(state.text("「$key」暂无事件行迹"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state.text("「{0}」暂无事件行迹", key), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { state.goBack() }) { Text(state.text("返回事件列表")) }
         }
         return
@@ -593,10 +623,25 @@ fun EventJourneySheet(state: AppState, key: String, expanded: Boolean = false) {
                 Text(state.text("◈ 疆域易手"), style = MaterialTheme.typography.labelMedium,
                     color = app.yuji.atlas.ui.theme.AtlasColors.Gold)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { state.eventJourney.togglePlaying() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (state.eventJourney.isPlaying) "⏸ 暂停" else "▶ 推进")
+            val eventPad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(onClick = {
+                    val wasAtEnd = !state.eventJourney.isPlaying && !state.eventJourney.hasNext()
+                    state.eventJourney.togglePlaying()
+                    if (wasAtEnd) {
+                        state.eventJourney.currentStop()?.let {
+                            state.timeline.seek(it.year)
+                            state.focusMapOnCoord(it.coord)
+                        }
+                    }
+                }, contentPadding = eventPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(state.text(if (state.eventJourney.isPlaying) "⏸ 暂停" else "▶ 推进"), maxLines = 1, softWrap = false)
                 }
                 SpeedChip()
                 Button(onClick = {
@@ -605,14 +650,18 @@ fun EventJourneySheet(state: AppState, key: String, expanded: Boolean = false) {
                         state.timeline.seek(it.year)
                         state.focusMapOnCoord(it.coord, minZoom = 2.0f)
                     }
-                }, enabled = state.eventJourney.hasPrev(), modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("上一站")) }
+                }, enabled = state.eventJourney.hasPrev(), contentPadding = eventPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(state.text("上一站"), maxLines = 1, softWrap = false)
+                }
                 Button(onClick = {
                     state.eventJourney.next()
                     state.eventJourney.currentStop()?.let {
                         state.timeline.seek(it.year)
                         state.focusMapOnCoord(it.coord, minZoom = 2.0f)
                     }
-                }, enabled = state.eventJourney.hasNext(), modifier = Modifier.heightIn(min = 48.dp)) { Text(state.text("下一站")) }
+                }, enabled = state.eventJourney.hasNext(), contentPadding = eventPad, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(state.text("下一站"), maxLines = 1, softWrap = false)
+                }
             }
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -660,6 +709,10 @@ fun EventJourneySheet(state: AppState, key: String, expanded: Boolean = false) {
         }
 
         val link = app.yuji.atlas.engine.DeepLinkParser.buildEvent(story.key)
+        OutlinedButton(
+            onClick = { state.openPoster() },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(state.text("导出事件沙盘海报")) }
         Text(state.text("分享此事件行迹（长按复制）："), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,

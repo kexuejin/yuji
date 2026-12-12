@@ -86,8 +86,8 @@ fun TimelineSheet(state: AppState) {
         Row(Modifier.fillMaxWidth().pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { state.resetTimelineRange() })
         }, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(state.text("起点 ${viewRange.first}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(state.text("终点 ${viewRange.last}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state.text("起点 {0}", viewRange.first), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state.text("终点 {0}", viewRange.last), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         // 年份滑块（批次4：收窄到视窗内，提高该段的拖动精度）
@@ -146,7 +146,7 @@ fun TimelineSheet(state: AppState) {
         // 没有就给此前/此后最近各一条并可跳；全库都没有更早更晚才真是空。
         val events = state.repo.eventsForYear(current)
         if (events.isNotEmpty()) {
-            Text(state.text("当年大事（${events.size}）"), style = MaterialTheme.typography.titleMedium)
+            Text(state.text("当年大事（{0}）", events.size), style = MaterialTheme.typography.titleMedium)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                 items(events, key = { it.id }) { ev ->
                     Card(
@@ -189,7 +189,7 @@ private fun NearestEventRow(
     current: Int,
 ) {
     if (ev == null) {
-        Text(state.text("$label：没有更早的记载了"),
+        Text(state.text("{0}：没有更早的记载了", state.text(label)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
@@ -200,7 +200,7 @@ private fun NearestEventRow(
         .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(state.text("$label · 相隔 $gap 年"),
+            Text(state.text("{0} · 相隔 {1} 年", state.text(label), gap),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(state.eventHeadline(ev, withMonth = true),

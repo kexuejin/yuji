@@ -1,6 +1,7 @@
 package app.yuji.atlas.core.pack
 
 import app.yuji.atlas.model.CityLore
+import app.yuji.atlas.model.IdiomProfile
 import app.yuji.atlas.model.Journey
 import app.yuji.atlas.model.LandmarkEvent
 import app.yuji.atlas.model.PackEventSource
@@ -46,6 +47,12 @@ data class PackJourneys(
 data class PackSources(
     val manifest: PackManifest,
     val sources: List<PackEventSource>,
+)
+
+/** 已装载的包成语/典故（IDIOMS 维度，主键 `id`）。 */
+data class PackIdioms(
+    val manifest: PackManifest,
+    val idioms: List<IdiomProfile>,
 )
 
 /**
